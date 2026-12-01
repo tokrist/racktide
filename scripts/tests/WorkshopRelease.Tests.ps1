@@ -1,0 +1,60 @@
+$ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot '../WorkshopRelease.ps1')
+$count=0
+function Check([bool]$Value,[string]$Name){if(!$Value){throw "FAIL: $Name"};$script:count++}
+function Reject([scriptblock]$Action,[string]$Name){$rejected=$false;try{& $Action}catch{$rejected=$true};Check $rejected $Name}
+foreach($scriptFile in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..') -Recurse -Filter '*.ps1' -File)){
+ $parseErrors=$null;$parseTokens=$null
+ $null=[Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName,[ref]$parseTokens,[ref]$parseErrors)
+ Check ($parseErrors.Count -eq 0) ('PowerShell syntax: '+$scriptFile.Name)
+}
+$mod=[pscustomobject]@{id='swap';name='RackTide Swap';assembly='QuickSwap.dll'}
+$release=[pscustomobject]@{assets=@([pscustomobject]@{name='RackTide-Swap-1.2.3.zip';size=1000})}
+Check ((Get-WorkshopPackageAsset $release $mod).version -eq '1.2.3') 'versioned asset discovery'
+Reject {Get-WorkshopPackageAsset ([pscustomobject]@{assets=@()}) $mod} 'missing ZIP'
+Reject {Get-WorkshopPackageAsset ([pscustomobject]@{assets=@($release.assets[0],$release.assets[0])}) $mod} 'ambiguous ZIP'
+Reject {Get-WorkshopPackageAsset ([pscustomobject]@{assets=@([pscustomobject]@{name='RackTide-Swap-1.2.3.zip';size=101MB})}) $mod} 'oversized ZIP'
+$hash='a'*64;$other='b'*64
+Check ((Read-WorkshopChecksums "$hash  RackTide-Swap-1.2.3.zip").Count -eq 1) 'release checksums'
+Reject {Read-WorkshopChecksums "$hash  ../outside.zip"} 'unsafe checksum filename'
+Reject {Read-WorkshopChecksums "$hash  sample.zip`n$other  sample.zip"} 'duplicate checksum filename'
+Check ((Get-WorkshopUpdateDecision $null '1.2.3' $hash) -eq 'upload') 'first upload'
+$previous=@{version='1.2.3';sha256=$hash}
+Check ((Get-WorkshopUpdateDecision $previous '1.2.3' $hash) -eq 'skip') 'completed upload is skipped'
+Reject {Get-WorkshopUpdateDecision $previous '1.2.2' $other} 'downgrade'
+Reject {Get-WorkshopUpdateDecision $previous '1.2.3' $other} 'same-version replacement'
+Check ((Get-WorkshopUpdateDecision $previous '1.2.4' $other) -eq 'upload') 'next version'
+Check ((Get-WorkshopUpdateDecision $previous '1.2.4' $hash) -eq 'upload') 'renamed old ZIP must still pass version preflight'
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('racktide-package-check-'+[guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path $temp
+function Make-Zip([string]$Name,[string]$Fault='') {
+ $zip=Join-Path $temp ($Name+'.zip');$archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
+ try {
+  $files=@();foreach($name in (Get-WorkshopAllowedFiles $mod)){
+   $bytes=[Text.Encoding]::UTF8.GetBytes('fixture '+$name);$digest=Get-WorkshopTextHash ('fixture '+$name)
+   $files+=@{path=$name;sha256=$(if($Fault -eq 'hash' -and $name -eq 'Mods/QuickSwap.dll'){$hash}else{$digest})}
+   if($Fault -eq 'missing' -and $name -eq 'preview.png'){continue}
+   $entry=$archive.CreateEntry($name);if($Fault -eq 'symlink' -and $name -eq 'Mods/QuickSwap.dll'){$entry.ExternalAttributes=-1577058304}
+   $stream=$entry.Open();try{$stream.Write($bytes,0,$bytes.Length)}finally{$stream.Dispose()}
+  }
+  if($Fault -in @('extra','traversal','duplicate')){
+   $entry=$archive.CreateEntry($(switch($Fault){extra{'Mods/Foreign.dll'}traversal{'../outside.dll'}duplicate{'mods/quickswap.dll'}}))
+  }
+  $manifest=@{name=$mod.name;version=$(if($Fault -eq 'version'){'9.9.9'}else{'1.2.3'});files=$files} | ConvertTo-Json -Depth 5
+  $stream=[IO.StreamWriter]::new($archive.CreateEntry('manifest.json').Open());try{$stream.Write($manifest)}finally{$stream.Dispose()}
+ }finally{$archive.Dispose()};return $zip
+}
+try {
+ $valid=Make-Zip 'valid';$destination=Join-Path $temp 'expanded';$result=Expand-WorkshopPackage $valid $destination $mod '1.2.3'
+ Check ($result.version -eq '1.2.3' -and (Test-Path -LiteralPath (Join-Path $destination 'Mods/QuickSwap.dll'))) 'valid package extraction'
+ Reject {Expand-WorkshopPackage $valid $destination $mod '1.2.3'} 'existing destination'
+ foreach($fault in @('hash','missing','extra','traversal','duplicate','symlink','version')){
+  $zip=Make-Zip $fault $fault
+  Reject {Expand-WorkshopPackage $zip (Join-Path $temp ($fault+'-expanded')) $mod '1.2.3'} $fault
+ }
+}finally{
+ $resolved=(Resolve-Path -LiteralPath $temp).Path;$expected=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
+ if(!$resolved.StartsWith($expected,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolved) -notlike 'racktide-package-check-*'){throw 'Unsafe test cleanup path.'}
+ Remove-Item -LiteralPath $resolved -Recurse -Force
+}
+Write-Output "$count Workshop release checks passed. No Steam client or network access used."

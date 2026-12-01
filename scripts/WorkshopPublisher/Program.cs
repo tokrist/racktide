@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Security.Cryptography;
 
-if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish GAME_ROOT REPO_ROOT [console|swap|cableflow]");
+if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish|update GAME_ROOT REPO_ROOT [MOD [CONTENT CHANGE_NOTE]]");
 var command=args[0];var game=Path.GetFullPath(args[1]);var root=Path.GetFullPath(args[2]);
 var library=NativeLibrary.Load(Path.Combine(game,"Data Center_Data/Plugins/x86_64/steam_api64.dll"));
 NativeLibrary.SetDllImportResolver(typeof(Steam).Assembly,(name,_,_)=>name=="steam_api64"?library:0);
@@ -17,13 +17,18 @@ try {
  if(Steam.GetAppID(utils)!=4170200)throw new InvalidOperationException("Steam app identity does not match Data Center.");
  Console.WriteLine("Connected to the existing Steam client for Data Center (4170200).");
  if(command=="check")return;
- if(command!="publish"||args.Length!=4)throw new ArgumentException("Choose publish and one explicit mod ID.");
+ if(!((command=="publish"&&args.Length==4)||(command=="update"&&args.Length==6)))throw new ArgumentException("Choose publish MOD, or update MOD CONTENT CHANGE_NOTE.");
  var catalogPath=Path.Combine(root,"mods.json");var catalog=JsonNode.Parse(File.ReadAllText(catalogPath))!;
  var mod=catalog["mods"]!.AsArray().Single(m=>m!["id"]!.GetValue<string>()==args[3])!;
  var id=ulong.Parse(mod["workshopId"]!.GetValue<string>());var version=mod["version"]!.GetValue<string>();var name=mod["name"]!.GetValue<string>();
- var content=Path.Combine(root,"artifacts/packages",args[3],version);var preview=Path.Combine(content,"preview.png");
+ if(command=="update"&&id==0)throw new InvalidOperationException("Automatic updates require an existing Workshop ID; they never create items.");
+ var content=command=="update"?Path.GetFullPath(args[4]):Path.Combine(root,"artifacts/packages",args[3],version);var preview=Path.Combine(content,"preview.png");
  if(!File.Exists(Path.Combine(content,"manifest.json"))||!Directory.Exists(Path.Combine(content,"Mods")))throw new InvalidOperationException("Build and review the explicit package before publishing.");
- foreach(var file in JsonNode.Parse(File.ReadAllText(Path.Combine(content,"manifest.json")))!["files"]!.AsArray()){
+ var package=JsonNode.Parse(File.ReadAllText(Path.Combine(content,"manifest.json")))!;
+ if(package["name"]!.GetValue<string>()!=name||!Version.TryParse(package["version"]!.GetValue<string>(),out _))throw new InvalidOperationException("Package identity does not match the selected mod.");
+ if(command=="publish"&&package["version"]!.GetValue<string>()!=version)throw new InvalidOperationException("Package version does not match the local catalog.");
+ if(command=="update")version=package["version"]!.GetValue<string>();
+ foreach(var file in package["files"]!.AsArray()){
   var source=Path.GetFullPath(Path.Combine(content,file!["path"]!.GetValue<string>()));
   if(!source.StartsWith(Path.GetFullPath(content)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Package path escaped content folder.");
   using var stream=File.OpenRead(source);if(Convert.ToHexString(SHA256.HashData(stream))!=file["sha256"]!.GetValue<string>())throw new InvalidOperationException("Package checksum mismatch: "+file["path"]);
@@ -33,12 +38,13 @@ try {
  bool legal=false;
  if(id==0){var created=Wait<CreateResult>(Steam.CreateItem(ugc,4170200,0),3403,utils);Success(created.Result,"CreateItem");id=created.Id;legal=created.Legal!=0;mod["workshopId"]=id.ToString();File.WriteAllText(catalogPath,catalog.ToJsonString(new JsonSerializerOptions{WriteIndented=true})+Environment.NewLine);Console.WriteLine($"Created {name}: {id}. Saved ID before upload.");}
  var handle=Steam.StartItemUpdate(ugc,4170200,id);if(handle==ulong.MaxValue||handle==0)throw new InvalidOperationException("Invalid Steam update handle.");
- Check(Steam.SetItemTitle(ugc,handle,name),"title");Check(Steam.SetItemDescription(ugc,handle,description),"description");Check(Steam.SetItemUpdateLanguage(ugc,handle,"english"),"language");Check(Steam.SetItemVisibility(ugc,handle,0),"visibility");Check(Steam.SetItemContent(ugc,handle,content),"content");Check(Steam.SetItemPreview(ugc,handle,preview),"preview");
- var submitted=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,handle,$"{name} {version}; source, support and changelog on GitHub."),3404,utils);
+ if(command=="publish"){Check(Steam.SetItemTitle(ugc,handle,name),"title");Check(Steam.SetItemDescription(ugc,handle,description),"description");Check(Steam.SetItemVisibility(ugc,handle,0),"visibility");}
+ Check(Steam.SetItemUpdateLanguage(ugc,handle,"english"),"language");Check(Steam.SetItemContent(ugc,handle,content),"content");Check(Steam.SetItemPreview(ugc,handle,preview),"preview");
+ var submitted=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,handle,command=="update"?args[5]:$"{name} {version}; source, support and changelog on GitHub."),3404,utils);
  Success(submitted.Result,"SubmitItemUpdate");legal|=submitted.Legal!=0;
- if(mod["requiredWorkshopIds"] is JsonArray dependencies)foreach(var dependency in dependencies){var result=Wait<DependencyResult>(Steam.AddDependency(ugc,id,ulong.Parse(dependency!.GetValue<string>())),3412,utils);Success(result.Result,"AddDependency");}
+ if(command=="publish"&&mod["requiredWorkshopIds"] is JsonArray dependencies)foreach(var dependency in dependencies){var result=Wait<DependencyResult>(Steam.AddDependency(ugc,id,ulong.Parse(dependency!.GetValue<string>())),3412,utils);Success(result.Result,"AddDependency");}
  Console.WriteLine(JsonSerializer.Serialize(new{mod=args[3],id,url="https://steamcommunity.com/sharedfiles/filedetails/?id="+id,uploaded=true,needsLegalAgreement=legal}));
- if(legal)Console.WriteLine("Steam requires the account owner to accept the Workshop agreement manually. This tool does not accept agreements.");
+ if(legal){Console.WriteLine("Steam requires the account owner to accept the Workshop agreement manually. This tool does not accept agreements.");Environment.ExitCode=3;}
 }finally{Steam.Shutdown();}
 
 static void Check(bool success,string field){if(!success)throw new InvalidOperationException("Steam rejected item "+field);}

@@ -34,6 +34,7 @@ Console also needs the .NET 8 Windows runtime and Chrome or Edge. It is local-on
 - [Development and checks](CONTRIBUTING.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Release procedure](docs/RELEASING.md)
+- [Automatic Workshop updates from GitHub releases](docs/WORKSHOP_SYNC.md)
 - [Compatibility and validation](docs/VALIDATION.md)
 - [Security reports](SECURITY.md)
 

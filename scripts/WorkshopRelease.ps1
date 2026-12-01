@@ -1,0 +1,85 @@
+# Pure package validation shared by the synchronizer and portable regression checks.
+Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression
+
+function Get-WorkshopTextHash([string]$Text) {
+ $sha=[Security.Cryptography.SHA256]::Create()
+ try {return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))).Replace('-','')}
+ finally {$sha.Dispose()}
+}
+
+function Get-WorkshopPackageAsset($Release,$Mod) {
+ $prefix=[regex]::Escape($Mod.name.Replace(' ','-'))
+ $packageAssets=@($Release.assets | Where-Object {$_.name -cmatch ('^'+$prefix+'-(\d+\.\d+\.\d+)\.zip$')})
+ if($packageAssets.Count -ne 1){throw "Release must contain exactly one versioned ZIP for $($Mod.name)."}
+ $asset=$packageAssets[0];$null=$asset.name -cmatch ('^'+$prefix+'-(\d+\.\d+\.\d+)\.zip$')
+ if($asset.size -le 0 -or $asset.size -gt 100MB){throw 'Release package size is outside the permitted range.'}
+ return @{asset=$asset;version=$Matches[1]}
+}
+
+function Read-WorkshopChecksums([string]$Text) {
+ $result=@{}
+ foreach($line in ($Text.TrimStart([char]0xFEFF) -split '\r?\n')){
+  if(!$line.Trim()){continue}
+  if($line -cnotmatch '^([a-fA-F0-9]{64})  ([A-Za-z0-9_.-]+\.zip)$'){throw 'Invalid release checksum record.'}
+  if($result.ContainsKey($Matches[2])){throw 'Duplicate release checksum record.'}
+  $result[$Matches[2]]=$Matches[1].ToLowerInvariant()
+ }
+ if(!$result.Count){throw 'Release has no package checksums.'}
+ return $result
+}
+
+function Get-WorkshopAllowedFiles($Mod) {
+ $files=@('README.md','LICENSE','THIRD_PARTY_NOTICES.md','preview.png','Install.ps1',('Mods/'+$Mod.assembly))
+ if($Mod.id -eq 'console'){
+  $files+=@('RackPilot.Window.exe','RackPilot.Window.dll','RackPilot.Window.deps.json','RackPilot.Window.runtimeconfig.json','racktide.ico') | ForEach-Object {'Mods/RackPilot/'+$_}
+  $files+=@('index.html','app.js','ui.js','layout.js','columns.js','theme.js','topology.js','style.css','brand.png','favicon.ico') | ForEach-Object {'Web/'+$_}
+ }
+ return $files
+}
+
+function Expand-WorkshopPackage([string]$Zip,[string]$Destination,$Mod,[string]$Version) {
+ $archive=[IO.Compression.ZipFile]::OpenRead($Zip)
+ try {
+  $entries=@{};$total=0L
+  $allowed=@('manifest.json')+@(Get-WorkshopAllowedFiles $Mod)
+  foreach($entry in $archive.Entries){
+   $name=$entry.FullName.Replace('\','/')
+   if($name -cne $entry.FullName -or $name -match '(^/|:|(^|/)\.\.?(/|$))' -or (($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw 'Unsafe ZIP path or symbolic link.'}
+   if($name.EndsWith('/')){if(!@($allowed | Where-Object {$_.StartsWith($name,[StringComparison]::Ordinal)}).Count){throw 'Unexpected ZIP directory.'};continue}
+   if($allowed -cnotcontains $name -or $entries.ContainsKey($name)){throw "Unexpected or duplicate ZIP entry: $name"}
+   $total+=$entry.Length;if($entry.Length -gt 100MB -or $total -gt 200MB){throw 'Expanded package is too large.'}
+   $entries[$name]=$entry
+  }
+  if(!$entries.ContainsKey('manifest.json') -or $entries['manifest.json'].Length -gt 1MB){throw 'Package manifest is missing or too large.'}
+  $reader=[IO.StreamReader]::new($entries['manifest.json'].Open())
+  try {$manifest=$reader.ReadToEnd() | ConvertFrom-Json}finally{$reader.Dispose()}
+  if($manifest.name -cne $Mod.name -or $manifest.version -cne $Version){throw 'Package name/version does not match release asset.'}
+  $expected=@{}
+  foreach($file in $manifest.files){
+   if($allowed -cnotcontains $file.path -or $file.path -eq 'manifest.json' -or $expected.ContainsKey($file.path) -or $file.sha256 -notmatch '^[a-fA-F0-9]{64}$'){throw 'Invalid package manifest record.'}
+   $expected[$file.path]=$file.sha256
+  }
+  if($expected.Count -ne $allowed.Count-1 -or $entries.Count -ne $allowed.Count){throw 'Package file list is incomplete.'}
+  foreach($name in $allowed){if(!$entries.ContainsKey($name) -or ($name -ne 'manifest.json' -and !$expected.ContainsKey($name))){throw "Missing package file: $name"}}
+  if(Test-Path -LiteralPath $Destination){throw 'Extraction destination must be new.'}
+  $null=New-Item -ItemType Directory -Path $Destination
+  foreach($name in $allowed){
+   $target=Join-Path $Destination $name;$null=New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent)
+   $inputStream=$entries[$name].Open();$outputStream=[IO.File]::Open($target,[IO.FileMode]::CreateNew)
+   try {$inputStream.CopyTo($outputStream)}finally{$inputStream.Dispose();$outputStream.Dispose()}
+   if($name -ne 'manifest.json' -and (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $expected[$name]){throw "Package checksum mismatch: $name"}
+  }
+  if((Get-Item -LiteralPath (Join-Path $Destination 'preview.png')).Length -ge 1MB){throw 'Preview must be smaller than one MiB.'}
+  return $manifest
+ } finally {$archive.Dispose()}
+}
+
+function Get-WorkshopUpdateDecision($Previous,[string]$Version,[string]$Hash) {
+ if(!$Previous){return 'upload'}
+ if([version]$Version -lt [version]$Previous.version){throw 'Automatic Workshop downgrade refused.'}
+ if($Hash -eq $Previous.sha256 -and [version]$Version -eq [version]$Previous.version){return 'skip'}
+ if([version]$Version -eq [version]$Previous.version){throw 'A published version was replaced with different bytes. Publish a new mod version.'}
+ return 'upload'
+}
