@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,compatibleSnapshotVersion,lifeState,powerState,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses} from '../Web/ui.js';
 import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels} from '../Web/topology.js';
+import {denseTopology} from './topology-fixtures.js';
 import {topologyStructure} from '../Web/layout.js';
 test('patch releases retain snapshot compatibility',()=>{for(const v of ['0.2.0','0.2.1','0.2.99'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.3.0',null,'0.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
 
@@ -198,4 +199,49 @@ test('bandwidth labels avoid devices, rack headings and previously placed labels
   const overlaps=(a,b)=>a.x+a.w>b.x&&b.x+b.w>a.x&&a.y+a.h>b.y&&b.y+b.h>a.y;
   for(const box of boxes)assert.ok(obstacles.every(o=>!overlaps(box,o)));
   for(let i=0;i<boxes.length;i++)for(const other of boxes.slice(i+1))assert.ok(!overlaps(boxes[i],other));
+});
+
+test('crowded cable labels find free space after every preferred position is occupied',()=>{
+  const obstacles=[{x:0,y:20,w:600,h:60},{x:0,y:220,w:600,h:38}];
+  const items=Array.from({length:40},(_,i)=>({w:100+(i%5)*15,h:18,candidates:[{x:10+(i%4)*120,y:110}]}));
+  const boxes=placeCableLabels(items,obstacles),overlaps=(a,b)=>a.x+a.w>b.x&&b.x+b.w>a.x&&a.y+a.h>b.y&&b.y+b.h>a.y;
+  for(let i=0;i<boxes.length;i++){assert.ok(Number.isFinite(boxes[i].x)&&boxes[i].x>=0&&boxes[i].y>=0);assert.ok(obstacles.every(o=>!overlaps(boxes[i],o)));assert.ok(boxes.slice(0,i).every(o=>!overlaps(boxes[i],o)),`label ${i} overlaps an earlier label`);}
+});
+
+test('rack outlines identify server-facing ToR switches, not terminal transit switches or spares',()=>{
+  const {devices,links}=denseTopology(1,4),g=topology(devices,links),m=new Map(g.nodes.map(n=>[n.id,n]));
+  assert.ok(g.nodes.some(n=>n.id.endsWith('-leaf')));
+  for(const group of g.rackGroups){
+    assert.ok(group.members.length,'A rack outline needs observed servers');
+    for(const id of group.access){const n=m.get(id);assert.equal(n.kind,'switch');assert.ok(links.some(l=>{const peer=l.source===id?m.get(l.target):l.target===id?m.get(l.source):null;return peer?.kind==='server'&&peer.rackId===n.rackId;}));}
+    assert.ok(group.access.every(id=>!id.endsWith('-leaf')&&!id.endsWith('-spare')));
+  }
+});
+
+test('dense networks keep every rack member inside its outline without device or group collisions',()=>{
+  const overlaps=(a,b)=>a.x+a.w>b.x+.01&&b.x+b.w>a.x+.01&&a.y+a.h>b.y+.01&&b.y+b.h>a.y+.01;
+  for(let seed=1;seed<=8;seed++){
+    const {devices,links}=denseTopology(seed,8+seed),g=topology(devices,links),m=new Map(g.nodes.map(n=>[n.id,n]));
+    for(const group of g.rackGroups){
+      const members=new Set([...group.members,...group.access]);
+      for(const id of members){const n=m.get(id);assert.ok(n.x>=group.x&&n.x+n.w<=group.x+group.w&&n.y>=group.y+34&&n.y+n.h<=group.y+group.h,`seed ${seed}: ${id} escapes ${group.name}`);}
+      for(const n of g.nodes)if(!members.has(n.id))assert.ok(!overlaps(n,group),`seed ${seed}: ${n.id} overlaps unrelated ${group.name}`);
+    }
+    for(let i=0;i<g.nodes.length;i++){const n=g.nodes[i];assert.ok(n.x>=0&&n.y>=0&&n.x+n.w<=g.width&&n.y+n.h<=g.height);assert.ok(g.nodes.slice(i+1).every(p=>!overlaps(n,p)),`seed ${seed}: ${n.id} overlaps another device`);}
+    for(let i=0;i<g.rackGroups.length;i++)assert.ok(g.rackGroups.slice(i+1).every(p=>!overlaps(g.rackGroups[i],p)));
+    assert.equal(g.edges.flatMap(e=>e.links).length,links.length);
+    assert.deepEqual(topology(devices.slice().reverse(),links.slice().reverse()).nodes.map(n=>[n.id,n.x,n.y]).sort(),g.nodes.map(n=>[n.id,n.x,n.y]).sort());
+  }
+});
+
+test('ToR grouping works across uneven branches, meshes and switches without rack placement',()=>{
+  const devices=[{id:'wall',kind:'customer',name:'External'},{id:'core',kind:'switch',name:'Core'},...['a','b','c','d'].map((id,i)=>({id,kind:'switch',name:id,rackId:i===3?null:i===0?1:2,rackName:i===0?'One':'Two'})),{id:'server1',kind:'server',name:'Server one',rackId:1,rackName:'One'},{id:'server2',kind:'server',name:'Server two',rackId:2,rackName:'Two'}];
+  const pairs=[['wall','core'],['core','a'],['a','server1'],['core','b'],['b','c'],['c','server2'],['b','d'],['d','core']];
+  const links=pairs.map(([source,target],id)=>({id,source,target})),g=topology(devices,links),m=new Map(g.nodes.map(n=>[n.id,n]));
+  assert.deepEqual(g.rackGroups.flatMap(r=>r.access).sort(),['a','c']);
+  assert.equal(g.edges.length,links.length);
+  for(const group of g.rackGroups)for(const id of [...group.members,...group.access]){const n=m.get(id);assert.ok(n.x>=group.x&&n.x+n.w<=group.x+group.w&&n.y>=group.y+34&&n.y+n.h<=group.y+group.h);}
+  for(let i=0;i<g.nodes.length;i++)for(const p of g.nodes.slice(i+1)){const n=g.nodes[i];assert.ok(n.x+n.w<=p.x||p.x+p.w<=n.x||n.y+n.h<=p.y||p.y+p.h<=n.y);}
+  const mesh=topology(devices.filter(d=>d.kind==='switch'),links.filter(l=>!['wall','server1','server2'].includes(l.source)&&!['wall','server1','server2'].includes(l.target)));
+  assert.equal(mesh.rackGroups.length,0);assert.equal(mesh.nodes.length,5);
 });

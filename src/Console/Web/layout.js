@@ -89,8 +89,10 @@ export function topology(devices,links,{query=''}={}) {
   const rackGroups=[];let offset=30,height=300;
   for(const component of visibleComponents){
     const network=component.filter(n=>n.kind!=='server'),levels=[...new Set(network.map(n=>depth.get(n.id)))].sort((a,b)=>a-b),layers=levels.map(level=>network.filter(n=>depth.get(n.id)===level).sort(compare));
-    const terminal=network.filter(n=>n.rackId!=null&&!external(n)&&adjacent.get(n.id).every(id=>nodes.get(id)?.kind==='server'||depth.get(id)<=depth.get(n.id)));
-    const byRack=new Map();for(const n of [...component.filter(n=>n.kind==='server'),...terminal]){const key=n.rackId??'unracked';if(!byRack.has(key))byRack.set(key,{id:key,name:n.rackName||'Unracked servers',members:[],access:[]});byRack.get(key)[n.kind==='server'?'members':'access'].push(n);}
+    // A terminal switch may be a distribution leaf, an unused uplink or a
+    // spare. Only observed server attachments in the same rack identify ToR.
+    const rackAccess=network.filter(n=>n.kind==='switch'&&n.rackId!=null&&adjacent.get(n.id).some(id=>nodes.get(id)?.kind==='server'&&nodes.get(id).rackId===n.rackId));
+    const byRack=new Map();for(const n of [...component.filter(n=>n.kind==='server'),...rackAccess]){const key=n.rackId??'unracked';if(!byRack.has(key))byRack.set(key,{id:key,name:n.rackName||(n.rackId!=null?'Rack '+n.rackId:'Unracked servers'),members:[],access:[]});byRack.get(key)[n.kind==='server'?'members':'access'].push(n);}
     const groups=[...byRack.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
     groups.forEach(group=>group.w=Math.max(group.members.length>1?490:246,group.access.length*250+26));
     const groupWidth=groups.reduce((sum,g)=>sum+g.w+20,0)-20;
@@ -98,7 +100,7 @@ export function topology(devices,links,{query=''}={}) {
     const rowY=[];let nextY=40;
     layers.forEach((layer,row)=>{
       // Reserve a cable fan-out band above rack headers and access switches.
-      if(row>0&&layer.some(n=>terminal.includes(n)))nextY+=180;
+      if(row>0&&layer.some(n=>rackAccess.includes(n)))nextY+=180;
       rowY[row]=nextY;
       layer.forEach((n,i)=>{n.depth=row;n.x=width/2+(i-(layer.length-1)/2)*250-n.w/2;n.y=nextY;});
       nextY+=116;
@@ -116,6 +118,19 @@ export function topology(devices,links,{query=''}={}) {
     });
     function pack(layer,targets){
       const row=layer.slice().sort((a,b)=>targets.get(a.id)-targets.get(b.id)||compare(a,b));
+      const fixed=row.filter(n=>anchors.has(n.id));
+      fixed.forEach(n=>n.x=anchors.get(n.id));
+      const blocked=groups.filter(g=>row.some(n=>n.y+n.h>g.y&&n.y<g.y+g.h)).map(g=>({x:g.x,w:g.w}));
+      if(fixed.length||blocked.length){
+        // Rack anchors are constraints, not suggestions. Moving them to make
+        // room for an unrelated switch detaches the node from its outline.
+        for(const n of row.filter(n=>!anchors.has(n.id))){
+          const target=targets.get(n.id),candidates=[Math.max(16,target),16,...blocked.flatMap(o=>[o.x-n.w-36,o.x+o.w+36])];
+          n.x=candidates.filter(x=>x>=16&&blocked.every(o=>x+n.w+36<=o.x||x>=o.x+o.w+36)).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target)||a-b)[0];
+          blocked.push({x:n.x,w:n.w});
+        }
+        return;
+      }
       // Distribute collision corrections equally. Pushing only to the right
       // makes every redundant tier drift farther sideways on each layout pass.
       const blocks=[];
@@ -136,14 +151,14 @@ export function topology(devices,links,{query=''}={}) {
     }
     for(const n of component){n.x+=offset;height=Math.max(height,n.y+n.h+50);}
     for(const group of groups){group.x+=offset;rackGroups.push({...group,members:group.members.map(n=>n.id),access:group.access.map(n=>n.id)});height=Math.max(height,group.y+group.h+20);}
-    offset+=width+80;
+    offset+=Math.max(width,...component.map(n=>n.x-offset+n.w+16))+80;
   }
   // Uncabled equipment remains visible without inventing network connections.
   // Pack it by rack below the connected components rather than creating a
   // separate, full-width component for every offline device.
   const isolatedRacks=new Map();
   for(const n of isolated.filter(n=>nodes.has(n.id))){
-    const key=n.rackId??'unracked';
+    const key=(n.kind==='server'?'servers:':'equipment:')+(n.rackId??'unracked');
     if(!isolatedRacks.has(key))isolatedRacks.set(key,{id:'unconnected:'+key,name:n.rackName||(n.rackId!=null?'Rack '+n.rackId:'Unracked'),items:[]});
     isolatedRacks.get(key).items.push(n);
   }
@@ -159,7 +174,9 @@ export function topology(devices,links,{query=''}={}) {
         g.items.sort((a,b)=>(b.u||0)-(a.u||0)||compare(a,b));
         const x=30+j*530,w=g.items.length>1?490:246,h=34+Math.ceil(g.items.length/2)*86;
         g.items.forEach((n,k)=>Object.assign(n,{x:x+16+(k%2)*244,y:shelfY+44+Math.floor(k/2)*86,depth:0}));
-        rackGroups.push({id:g.id,name:g.name,x,y:shelfY,w,h,isolated:true,members:g.items.filter(n=>n.kind==='server').map(n=>n.id),access:g.items.filter(n=>n.kind!=='server').map(n=>n.id)});
+        // Keep uncabled equipment visible and compact, but do not imply that
+        // an unattached switch is ToR just because it has a rack position.
+        if(g.items.some(n=>n.kind==='server'))rackGroups.push({id:g.id,name:g.name,x,y:shelfY,w,h,isolated:true,members:g.items.map(n=>n.id),access:[]});
         rowHeight=Math.max(rowHeight,h);
       }
       shelfY+=rowHeight+24;

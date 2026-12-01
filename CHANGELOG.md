@@ -1,5 +1,14 @@
 # Changelog
 
+## Console update — 2026-12-02
+
+### Console 0.2.10
+
+- Keeps bandwidth summaries separate in dense fan-outs, including when every preferred label position is occupied. Displaced summaries have a subtle leader; summaries render above all cable strokes.
+- Identifies ToR switches from direct server connections in the same rack. Transit switches, unused network leaves and uncabled spare switches remain outside rack outlines.
+- Keeps rack anchors fixed during collision correction and prevents unrelated network nodes from entering rack groups. Fit view includes displaced labels.
+- Adds fictional dense, redundant, uneven-branch and mesh regression networks; layout rules do not depend on a particular save's device names or IDs.
+
 ## Maintenance — 2026-12-02
 
 - Prepares GitHub-hosted, Release-triggered SteamCMD publication behind an explicitly enabled, main-only Steam authentication environment. The local scheduled task was removed; cloud authentication/upload remain pending owner setup.
