@@ -79,7 +79,7 @@ function Expand-WorkshopPackage([string]$Zip,[string]$Destination,$Mod,[string]$
 function Get-WorkshopUpdateDecision($Previous,[string]$Version,[string]$Hash) {
  if(!$Previous){return 'upload'}
  if([version]$Version -lt [version]$Previous.version){throw 'Automatic Workshop downgrade refused.'}
- if($Hash -eq $Previous.sha256){return 'skip'}
+ if($Hash -eq $Previous.sha256 -and [version]$Version -eq [version]$Previous.version){return 'skip'}
  if([version]$Version -eq [version]$Previous.version){throw 'A published version was replaced with different bytes. Publish a new mod version.'}
  return 'upload'
 }
