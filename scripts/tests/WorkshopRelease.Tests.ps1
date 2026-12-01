@@ -3,6 +3,11 @@ $ErrorActionPreference='Stop'
 $count=0
 function Check([bool]$Value,[string]$Name){if(!$Value){throw "FAIL: $Name"};$script:count++}
 function Reject([scriptblock]$Action,[string]$Name){$rejected=$false;try{& $Action}catch{$rejected=$true};Check $rejected $Name}
+foreach($scriptFile in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..') -Recurse -Filter '*.ps1' -File)){
+ $parseErrors=$null;$parseTokens=$null
+ $null=[Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName,[ref]$parseTokens,[ref]$parseErrors)
+ Check ($parseErrors.Count -eq 0) ('PowerShell syntax: '+$scriptFile.Name)
+}
 $mod=[pscustomobject]@{id='swap';name='RackTide Swap';assembly='QuickSwap.dll'}
 $release=[pscustomobject]@{assets=@([pscustomobject]@{name='RackTide-Swap-1.2.3.zip';size=1000})}
 Check ((Get-WorkshopPackageAsset $release $mod).version -eq '1.2.3') 'versioned asset discovery'
@@ -28,11 +33,11 @@ function Make-Zip([string]$Name,[string]$Fault='') {
    $bytes=[Text.Encoding]::UTF8.GetBytes('fixture '+$name);$digest=Get-WorkshopTextHash ('fixture '+$name)
    $files+=@{path=$name;sha256=$(if($Fault -eq 'hash' -and $name -eq 'Mods/QuickSwap.dll'){$hash}else{$digest})}
    if($Fault -eq 'missing' -and $name -eq 'preview.png'){continue}
-   $entry=$archive.CreateEntry($name);$stream=$entry.Open();try{$stream.Write($bytes,0,$bytes.Length)}finally{$stream.Dispose()}
+   $entry=$archive.CreateEntry($name);if($Fault -eq 'symlink' -and $name -eq 'Mods/QuickSwap.dll'){$entry.ExternalAttributes=-1577058304}
+   $stream=$entry.Open();try{$stream.Write($bytes,0,$bytes.Length)}finally{$stream.Dispose()}
   }
-  if($Fault -in @('extra','traversal','duplicate','symlink')){
-   $entry=$archive.CreateEntry($(switch($Fault){extra{'Mods/Foreign.dll'}traversal{'../outside.dll'}duplicate{'mods/quickswap.dll'}symlink{'bad-link'}}))
-   if($Fault -eq 'symlink'){$entry.ExternalAttributes=-1577058304}
+  if($Fault -in @('extra','traversal','duplicate')){
+   $entry=$archive.CreateEntry($(switch($Fault){extra{'Mods/Foreign.dll'}traversal{'../outside.dll'}duplicate{'mods/quickswap.dll'}}))
   }
   $manifest=@{name=$mod.name;version=$(if($Fault -eq 'version'){'9.9.9'}else{'1.2.3'});files=$files} | ConvertTo-Json -Depth 5
   $stream=[IO.StreamWriter]::new($archive.CreateEntry('manifest.json').Open());try{$stream.Write($manifest)}finally{$stream.Dispose()}

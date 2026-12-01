@@ -1,6 +1,6 @@
 param([string]$GameRoot=$env:DATACENTER_GAME_ROOT,[string]$StateRoot,[switch]$Uninstall)
 $ErrorActionPreference='Stop'
-if(!$IsWindows){throw 'The Steam client synchronizer requires Windows.'}
+if($env:OS -ne 'Windows_NT'){throw 'The Steam client synchronizer requires Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 if(!$StateRoot){$StateRoot=Join-Path $root 'artifacts/workshop-sync'}
 $StateRoot=[IO.Path]::GetFullPath($StateRoot)
@@ -38,4 +38,4 @@ if($existing){Stop-ScheduledTask -TaskName $taskName}
 $null=Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Principal $principal -Settings $settings -Description 'Updates the three existing RackTide Workshop items from stable, reviewed GitHub releases. Uses the logged-in Steam client; no password is stored.' -Force
 @{task=$taskName;worker=$worker;stateRoot=$StateRoot;gameRoot=$GameRoot;installedAt=[DateTimeOffset]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $StateRoot 'installation.json') -Encoding utf8
 Start-ScheduledTask -TaskName $taskName
-Write-Output "Installed $taskName: every five minutes while logged in. Status: $(Join-Path $StateRoot 'status.json')"
+Write-Output "Installed ${taskName}: every five minutes while logged in. Status: $(Join-Path $StateRoot 'status.json')"

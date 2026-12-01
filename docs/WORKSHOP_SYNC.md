@@ -38,6 +38,8 @@ Removal retains receipts and local files. Steam must be available in the logged-
 3. Keep the existing IDs in the trusted local `mods.json`. Automatic synchronization refuses ID zero and never calls `CreateItem`.
 4. Bump a mod's version whenever its ZIP bytes change. Unchanged mod packages may be reused across releases. Downgrades and replacement bytes under an already published version are rejected; publish a new version instead.
 
+For a Console-only update, bump Console's version and run `Build.ps1 -Mod console` (plus `-GameRoot`). The other two ZIPs are reused byte-for-byte after checking the previous `SHA256SUMS.txt`. Keep the prior published ZIPs/checksums under `artifacts/release/`, or restore them from GitHub first. `-Rebuild` applies only to selected mods. Omitting `-Mod` rebuilds all three, so all changed packages need version bumps.
+
 Each ZIP's release checksum and GitHub asset digest (when supplied) are verified, followed by its internal manifest hashes and exact runtime file allowlist. Extra/missing files, duplicate paths, ZIP traversal, symbolic links, oversized archives and mismatched mod identity/version are rejected. All packages are preflighted before the first upload. Package `Install.ps1` and mod DLLs are uploaded as data, never executed by the synchronizer.
 
 Successful uploads are recorded separately. If the second item fails after the first succeeds, the next attempt skips the completed first item. The fixed Workshop ID makes retries update the same item, including when a network timeout left the final outcome uncertain; an uncertain outcome can repeat a changelog entry, but cannot create another item. A local file lock prevents scheduled and manual runs from overlapping.

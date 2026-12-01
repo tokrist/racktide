@@ -1,18 +1,29 @@
-param([string]$GameRoot=$env:DATACENTER_GAME_ROOT,[switch]$SkipTests,[switch]$Rebuild)
+param([string]$GameRoot=$env:DATACENTER_GAME_ROOT,[switch]$SkipTests,[switch]$Rebuild,[ValidateSet('console','swap','cableflow')][string[]]$Mod=@('console','swap','cableflow'))
 $ErrorActionPreference='Stop'
 $rackTideRoot=Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'WorkshopRelease.ps1')
 if(!$GameRoot){throw 'Supply -GameRoot or DATACENTER_GAME_ROOT.'}
 if(!(Test-Path -LiteralPath (Join-Path $GameRoot 'Data Center.exe'))){throw 'Data Center.exe was not found.'}
 if(!$SkipTests){& (Join-Path $PSScriptRoot 'Test.ps1') -GameRoot $GameRoot}
 $rackTideCatalog=Get-Content (Join-Path $rackTideRoot 'mods.json') -Raw|ConvertFrom-Json
 $rackTideHelper=Join-Path $rackTideRoot 'artifacts/window'
-& dotnet publish (Join-Path $rackTideRoot 'src/Console/Window/RackPilot.Window.csproj') -c Release --self-contained false -o $rackTideHelper --nologo
-if($LASTEXITCODE -ne 0){throw 'Window helper publish failed.'}
+if($Mod -contains 'console'){
+ & dotnet publish (Join-Path $rackTideRoot 'src/Console/Window/RackPilot.Window.csproj') -c Release --self-contained false -o $rackTideHelper --nologo
+ if($LASTEXITCODE -ne 0){throw 'Window helper publish failed.'}
+}
 $rackTideRelease=Join-Path $rackTideRoot 'artifacts/release'
 New-Item -ItemType Directory -Force $rackTideRelease | Out-Null
 $rackTideSums=@()
+$rackTidePreviousSums=if(Test-Path -LiteralPath (Join-Path $rackTideRelease 'SHA256SUMS.txt')){Read-WorkshopChecksums (Get-Content -LiteralPath (Join-Path $rackTideRelease 'SHA256SUMS.txt') -Raw)}else{@{}}
 foreach($rackTideMod in $rackTideCatalog.mods){
  $rackTideName=$rackTideMod.name.Replace(' ','-')
+ $rackTideZip=Join-Path $rackTideRelease ($rackTideName+'-'+$rackTideMod.version+'.zip')
+ if($Mod -notcontains $rackTideMod.id){
+  $rackTideAsset=[IO.Path]::GetFileName($rackTideZip)
+  if(!(Test-Path -LiteralPath $rackTideZip) -or !$rackTidePreviousSums.ContainsKey($rackTideAsset) -or (Get-FileHash -LiteralPath $rackTideZip).Hash -ne $rackTidePreviousSums[$rackTideAsset]){throw "No verified unchanged package for $rackTideAsset. Restore its published ZIP/checksum or select that mod for a versioned build."}
+  $rackTideSums+=($rackTidePreviousSums[$rackTideAsset]+'  '+$rackTideAsset)
+  Write-Output ('Reused unchanged package '+$rackTideZip);continue
+ }
  $rackTidePackage=Join-Path $rackTideRoot ('artifacts/packages/'+$rackTideMod.id+'/'+$rackTideMod.version)
  if(Test-Path -LiteralPath $rackTidePackage){
   if(!$Rebuild){throw "Package already exists: $rackTidePackage. Use -Rebuild to replace generated artifacts."}
@@ -41,7 +52,6 @@ foreach($rackTideMod in $rackTideCatalog.mods){
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-Mod.ps1') -Destination (Join-Path $rackTidePackage 'Install.ps1')
  $rackTideFiles=@(Get-ChildItem -LiteralPath $rackTidePackage -Recurse -File | ForEach-Object {@{path=[IO.Path]::GetRelativePath($rackTidePackage,$_.FullName).Replace('\','/');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})
  @{name=$rackTideMod.name;version=$rackTideMod.version;files=$rackTideFiles} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $rackTidePackage 'manifest.json') -Encoding utf8
- $rackTideZip=Join-Path $rackTideRelease ($rackTideName+'-'+$rackTideMod.version+'.zip')
  Compress-Archive -Path (Join-Path $rackTidePackage '*') -DestinationPath $rackTideZip -Force
  $rackTideSums+=((Get-FileHash -LiteralPath $rackTideZip).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($rackTideZip))
  Write-Output ('Packaged '+$rackTideZip)
