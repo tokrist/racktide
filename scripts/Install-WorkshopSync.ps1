@@ -12,6 +12,7 @@ if($existing){
 }
 if($Uninstall){
  if($existing){Stop-ScheduledTask -TaskName $taskName;Unregister-ScheduledTask -TaskName $taskName -Confirm:$false}
+ if(Test-Path -LiteralPath $StateRoot){@{status='disabled';reason='Local scheduled task uninstalled';checkedAt=[DateTimeOffset]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $StateRoot 'status.json') -Encoding utf8}
  Write-Output 'Workshop sync task removed. Upload receipts and local files were retained.';return
 }
 if(!$GameRoot -or !(Test-Path -LiteralPath (Join-Path $GameRoot 'Data Center_Data/Plugins/x86_64/steam_api64.dll'))){throw 'Supply the owned Data Center installation with -GameRoot.'}

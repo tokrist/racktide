@@ -83,3 +83,9 @@ function Get-WorkshopUpdateDecision($Previous,[string]$Version,[string]$Hash) {
  if([version]$Version -eq [version]$Previous.version){throw 'A published version was replaced with different bytes. Publish a new mod version.'}
  return 'upload'
 }
+
+function New-WorkshopVdf([string]$ItemId,[string]$Content,[string]$Preview,[string]$Note) {
+ if($ItemId -notmatch '^[1-9][0-9]+$'){throw 'SteamCMD updates require an existing Workshop item ID.'}
+ function Escape-Vdf([string]$Value){if($Value.Contains([char]0)){throw 'Invalid VDF value.'};return $Value.Replace('\','\\').Replace('"','\"').Replace("`r",' ').Replace("`n",' ')}
+ return '"workshopitem" {'+"`n"+' "appid" "4170200"'+"`n"+' "publishedfileid" "'+$ItemId+'"'+"`n"+' "contentfolder" "'+(Escape-Vdf $Content)+'"'+"`n"+' "previewfile" "'+(Escape-Vdf $Preview)+'"'+"`n"+' "changenote" "'+(Escape-Vdf $Note)+'"'+"`n"+'}'+"`n"
+}

@@ -1,0 +1,61 @@
+name: Steam Workshop
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable GitHub release tag
+        required: true
+        type: string
+      dry_run:
+        description: Verify packages without Steam authentication or upload
+        default: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: steam-workshop
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch the trusted workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          jq -n --arg tag "$RELEASE_TAG" '{ref:"main",inputs:{tag:$tag,dry_run:"false"}}' > "$RUNNER_TEMP/workshop-dispatch.json"
+          gh api --method POST repos/tokrist/racktide/actions/workflows/workshop.yml/dispatches --input "$RUNNER_TEMP/workshop-dispatch.json"
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    environment: steam-workshop
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Validate release packages
+        if: inputs.dry_run
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./scripts/Publish-WorkshopCloud.ps1 -Tag $env:RELEASE_TAG -WorkRoot "$env:RUNNER_TEMP/racktide-cloud" -ValidateOnly
+      - name: Upload to the existing Workshop items
+        if: '!inputs.dry_run'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKSHOP_CLOUD_ENABLED: ${{ vars.WORKSHOP_CLOUD_ENABLED }}
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_CONFIG_VDF_BASE64: ${{ secrets.STEAM_CONFIG_VDF_BASE64 }}
+        run: ./scripts/Publish-WorkshopCloud.ps1 -Tag $env:RELEASE_TAG -WorkRoot "$env:RUNNER_TEMP/racktide-cloud"

@@ -25,6 +25,11 @@ Reject {Get-WorkshopUpdateDecision $previous '1.2.2' $other} 'downgrade'
 Reject {Get-WorkshopUpdateDecision $previous '1.2.3' $other} 'same-version replacement'
 Check ((Get-WorkshopUpdateDecision $previous '1.2.4' $other) -eq 'upload') 'next version'
 Check ((Get-WorkshopUpdateDecision $previous '1.2.4' $hash) -eq 'upload') 'renamed old ZIP must still pass version preflight'
+$vdf=New-WorkshopVdf '3849340577' 'C:\demo\payload' 'C:\demo\preview.png' 'Release "demo"'
+Check ($vdf.Contains('"publishedfileid" "3849340577"')) 'VDF updates the existing item'
+Check (!$vdf.Contains('"visibility"') -and !$vdf.Contains('"description"')) 'VDF preserves Workshop metadata'
+Check ($vdf.Contains('C:\\demo\\payload') -and $vdf.Contains('\"demo\"')) 'VDF escapes paths and notes'
+Reject {New-WorkshopVdf '0' '/demo' '/preview' 'demo'} 'cloud uploader cannot create an item'
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('racktide-package-check-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $temp
 function Make-Zip([string]$Name,[string]$Fault='') {

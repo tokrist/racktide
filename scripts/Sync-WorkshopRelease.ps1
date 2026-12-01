@@ -1,13 +1,15 @@
 param(
- [Parameter(Mandatory)][string]$GameRoot,
+ [string]$GameRoot,
  [string]$Tag,
  [string]$StateRoot,
- [switch]$ValidateOnly
+ [switch]$ValidateOnly,
+ [string]$PrepareRoot
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'WorkshopRelease.ps1')
 $rackTideRoot=Split-Path $PSScriptRoot -Parent
+if(!$GameRoot -and !$ValidateOnly -and !$PrepareRoot){throw 'Supply -GameRoot for a native upload, or use -ValidateOnly/-PrepareRoot.'}
 if(!$StateRoot){$StateRoot=Join-Path $rackTideRoot 'artifacts/workshop-sync'}
 $StateRoot=[IO.Path]::GetFullPath($StateRoot)
 $null=New-Item -ItemType Directory -Force -Path $StateRoot
@@ -18,7 +20,9 @@ function Write-SyncJson([string]$Name,$Value) {
  if(Test-Path -LiteralPath $target){[IO.File]::Replace($temp,$target,[NullString]::Value)}else{[IO.File]::Move($temp,$target)}
 }
 function Get-PublicGitHub([string]$Path) {
- Invoke-RestMethod -Uri ('https://api.github.com/repos/tokrist/racktide/'+$Path) -Headers @{Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28';'User-Agent'='RackTide-Workshop-Sync'} -TimeoutSec 60
+ $headers=@{Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28';'User-Agent'='RackTide-Workshop-Sync'}
+ if($env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_TOKEN){$headers.Authorization='Bearer '+$env:GITHUB_TOKEN}
+ Invoke-RestMethod -Uri ('https://api.github.com/repos/tokrist/racktide/'+$Path) -Headers $headers -TimeoutSec 60
 }
 function Get-ReleaseAsset($Release,$Asset,[string]$Destination) {
  if($Asset.state -ne 'uploaded'){throw 'GitHub release asset is not fully uploaded.'}
@@ -46,7 +50,7 @@ try {
  if($release.draft -or $release.prerelease -or !$release.published_at){throw 'Only published stable releases are synchronized.'}
  $fingerprint=($release.assets | Sort-Object name | ForEach-Object {'{0}:{1}:{2}:{3}' -f $_.id,$_.name,$_.size,$_.updated_at}) -join '|'
  $fingerprint=Get-WorkshopTextHash "$($release.id)|$fingerprint"
- if(!$ValidateOnly -and $state.ContainsKey('completedFingerprint') -and $state.completedFingerprint -eq $fingerprint){
+ if(!$ValidateOnly -and !$PrepareRoot -and $state.ContainsKey('completedFingerprint') -and $state.completedFingerprint -eq $fingerprint){
   Write-SyncJson 'status.json' @{status='up-to-date';tag=$release.tag_name;checkedAt=[DateTimeOffset]::UtcNow.ToString('o')}
   Write-Output "Workshop already synchronized: $($release.tag_name)";return
  }
@@ -72,11 +76,24 @@ try {
   $item.hash=$sums[$asset.name]
   $previous=if($state.mods.ContainsKey($mod.id)){$state.mods[$mod.id]}else{$null}
   $item.decision=Get-WorkshopUpdateDecision $previous $item.package.version $item.hash
-  if($item.decision -eq 'skip'){continue}
+  if($item.decision -eq 'skip' -and !$PrepareRoot){continue}
   $zip=Join-Path $rackTideStage $asset.name;Get-ReleaseAsset $release $asset $zip
   if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $item.hash){throw 'Release ZIP checksum mismatch.'}
   $item.content=Join-Path $rackTideStage $mod.id
   $null=Expand-WorkshopPackage $zip $item.content $mod $item.package.version
+ }
+ if($PrepareRoot){
+  $PrepareRoot=[IO.Path]::GetFullPath($PrepareRoot)
+  if(Test-Path -LiteralPath $PrepareRoot){throw 'Prepared release directory must be new.'}
+  $null=New-Item -ItemType Directory -Path $PrepareRoot
+  $plan=@{tag=$release.tag_name;commit=$commit.sha;packages=@()}
+  foreach($item in $packages){
+   $destination=Join-Path $PrepareRoot $item.mod.id
+   Copy-Item -LiteralPath $item.content -Destination $destination -Recurse
+   $plan.packages+=@{id=$item.mod.id;name=$item.mod.name;workshopId=$item.mod.workshopId;version=$item.package.version;sha256=$item.hash;content=$destination}
+  }
+  $plan | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $PrepareRoot 'plan.json') -Encoding utf8
+  Write-Output "Prepared and verified $($release.tag_name). No Steam connection or upload.";return
  }
  if($ValidateOnly){
   Write-SyncJson 'status.json' @{status='validated-only';tag=$release.tag_name;commit=$commit.sha;checkedAt=[DateTimeOffset]::UtcNow.ToString('o')}

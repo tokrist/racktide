@@ -2,6 +2,8 @@
 
 ## Maintenance — 2026-12-02
 
+- Prepares GitHub-hosted, Release-triggered SteamCMD publication behind an explicitly enabled, main-only Steam authentication environment. The local scheduled task was removed; cloud authentication/upload remain pending owner setup.
+
 - Adds a local Steam-client publisher that synchronizes stable, reviewed GitHub releases to the existing three Workshop items, with package verification, independent success receipts, retry support and downgrade protection.
 - Adds an optional Windows scheduled-task installer. The frozen worker uses the existing Steam session without storing account credentials or exposing a public CI runner, and never executes downloaded package content.
 - Restricts GitHub release uploads to checksum-listed catalog packages, excluding stale ZIPs left by earlier builds.

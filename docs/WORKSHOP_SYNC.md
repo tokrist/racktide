@@ -1,63 +1,59 @@
 # GitHub release to Steam Workshop
 
-The maintainer's Windows machine checks `tokrist/racktide` every five minutes and after Windows logon. Publishing a stable GitHub Release updates the three existing Workshop items from its ZIP assets. A missed release is picked up when the machine and Steam are available again. The game itself does not need to be open, and the synchronizer does not install files into the game or change saves.
+## GitHub-hosted publication
 
-This uses the existing signed-in Steam client through Valve's native UGC API. No Steam password, Steam Guard seed or GitHub token is stored by the synchronizer. It is not a GitHub-hosted or self-hosted Actions runner. It never checks out branches or executes scripts/DLLs downloaded from a release.
+The `Steam Workshop` workflow runs on GitHub's Windows machines. It does not need the maintainer's PC or desktop Steam client, and creates no local windows or scheduled tasks. Publication is prepared but disabled until the owner configures Steam authentication and explicitly enables it.
 
-## Install on the publishing machine
+A stable `release: published` event dispatches the same workflow on protected `main`. The publishing job is restricted to that branch and the `steam-workshop` environment. It checks out trusted main, verifies the tag is an ancestor of main with successful push-to-main CI, downloads the release ZIPs, verifies SHA-256 and package manifests/allowlists, then uses Valve's official SteamCMD to update the three fixed IDs. It never uses item ID zero or executes downloaded package scripts/DLLs.
 
-Needs Windows, .NET SDK/runtime 8, the owned Data Center installation and Steam signed into the Workshop items' owning account. Run from a reviewed RackTide checkout:
+The dispatcher needs `actions: write` to start the main-branch workflow; publishing has read-only repository access. Steam secrets are passed only to the upload step. There is no self-hosted runner, local poller, inbound webhook server or Steam password in source code.
 
-```powershell
-./scripts/Install-WorkshopSync.ps1 -GameRoot 'D:/Steam/steamapps/common/Data Center'
-```
+### Authentication and activation
 
-The installer freezes copies of the trusted worker, local item catalog, descriptions and uploader under ignored `artifacts/workshop-sync/workers/`. The scheduled task uses the normal interactive Windows account without a stored password or administrator privileges. It starts immediately, at logon and every five minutes. Updating a repository branch cannot change the installed worker; rerun the installer after reviewing synchronizer changes. It uses Windows' built-in PowerShell, independent of Codex's bundled runtime, with `RemoteSigned` for that process only. Machine and user execution-policy settings are not changed; downloaded scripts are never run.
+1. Use a fresh, separate local SteamCMD directory to sign in as the **owner of the three Workshop items**, completing Steam Guard normally. Do not copy the desktop Steam client's general configuration.
+2. Verify `steamcmd +login <username> +quit` works using that authorized session without another password/Guard prompt. Keep Steam Guard enabled.
+3. In the repository's [steam-workshop environment](https://github.com/tokrist/racktide/settings/environments), add environment secrets `STEAM_USERNAME` and `STEAM_CONFIG_VDF_BASE64`. The latter is the base64 encoding of that separate SteamCMD directory's `config/config.vdf`. It contains authentication material: enter it directly in GitHub Secrets, never chat, issues, commits, screenshots or artifacts.
+4. Restrict the environment's deployment branch to `main`. Enable repository Actions variable `WORKSHOP_CLOUD_ENABLED=true` only after authentication is configured.
+5. From [Steam Workshop Actions](https://github.com/tokrist/racktide/actions/workflows/workshop.yml), choose **Run workflow**, branch `main`, the release tag and `dry_run=true`. Then run with `dry_run=false` to verify authenticated publication. A dry run proves package preparation, not a successful Steam login or upload.
 
-Status and receipts stay under `artifacts/workshop-sync/`:
-
-- `status.json`: last result or actionable failure.
-- `state.json`: successful uploads by mod, version, ZIP SHA-256, item ID and release tag.
-- `*-last-upload.log`: most recent native uploader output for that mod, overwritten rather than accumulated.
-- `installation.json`: worker location and scheduled task name.
-
-Inspect or remove the task:
+To base64-encode **your separate SteamCMD session** locally, use PowerShell and keep the result private:
 
 ```powershell
-Get-ScheduledTaskInfo -TaskName 'RackTide Workshop Sync'
-Get-Content ./artifacts/workshop-sync/status.json
-./scripts/Install-WorkshopSync.ps1 -Uninstall
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:/your-separate-steamcmd/config/config.vdf')) | Set-Clipboard
 ```
 
-Removal retains receipts and local files. Steam must be available in the logged-in user session; an unavailable client/network causes a visible failed status and a retry on the next scheduled check. If Steam requests a Workshop agreement, the account owner must accept it manually before retrying. No agreement is accepted by automation.
+Paste directly into the environment secret, then clear the clipboard. The workflow does not need your password or TOTP seed. Steam can expire/revoke the session or request another Guard approval; repeat the separate SteamCMD authorization and replace the secret if that happens. Do not disable 2FA to make a run pass.
+
+SteamCMD/session files exist only in the ephemeral runner's work directory, then are removed. Raw authentication output/configuration is not printed or uploaded. All three SteamCMD success receipts are required before reporting success. Failed/uncertain publication can be retried against the fixed IDs; a changelog entry can repeat, but another item cannot be created. Cloud runs are serialized and currently resubmit all three packages rather than persisting the local worker's per-mod receipt state.
+
+GitHub UI or maintainer-token releases trigger normally. GitHub suppresses most events generated by `GITHUB_TOKEN`; a release created using that token must explicitly dispatch `workshop.yml` on main with the tag. `workflow_dispatch` is an allowed exception.
 
 ## Release contract
 
-1. Publish a stable, non-draft release in `tokrist/racktide`. Its tag must resolve to a commit on `main` with a successful **push-to-main Checks** workflow. A successful PR run alone is insufficient.
-2. Attach one `RackTide-Console-X.Y.Z.zip`, one `RackTide-Swap-X.Y.Z.zip`, one `RackTide-CableFlow-X.Y.Z.zip`, and the matching `SHA256SUMS.txt` produced by `Build.ps1`.
-3. Keep the existing IDs in the trusted local `mods.json`. Automatic synchronization refuses ID zero and never calls `CreateItem`.
-4. Bump a mod's version whenever its ZIP bytes change. Unchanged mod packages may be reused across releases. Downgrades and replacement bytes under an already published version are rejected; publish a new version instead.
+- Stable, published release in `tokrist/racktide`, tag on reviewed main with successful push-to-main **Checks**. Drafts/prereleases are excluded.
+- One `RackTide-Console-X.Y.Z.zip`, one `RackTide-Swap-X.Y.Z.zip`, one `RackTide-CableFlow-X.Y.Z.zip`, and corresponding `SHA256SUMS.txt`.
+- Existing item IDs in trusted `mods.json`. Metadata, visibility and dependencies are retained.
+- Bump changed package versions. Reuse unchanged ZIPs byte-for-byte; `Build.ps1 -Mod console` builds only Console and verifies/reuses the other existing release ZIPs. Keep previous ZIPs/checksums under `artifacts/release/` or restore them from GitHub. `-Rebuild` applies only to selected mods.
 
-For a Console-only update, bump Console's version and run `Build.ps1 -Mod console` (plus `-GameRoot`). The other two ZIPs are reused byte-for-byte after checking the previous `SHA256SUMS.txt`. Keep the prior published ZIPs/checksums under `artifacts/release/`, or restore them from GitHub first. `-Rebuild` applies only to selected mods. Omitting `-Mod` rebuilds all three, so all changed packages need version bumps.
-
-Each ZIP's release checksum and GitHub asset digest (when supplied) are verified, followed by its internal manifest hashes and exact runtime file allowlist. Extra/missing files, duplicate paths, ZIP traversal, symbolic links, oversized archives and mismatched mod identity/version are rejected. All packages are preflighted before the first upload. Package `Install.ps1` and mod DLLs are uploaded as data, never executed by the synchronizer.
-
-Successful uploads are recorded separately. If the second item fails after the first succeeds, the next attempt skips the completed first item. The fixed Workshop ID makes retries update the same item, including when a network timeout left the final outcome uncertain; an uncertain outcome can repeat a changelog entry, but cannot create another item. A local file lock prevents scheduled and manual runs from overlapping.
-
-## Manual check or immediate synchronization
+Local package-only dry run:
 
 ```powershell
-# Validates/downloads the release but does not connect to Steam or upload.
-./scripts/Sync-WorkshopRelease.ps1 -GameRoot 'D:/Steam/steamapps/common/Data Center' -ValidateOnly
-
-# Update from the latest stable release, or choose -Tag explicitly.
-dotnet build ./scripts/WorkshopPublisher/WorkshopPublisher.csproj -c Release
-./scripts/Sync-WorkshopRelease.ps1 -GameRoot 'D:/Steam/steamapps/common/Data Center'
-
-# The canonical release script can synchronize immediately after publishing.
-./scripts/Publish-GitHubRelease.ps1 -Tag '<tag>' -NotesFile '<notes>' -GameRoot 'D:/Steam/steamapps/common/Data Center'
+./scripts/Publish-WorkshopCloud.ps1 -Tag '<stable-release-tag>' -ValidateOnly
 ```
 
-Without `-GameRoot`, `Publish-GitHubRelease.ps1` publishes GitHub only; the installed task picks it up automatically. Prereleases are never synchronized. Only checksum-listed assets are uploaded by the release script, so stale ZIPs from earlier local builds cannot leak into a new release.
+This verifies the release and creates three update-only VDFs without Steam authentication, installation or upload. Live cloud publication must be tested separately after the owner configures authentication.
 
-References: [Valve Workshop implementation](https://partner.steamgames.com/doc/features/workshop/implementation), [ISteamUGC updates](https://partner.steamgames.com/doc/api/ISteamUGC), [GitHub commit comparison](https://docs.github.com/en/rest/commits/commits#compare-two-commits).
+## Optional manual local publisher
+
+The earlier five-minute Windows task was removed from the maintainer's machine because it opened console windows. It is not required by the cloud workflow and should remain uninstalled unless deliberately opted into again.
+
+For an explicit one-off upload using the existing local Steam login:
+
+```powershell
+dotnet build ./scripts/WorkshopPublisher/WorkshopPublisher.csproj -c Release
+./scripts/Sync-WorkshopRelease.ps1 -GameRoot 'D:/Steam/steamapps/common/Data Center'
+```
+
+The optional legacy installer is `Install-WorkshopSync.ps1`; `-Uninstall` stops/removes its task and records disabled status while retaining receipts. Do not install it for GitHub-hosted publication. Local receipts/logs under ignored `artifacts/workshop-sync/` are not uploaded to GitHub; that optional publisher retains its per-mod resume/downgrade checks.
+
+References: [Valve Workshop/SteamCMD](https://partner.steamgames.com/doc/features/workshop/implementation), [authorized SteamCMD sessions](https://game.ci/docs/github/deployment/steam/#4-setup-steam-authentication), [GitHub token event exceptions](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
