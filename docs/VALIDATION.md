@@ -16,6 +16,16 @@ Portable CI and compilation do not establish native game behavior. The final reb
 
 The rebranded window helper also passed the isolated ownership test: its browser stayed open while the fixture process ran and closed when that process exited, with helper exit code 0.
 
+## Console 0.2.10 topology layout
+
+- Eight seeded fictional dense networks cover redundant paths, incomplete uplinks, mixed server counts, terminal transit switches and uncabled equipment. Additional cases cover uneven branches, meshes and equipment without rack placement. No save-specific names or IDs are used by the layout rules.
+- Tests enforce non-overlapping device/group rectangles, containment of every rack member, preservation of physical cable endpoints and deterministic placement after input shuffling. Only switches with direct server connections in the same rack are included in ToR outlines.
+- A browser check of a 119-node, 12-rack fixture measured 68 bandwidth summaries with zero summary/summary or summary/device/header overlaps. Keyboard cable expansion showed its detail tooltip and hid the corresponding summary. No browser errors were reported.
+- A read-only cached game snapshot was also rendered in the isolated preview: 123 visible nodes, 230 physical cables, 10 rack outlines and 32 bundle summaries. Geometry/browser checks found no device/group or summary collisions; the transit-only rack had no outline. No native power, assignment or network-rule changes were made.
+- The complete portable suite passed (72 Console C#, 38 JavaScript, 29 Swap, 11 CableFlow checks), and Console compiled against licensed local references with zero warnings/errors.
+
+These geometry checks concern rectangles and labels, not crossing-free routing: a dense physical mesh can still contain crossing cable strokes. The existing camera and manual dragging remain available.
+
 ## Known limits
 
 - Console firewall/router edits have review/apply support, but live rule writes have not been exercised on the user's production save. Previews have been checked. Use a disposable save for further integration testing.

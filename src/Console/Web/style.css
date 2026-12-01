@@ -133,3 +133,4 @@ html{scrollbar-gutter:stable}
 .route-preview-details{margin-top:22px}.route-preview-details>summary{cursor:pointer;padding:12px 0;font-weight:600}.route-preview-details[open]>summary{margin-bottom:10px}
 
 .brand{display:flex;align-items:center;gap:8px}.brand img{object-fit:contain;flex:none}.brand span{line-height:1.1}.brand small{display:block;font-size:.73rem;font-weight:450;letter-spacing:.04em;margin-top:5px;color:#a8b8cd}
+.bundle-annotation{pointer-events:none}.bundle-annotation.expanded{opacity:0}.bundle-leader{fill:none;stroke:#8b9db2;stroke-width:1;opacity:.65;pointer-events:none;vector-effect:non-scaling-stroke}
