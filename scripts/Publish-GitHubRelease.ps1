@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Tag,[Parameter(Mandatory)][string]$NotesFile,[switch]$Prerelease)
+param([Parameter(Mandatory)][string]$Tag,[Parameter(Mandatory)][string]$NotesFile,[string]$Title,[switch]$Prerelease)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'GitHub.ps1')
 $rackTideRoot=Split-Path $PSScriptRoot -Parent
@@ -12,7 +12,8 @@ try {
  $rackTideSums=Get-Content -LiteralPath (Join-Path $rackTideFolder 'SHA256SUMS.txt')
  foreach($rackTideLine in $rackTideSums){$rackTideParts=$rackTideLine -split '  ',2;if($rackTideParts.Length -ne 2){throw 'Malformed checksum record.'};if((Get-FileHash -LiteralPath (Join-Path $rackTideFolder $rackTideParts[1])).Hash -ne $rackTideParts[0]){throw 'Release checksum mismatch.'}}
  $rackTideNotes=Get-Content -LiteralPath $NotesFile -Raw
- $rackTideRelease=Invoke-RackTideGitHub 'repos/tokrist/racktide/releases' 'Post' @{tag_name=$Tag;target_commitish=$rackTideCommit;name='RackTide — first public release';body=$rackTideNotes;draft=$true;prerelease=[bool]$Prerelease}
+ if(!$Title){$Title='RackTide '+$Tag}
+ $rackTideRelease=Invoke-RackTideGitHub 'repos/tokrist/racktide/releases' 'Post' @{tag_name=$Tag;target_commitish=$rackTideCommit;name=$Title;body=$rackTideNotes;draft=$true;prerelease=[bool]$Prerelease}
  foreach($rackTideAsset in Get-ChildItem -LiteralPath $rackTideFolder -File){
   if($rackTideAsset.Extension -notin @('.zip','.txt')){continue}
   $rackTideUpload=$rackTideRelease.upload_url.Split('{')[0]+'?name='+[Uri]::EscapeDataString($rackTideAsset.Name)

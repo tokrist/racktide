@@ -34,7 +34,7 @@ try {
  if(id==0){var created=Wait<CreateResult>(Steam.CreateItem(ugc,4170200,0),3403,utils);Success(created.Result,"CreateItem");id=created.Id;legal=created.Legal!=0;mod["workshopId"]=id.ToString();File.WriteAllText(catalogPath,catalog.ToJsonString(new JsonSerializerOptions{WriteIndented=true})+Environment.NewLine);Console.WriteLine($"Created {name}: {id}. Saved ID before upload.");}
  var handle=Steam.StartItemUpdate(ugc,4170200,id);if(handle==ulong.MaxValue||handle==0)throw new InvalidOperationException("Invalid Steam update handle.");
  Check(Steam.SetItemTitle(ugc,handle,name),"title");Check(Steam.SetItemDescription(ugc,handle,description),"description");Check(Steam.SetItemUpdateLanguage(ugc,handle,"english"),"language");Check(Steam.SetItemVisibility(ugc,handle,0),"visibility");Check(Steam.SetItemContent(ugc,handle,content),"content");Check(Steam.SetItemPreview(ugc,handle,preview),"preview");
- var submitted=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,handle,$"{name} {version}: first RackTide release; source, support and changelog on GitHub."),3404,utils);
+ var submitted=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,handle,$"{name} {version}; source, support and changelog on GitHub."),3404,utils);
  Success(submitted.Result,"SubmitItemUpdate");legal|=submitted.Legal!=0;
  if(mod["requiredWorkshopIds"] is JsonArray dependencies)foreach(var dependency in dependencies){var result=Wait<DependencyResult>(Steam.AddDependency(ugc,id,ulong.Parse(dependency!.GetValue<string>())),3412,utils);Success(result.Result,"AddDependency");}
  Console.WriteLine(JsonSerializer.Serialize(new{mod=args[3],id,url="https://steamcommunity.com/sharedfiles/filedetails/?id="+id,uploaded=true,needsLegalAgreement=legal}));
