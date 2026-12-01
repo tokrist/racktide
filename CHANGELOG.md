@@ -1,5 +1,11 @@
 # Changelog
 
+## Maintenance — 2026-12-02
+
+- Adds a local Steam-client publisher that synchronizes stable, reviewed GitHub releases to the existing three Workshop items, with package verification, independent success receipts, retry support and downgrade protection.
+- Adds an optional Windows scheduled-task installer. The frozen worker uses the existing Steam session without storing account credentials or exposing a public CI runner, and never executes downloaded package content.
+- Restricts GitHub release uploads to checksum-listed catalog packages, excluding stale ZIPs left by earlier builds.
+
 ## First RackTide release — 2026-12-01
 
 ### Console 0.2.9
