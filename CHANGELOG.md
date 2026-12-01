@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Console update — 2026-12-02
 
 ### Console 0.2.10
 
