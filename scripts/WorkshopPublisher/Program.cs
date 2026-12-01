@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Security.Cryptography;
 
 if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish GAME_ROOT REPO_ROOT [console|swap|cableflow]");
 var command=args[0];var game=Path.GetFullPath(args[1]);var root=Path.GetFullPath(args[2]);
@@ -22,6 +23,11 @@ try {
  var id=ulong.Parse(mod["workshopId"]!.GetValue<string>());var version=mod["version"]!.GetValue<string>();var name=mod["name"]!.GetValue<string>();
  var content=Path.Combine(root,"artifacts/packages",args[3],version);var preview=Path.Combine(content,"preview.png");
  if(!File.Exists(Path.Combine(content,"manifest.json"))||!Directory.Exists(Path.Combine(content,"Mods")))throw new InvalidOperationException("Build and review the explicit package before publishing.");
+ foreach(var file in JsonNode.Parse(File.ReadAllText(Path.Combine(content,"manifest.json")))!["files"]!.AsArray()){
+  var source=Path.GetFullPath(Path.Combine(content,file!["path"]!.GetValue<string>()));
+  if(!source.StartsWith(Path.GetFullPath(content)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Package path escaped content folder.");
+  using var stream=File.OpenRead(source);if(Convert.ToHexString(SHA256.HashData(stream))!=file["sha256"]!.GetValue<string>())throw new InvalidOperationException("Package checksum mismatch: "+file["path"]);
+ }
  if(new FileInfo(preview).Length>=1024*1024)throw new InvalidOperationException("Workshop preview must be smaller than one MiB.");
  var description=File.ReadAllText(Path.Combine(root,"docs/workshop",args[3]+".txt"));
  bool legal=false;

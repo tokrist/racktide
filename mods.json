@@ -2,8 +2,32 @@
   "appId": 4170200,
   "repository": "tokrist/racktide",
   "mods": [
-    { "id": "console", "name": "RackTide Console", "version": "0.2.9", "project": "src/Console/RackPilot.csproj", "assembly": "RackPilot.dll", "workshopId": "0" },
-    { "id": "swap", "name": "RackTide Swap", "version": "1.0.1", "project": "src/Swap/QuickSwap.csproj", "assembly": "QuickSwap.dll", "workshopId": "0" },
-    { "id": "cableflow", "name": "RackTide CableFlow", "version": "1.0.1", "project": "src/CableFlow/RackAutoCable.Fix.csproj", "assembly": "RackAutoCable.Fix.dll", "workshopId": "0", "requiredWorkshopIds": [ "3842083995" ] }
+    {
+      "id": "console",
+      "name": "RackTide Console",
+      "version": "0.2.9",
+      "project": "src/Console/RackPilot.csproj",
+      "assembly": "RackPilot.dll",
+      "workshopId": "3849340077"
+    },
+    {
+      "id": "swap",
+      "name": "RackTide Swap",
+      "version": "1.0.1",
+      "project": "src/Swap/QuickSwap.csproj",
+      "assembly": "QuickSwap.dll",
+      "workshopId": "3849340577"
+    },
+    {
+      "id": "cableflow",
+      "name": "RackTide CableFlow",
+      "version": "1.0.1",
+      "project": "src/CableFlow/RackAutoCable.Fix.csproj",
+      "assembly": "RackAutoCable.Fix.dll",
+      "workshopId": "3849340673",
+      "requiredWorkshopIds": [
+        "3842083995"
+      ]
+    }
   ]
 }

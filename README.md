@@ -6,11 +6,11 @@
 
 Three independent quality-of-life mods for Waseku's **Data Center**. Windows, Data Center 1.1.12b and MelonLoader 0.7.3 x64 are the tested environment.
 
-| Mod | What it does | Required mods |
-| --- | --- | --- |
-| **RackTide Console** | Live rack drawings, physical topology, EOL, power controls, customer/IP assignments and reviewed network edits in a local web window. | MelonLoader |
-| **RackTide Swap** | Replace a rack-mounted switch using an owned spare or a paid same-model replacement, keeping its cables, modules and configuration. Default hotkey: **F8**. | MelonLoader |
-| **RackTide CableFlow** | Spreads RackAutoCable's SFP preparation across frames and avoids repeated catalog scans. Hold **J** using the original mod. | MelonLoader and [RackAutoCable](https://steamcommunity.com/sharedfiles/filedetails/?id=3842083995) |
+| Mod | What it does | Required mods | Steam Workshop |
+| --- | --- | --- | --- |
+| **RackTide Console** | Live rack drawings, physical topology, EOL, power controls, customer/IP assignments and reviewed network edits in a local web window. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077) |
+| **RackTide Swap** | Replace a rack-mounted switch using an owned spare or a paid same-model replacement, keeping its cables, modules and configuration. Default hotkey: **F8**. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340577) |
+| **RackTide CableFlow** | Spreads RackAutoCable's SFP preparation across frames and avoids repeated catalog scans. Hold **J** using the original mod. | MelonLoader and [RackAutoCable](https://steamcommunity.com/sharedfiles/filedetails/?id=3842083995) | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673) |
 
 [Downloads](https://github.com/tokrist/racktide/releases) · [Installation](docs/INSTALLATION.md) · [Report a bug](https://github.com/tokrist/racktide/issues/new/choose) · [Changelog](CHANGELOG.md)
 

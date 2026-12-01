@@ -16,6 +16,7 @@ try {
   foreach($rackTideMod in (Get-Content mods.json -Raw|ConvertFrom-Json).mods){Invoke-Checked dotnet @('build',$rackTideMod.project,'-c','Release',('-p:GameRoot='+$GameRoot),'--nologo')}
  }
  if($IsWindows){Invoke-Checked dotnet @('build','src/Console/Window/RackPilot.Window.csproj','-c','Release','--nologo')}
+ Invoke-Checked dotnet @('build','scripts/WorkshopPublisher/WorkshopPublisher.csproj','-c','Release','--nologo')
  New-Item -ItemType Directory -Force artifacts | Out-Null
  @{passed=$true;scope=$(if($PortableOnly){'portable'}else{'portable-and-native-build'});checkedAt=(Get-Date -Format o);nativeGameBehavior='Requires separate live verification'} | ConvertTo-Json | Set-Content artifacts/test-report.json -Encoding utf8
 }finally{Pop-Location}
