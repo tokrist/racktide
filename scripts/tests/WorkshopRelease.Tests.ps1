@@ -30,6 +30,10 @@ Check ($vdf.Contains('"publishedfileid" "3849340577"')) 'VDF updates the existin
 Check (!$vdf.Contains('"visibility"') -and !$vdf.Contains('"description"')) 'VDF preserves Workshop metadata'
 Check ($vdf.Contains('C:\\demo\\payload') -and $vdf.Contains('\"demo\"')) 'VDF escapes paths and notes'
 Reject {New-WorkshopVdf '0' '/demo' '/preview' 'demo'} 'cloud uploader cannot create an item'
+Check ((Get-SteamCmdFailure 'Cached credentials not available') -eq 'cached-session-unavailable') 'missing cache diagnostic'
+Check ((Get-SteamCmdFailure 'ERROR! Failed to login: InvalidPassword') -eq 'InvalidPassword') 'bounded login diagnostic'
+Check ((Get-SteamCmdFailure 'Enter Steam Guard verification code') -eq 'steam-guard-approval-required') 'guard diagnostic'
+Check ((Get-SteamCmdFailure 'private-account private-token') -eq 'unclassified-steamcmd-error') 'diagnostic never echoes arbitrary authentication output'
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('racktide-package-check-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $temp
 function Make-Zip([string]$Name,[string]$Fault='') {

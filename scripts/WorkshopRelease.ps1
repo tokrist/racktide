@@ -89,3 +89,12 @@ function New-WorkshopVdf([string]$ItemId,[string]$Content,[string]$Preview,[stri
  function Escape-Vdf([string]$Value){if($Value.Contains([char]0)){throw 'Invalid VDF value.'};return $Value.Replace('\','\\').Replace('"','\"').Replace("`r",' ').Replace("`n",' ')}
  return '"workshopitem" {'+"`n"+' "appid" "4170200"'+"`n"+' "publishedfileid" "'+$ItemId+'"'+"`n"+' "contentfolder" "'+(Escape-Vdf $Content)+'"'+"`n"+' "previewfile" "'+(Escape-Vdf $Preview)+'"'+"`n"+' "changenote" "'+(Escape-Vdf $Note)+'"'+"`n"+'}'+"`n"
 }
+
+function Get-SteamCmdFailure([string]$Output) {
+ if($Output -match '(?i)cached credentials? (?:not available|unavailable)|no cached credentials'){return 'cached-session-unavailable'}
+ if($Output -match '(?i)(InvalidPassword|InvalidLoginAuthCode|ExpiredLoginAuthCode|TwoFactorCodeMismatch|AccountLogonDenied|AccountNotFound|RateLimitExceeded|ServiceUnavailable|NoConnection|Timeout)'){return $Matches[1]}
+ if($Output -match '(?i)Steam Guard|two.factor|authenticator|verification code'){return 'steam-guard-approval-required'}
+ if($Output -match '(?i)needs? to be online|failed to update|failed to install'){return 'steamcmd-bootstrap-or-network'}
+ if($Output -match '(?i)workshop.*(?:failed|error)|failed.*workshop'){return 'workshop-update-rejected'}
+ return 'unclassified-steamcmd-error'
+}
