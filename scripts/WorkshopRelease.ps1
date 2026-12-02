@@ -100,3 +100,11 @@ function Get-SteamCmdFailure([string]$Output) {
  if($Output -match '(?i)workshop.*(?:failed|error)|failed.*workshop'){return 'workshop-update-rejected'}
  return 'unclassified-steamcmd-error'
 }
+
+function Test-SteamWorkshopReceipt([string]$Output,[string]$FreshWorkshopLog,[string]$ItemId) {
+ if($ItemId -notmatch '^[1-9][0-9]+$'){throw 'Invalid receipt item ID.'}
+ $id=[regex]::Escape($ItemId)
+ # Windows SteamCMD can omit the final console line when stdout is redirected.
+ # The caller supplies only the log from this newly created ephemeral instance.
+ return ($Output -match ('(?im)Success\.\s+Published File Id:\s*'+$id+'\b')) -or ($FreshWorkshopLog -match ('(?im)^\[[^\r\n]+\] \[AppID 4170200\] Upload finished for workshop item '+$id+' : OK\s*$'))
+}
