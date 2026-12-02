@@ -22,7 +22,7 @@ The mods do not depend on each other, IPAM or gregCore. CableFlow is a compatibi
 2. Download a RackTide release ZIP. Extract it into the directory containing `Data Center.exe`; merge its `Mods` directory with the existing one.
 3. Start Data Center through Steam and load your save. Console opens its own window at `http://127.0.0.1:8178/` and closes it with the game.
 
-Console also needs the .NET 8 Windows runtime and Chrome or Edge. It is local-only, English, dark by default and refreshes automatically. It does not expose a server on your LAN or use a cloud service. Game edits apply to the running game; save in the game to persist them.
+Console also needs the .NET 8 Windows runtime and Chrome or Edge. It is local-only, English and refreshes automatically. Its light/dark switch follows Windows until overridden and remembers manual choices. It does not expose a server on your LAN or use a cloud service. Game edits apply to the running game; save in the game to persist them.
 
 **Upgrading from RackPilot, QuickSwap or RackAutoCable Fix:** the DLL filenames and preference/data directories stay unchanged: `RackPilot.dll`, `QuickSwap.dll` and `RackAutoCable.Fix.dll`. Replace those files; do not keep an extra renamed copy. Your existing preferences, journals and policies remain available.
 

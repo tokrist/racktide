@@ -26,6 +26,12 @@ The rebranded window helper also passed the isolated ownership test: its browser
 
 These geometry checks concern rectangles and labels, not crossing-free routing: a dense physical mesh can still contain crossing cable strokes. The existing camera and manual dragging remain available.
 
+## Console 0.2.11 interface checks
+
+- An isolated loopback fixture verified rack switch power off/on and restoration without opening a device dialog, absence of Export JSON, theme persistence after reload, router subnet/translation selection, inline port selection, automatic server VLAN following and policy preview/cancel. No real game state was written. Browser error log was empty.
+- Portable theme checks cover system changes before an override, saved light/dark choices and invalid saved values. Route-label checks retain explicit translation values while displaying Trunk for network nodes without a single VLAN.
+- Code scanning alerts for dynamic navigation dispatch and preview exception disclosure were fixed in source and the main-branch scan reported zero open alerts.
+
 ## Known limits
 
 - Console firewall/router edits have review/apply support, but live rule writes have not been exercised on the user's production save. Previews have been checked. Use a disposable save for further integration testing.

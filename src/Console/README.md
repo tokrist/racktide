@@ -15,7 +15,7 @@ The console opens once per game process in its own browser app window at **http:
 ## Operation
 
 - English interface; snapshots refresh automatically once per second while visible. No refresh button. Dialog forms stay open during updates.
-- Dark mode is the default. The Theme selector switches between Dark and Light and remembers the selection in the browser profile.
+- The light/dark slide switch follows the Windows color scheme until manually changed. Manual choices are stored in the browser profile and override later system changes and restarts.
 - Floor plan preserves game X/Z ordering with compact rack widths, compressed aisle gaps and tight row spacing. It scales to the panel without horizontal scrolling. Search by rack name to highlight matches and filter equipment cards; Enter jumps to the first match. Clicking a rack opens its equipment drawing.
 - Rack names come from the game's rack mount labels, including labels written by other mods. For unlabeled legacy racks, the installed Auto Labels provider supplies the same stable R-code used in the game; this integration is optional and read-only. Without that provider, an unlabeled rack uses its native UID. Renames update automatically. RackPilot does not create its own R01/R02 numbering.
 - Rack rows use physical mount positions and native U heights. The game can reuse one mount UID across several U positions; physical anchors disambiguate them. Any unresolved placement appears separately instead of placing two devices side by side.
