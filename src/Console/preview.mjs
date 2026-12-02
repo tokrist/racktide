@@ -28,7 +28,7 @@ for(const l of links){l.media=l.id%3===0?'QFibre':l.id%3===1?'UTP':'Fibre';l.spe
 for(const p of ports){const l=links.find(l=>l.source===p.deviceId&&l.sourcePort===p.port);p.mode='deny';p.vlans=p.deniedVlans;p.deniedCount=p.vlans.length;p.peerId=l?.target;p.cableId=l?.id;p.media=l?.media||'Unknown';p.speedGbps=l?.speedGbps||1;p.role=l?(devices.find(d=>d.id===l.target)?.kind==='server'?'access':'uplink'):'unused';p.expectedVlan=p.role==='access'?devices.find(d=>d.id===l.target).vlan:null;p.automatic=p.role==='access';if(p.expectedVlan){p.mode='allow';p.vlans=[p.expectedVlan];p.deniedCount=4093;}}
 const state=process.env.RACKPILOT_QA_SNAPSHOT?JSON.parse(await fs.readFile(process.env.RACKPILOT_QA_SNAPSHOT,'utf8')):{version:'0.2.3',ready:true,stamp:'fixture',scene:'Main Hall',racks,devices,customers,routers,firewalls,ports,links,vlans:customers.map(c=>({id:100+c.id,name:c.name})),paused:false};
 let pending=null;
-http.createServer(async(req,res)=>{
+const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://127.0.0.1:8179');res.setHeader('Cache-Control','no-store');
     if(url.pathname.startsWith('/api/')){
@@ -63,5 +63,6 @@ http.createServer(async(req,res)=>{
     if(!file){res.writeHead(404);res.end();return;}
     res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':file.endsWith('.ico')?'image/x-icon':'text/html; charset=utf-8');
     res.end(await fs.readFile(path.join(root,'Web',file)));
-  }catch(e){res.writeHead(500);res.end(String(e));}
-}).listen(port,'127.0.0.1',()=>console.log(`RackPilot UI QA: http://127.0.0.1:${port}/ (explicit demo data)`));
+  }catch{res.writeHead(500,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify({error:'Preview request failed.'}));}
+});
+server.listen(port,'127.0.0.1',()=>console.log(`RackPilot UI QA: http://127.0.0.1:${server.address().port}/ (explicit demo data)`));
