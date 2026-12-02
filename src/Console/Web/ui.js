@@ -177,3 +177,7 @@ export function routeVlanLabel(node){
   if(outgoing!=null)return 'VLAN '+outgoing;
   return ['switch','router','firewall'].includes(node.kind)?'Trunk':'—';
 }
+export function navigationPage(hash){
+  const name=String(hash??'').replace(/^#/,'');
+  return ['racks','topology','devices','ipam','rules','ports','lifetime'].includes(name)?name:'racks';
+}
