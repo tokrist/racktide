@@ -44,6 +44,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/site/_config.yml') -Destinatio
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/site/_layouts') -Destination $site -Recurse
 $assets=Join-Path $site 'assets';New-Item -ItemType Directory $assets | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/site/style.css') -Destination $assets
+Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/site/gallery.js') -Destination $assets
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets/brand/racktide.png') -Destination $assets
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets/brand/racktide.ico') -Destination $assets
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets/screenshots/console/02-console-topology.jpg') -Destination $assets

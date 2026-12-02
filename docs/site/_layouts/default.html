@@ -8,6 +8,7 @@
   <link rel="canonical" href="{{ page.url | absolute_url }}">
   <link rel="icon" href="{{ '/assets/racktide.ico' | relative_url }}">
   <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+  <script src="{{ '/assets/gallery.js' | relative_url }}" defer></script>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
@@ -31,10 +32,22 @@
 {% when 'swap' %}{% assign guide = 'Swap' %}{% assign shot = 'swap/15-swap-owned-spare-demo.jpg' %}{% assign summary = 'Replace switches while keeping cables and configuration. F8.' %}
 {% when 'cableflow' %}{% assign guide = 'CableFlow' %}{% assign shot = 'cableflow/20-cableflow-planner.jpg' %}{% assign summary = 'Plan cables, map routes, colors and overhead policies. F9.' %}
 {% endcase %}
-<section class="product"><a href="{{ guide | prepend: '/' | append: '/' | relative_url }}"><img src="{{ shot | prepend: '/assets/screenshots/' | relative_url }}" alt="{{ guide }}" loading="lazy"></a><div><h2>{{ guide }} <small>{{ mod.version }}</small></h2><p>{{ summary }}</p><nav aria-label="{{ guide }} links"><a href="{{ guide | prepend: '/' | append: '/' | relative_url }}">Guide</a><a href="https://steamcommunity.com/sharedfiles/filedetails/?id={{ mod.workshopId }}">Steam Workshop ↗</a></nav></div></section>
+<section class="product"><a class="screenshot-link" href="{{ shot | prepend: '/assets/screenshots/' | relative_url }}" aria-label="View {{ guide }} screenshot"><img src="{{ shot | prepend: '/assets/screenshots/' | relative_url }}" alt="{{ guide }}" loading="lazy"></a><div><h2>{{ guide }} <small>{{ mod.version }}</small></h2><p>{{ summary }}</p><nav aria-label="{{ guide }} links"><a href="{{ guide | prepend: '/' | append: '/' | relative_url }}">Guide</a><a href="https://steamcommunity.com/sharedfiles/filedetails/?id={{ mod.workshopId }}">Steam Workshop ↗</a></nav></div></section>
 {% endfor %}
 </section>
 {% endif %}
 <footer><span>RackTide · Community mods for Data Center</span><a href="https://github.com/tokrist/racktide/edit/{{ site.source_ref | default: 'main' }}/{% if page.title == 'Home' or page.title == 'Troubleshooting' %}docs/wiki/{{ page.title }}.md{% elsif page.title == 'Installation' %}docs/INSTALLATION.md{% elsif page.title == 'Development' %}CONTRIBUTING.md{% elsif page.title == 'Releasing' %}docs/RELEASING.md{% else %}docs/wiki/{{ page.title }}.md{% endif %}">Edit this guide ↗</a></footer>
 </main></div>
+<dialog class="image-viewer" aria-label="Screenshot viewer">
+  <div class="viewer-toolbar">
+    <span class="viewer-count" aria-live="polite" aria-atomic="true"></span>
+    <button type="button" class="viewer-close" aria-label="Close image viewer">×</button>
+  </div>
+  <div class="viewer-stage">
+    <button type="button" class="viewer-previous" aria-label="Previous image">←</button>
+    <div class="viewer-picture"><img alt=""><p class="viewer-error" hidden>Image could not be loaded.</p></div>
+    <button type="button" class="viewer-next" aria-label="Next image">→</button>
+  </div>
+  <p class="viewer-caption"></p>
+</dialog>
 </body></html>

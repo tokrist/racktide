@@ -10,6 +10,7 @@ try {
  Invoke-Checked dotnet @('run','--project','src/Swap/tests/Checks.csproj','-c','Release')
  Invoke-Checked node @('--check','src/CableFlow/Planner/Web/app.js')
  Invoke-Checked node @('--check','src/CableFlow/Planner/Web/route-editor.js')
+ Invoke-Checked node @('--check','docs/site/gallery.js')
  if($PortableOnly){Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release')}
  else {
   if(!$GameRoot){throw 'Supply -GameRoot or DATACENTER_GAME_ROOT for native checks.'}
