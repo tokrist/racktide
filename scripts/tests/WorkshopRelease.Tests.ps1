@@ -3,6 +3,12 @@ $ErrorActionPreference='Stop'
 $count=0
 function Check([bool]$Value,[string]$Name){if(!$Value){throw "FAIL: $Name"};$script:count++}
 function Reject([scriptblock]$Action,[string]$Name){$rejected=$false;try{& $Action}catch{$rejected=$true};Check $rejected $Name}
+Check (Test-SteamWorkshopReceipt 'Success. Published File Id: 3849340077' '' '3849340077') 'console Workshop receipt'
+$receipt='[2026-12-02 01:09:49] [AppID 4170200] Upload finished for workshop item 3849340077 : OK'
+Check (Test-SteamWorkshopReceipt '' $receipt '3849340077') 'fresh per-item Workshop log receipt'
+Check (!(Test-SteamWorkshopReceipt '' $receipt '3849340577')) 'receipt cannot acknowledge a different item'
+Check (!(Test-SteamWorkshopReceipt '' ($receipt.Replace(' : OK',' : Fail')) '3849340077')) 'failed log is not a receipt'
+Check (!(Test-SteamWorkshopReceipt '' ($receipt.Replace('AppID 4170200','AppID 1007')) '3849340077')) 'receipt app identity'
 foreach($scriptFile in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..') -Recurse -Filter '*.ps1' -File)){
  $parseErrors=$null;$parseTokens=$null
  $null=[Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName,[ref]$parseTokens,[ref]$parseErrors)

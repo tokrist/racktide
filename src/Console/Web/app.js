@@ -1,4 +1,4 @@
-import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses} from './ui.js';
+import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage} from './ui.js';
 import {mountTopology,mediumLabel,cableRate,bundleRate,placeCableLabels} from './topology.js';
 import {topologyStructure} from './layout.js';
 import {enhanceColumnTables} from './columns.js';
@@ -8,7 +8,7 @@ const pages={racks:'Racks',topology:'Topology',devices:'Devices',ipam:'Customers
 let state,session,pollBusy=false,sessionAt=0,lastError='',mainStamp='',query='',expanded=false,preview,graph,portEditor;
 let modalDevice=null,modalTab='general',toastTimer,graphView;
 const powerBusy=new Set();
-const page=()=>location.hash.slice(1) in pages?location.hash.slice(1):'racks';
+const page=()=>navigationPage(location.hash);
 const actual=()=>state?.devices.filter(d=>d.handle)??[];
 const servers=()=>actual().filter(d=>d.kind==='server');
 const device=id=>state?.devices.find(d=>d.id===id);
@@ -53,8 +53,19 @@ function render(){
   $('#mode-banner').hidden=!messages.length;$('#mode-banner').textContent=messages.join(' ');
   if(!state?.ready){$('#stats').innerHTML='';$('#content').innerHTML='<div class="empty panel">Load your saved game. RackTide Console connects automatically.</div>';mainStamp='';return;}
   metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded]);
-  if(stamp!==mainStamp){const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;mainStamp=stamp;$('#content').innerHTML=({racks:renderRacks,topology:renderTopology,devices:renderDevices,ipam:renderIpam,rules:renderRules,ports:renderPorts,lifetime:renderLifetime})[p]();if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});}
+  if(stamp!==mainStamp){const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});}
   updateLive();enhanceColumnTables($('#content'),p);
+}
+function renderPage(p){
+  switch(p){
+    case 'topology':return renderTopology();
+    case 'devices':return renderDevices();
+    case 'ipam':return renderIpam();
+    case 'rules':return renderRules();
+    case 'ports':return renderPorts();
+    case 'lifetime':return renderLifetime();
+    default:return renderRacks();
+  }
 }
 function metrics(){
   const counts=new Map();for(const d of actual())counts.set(d.kind,(counts.get(d.kind)||0)+1);

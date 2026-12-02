@@ -53,8 +53,10 @@ try {
  $commands=@($login)
  foreach($package in $plan.packages){$commands+=@('+workshop_build_item',(Join-Path $WorkRoot ($package.id+'.vdf')))}
  $output=Invoke-CloudSteamCmd ($commands+@('+quit')) 'workshop-upload'
+ $workshopLogPath=Join-Path $steamRoot 'logs/workshop_log.txt'
+ $workshopLog=if(Test-Path -LiteralPath $workshopLogPath){Get-Content -LiteralPath $workshopLogPath -Raw}else{''}
  foreach($package in $plan.packages){
-  if($output -notmatch ('(?im)Success\.\s+Published File Id:\s*'+[regex]::Escape([string]$package.workshopId)+'\b')){throw "No SteamCMD success receipt for $($package.id). The same fixed item ID can be retried."}
+  if(!(Test-SteamWorkshopReceipt $output $workshopLog ([string]$package.workshopId))){throw "No SteamCMD success receipt for $($package.id): $(Get-SteamCmdFailure $output). The same fixed item ID can be retried."}
   Write-Output "Updated $($package.name) $($package.version): $($package.workshopId)"
  }
 } finally {

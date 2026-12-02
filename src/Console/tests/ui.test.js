@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,compatibleSnapshotVersion,lifeState,powerState,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses} from '../Web/ui.js';
-import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable} from '../Web/topology.js';
+import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable,placeCableTooltip} from '../Web/topology.js';
 import {denseTopology} from './topology-fixtures.js';
 import {topologyStructure} from '../Web/layout.js';
 test('patch releases retain snapshot compatibility',()=>{for(const v of ['0.2.0','0.2.1','0.2.99'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.3.0',null,'0.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
@@ -95,7 +95,7 @@ test('topology keeps physical server endpoints and groups only parallel cables',
   const devices=[{id:'c',name:'Customer',kind:'customer'},{id:'s1',name:'Core',kind:'switch'},{id:'s2',name:'Access',kind:'switch',rackId:1,rackName:'R15'},{id:'a',name:'Server A',kind:'server',rackId:1,rackName:'R15'},{id:'b',name:'Server B',kind:'server',rackId:1,rackName:'R15'}],links=[{source:'c',target:'s1'},{source:'s1',target:'s2'},{source:'s1',target:'s2'},{source:'s2',target:'a'},{source:'s2',target:'b'}];
   const g=topology(devices,links),m=new Map(g.nodes.map(n=>[n.id,n]));assert.ok(m.get('s1').y<m.get('s2').y);assert.ok(m.get('s2').y<m.get('a').y);assert.equal(g.nodes.length,5);assert.equal(g.edges.find(e=>e.a==='s1'&&e.b==='s2').links.length,2);assert.ok(g.edges.some(e=>e.b==='a'));assert.ok(!g.nodes.some(n=>n.kind==='rack'));assert.equal(g.rackGroups[0].members.length,2);assert.equal(m.get('s2').rackName,'R15');assert.equal(topology(devices,links,{query:'R15'}).nodes.length,4);assert.deepEqual(topology(devices,links,{query:'no-match'}).nodes,[]);
 });
-test('expanded cables are straight and parallel inside their device faces',()=>{
+test('expanded cables retain parallel orthogonal lanes inside their device faces',()=>{
   const a={x:0,y:0,w:214,h:60};
   for(const x of [0,200]){
     const b={x,y:200,w:214,h:60},lines=Array.from({length:12},(_,i)=>edgeCurve(a,b,(i-5.5)*14,{},1));
@@ -105,6 +105,24 @@ test('expanded cables are straight and parallel inside their device faces',()=>{
     assert.equal(new Set(lines.map(c=>c.x1)).size,12);
   }
   assert.equal(cableRate({currentGbps:.2,speedGbps:25}),'200 Mbps / 25 Gbps');assert.equal(mediumLabel({media:'Unknown',connector:'SFP'}),'SFP · type not saved');
+});
+
+test('clear cables retain the same orthogonal style before, during and after expansion',()=>{
+  for(const [x,y]of [[0,200],[200,200],[200,0],[-100,200]])for(const amount of [0,.2,.7,1]){
+    const shape=edgeCurve({x:0,y:0,w:214,h:60},{x,y,w:214,h:60},14*amount,{},amount);
+    assert.ok(!/[CQ]/.test(shape.d));assert.ok(shape.routed);
+    for(let i=1;i<shape.points.length;i++){const a=shape.points[i-1],b=shape.points[i];assert.ok(a.x===b.x||a.y===b.y,'No diagonal segment may appear during expansion');}
+  }
+});
+
+test('cable tooltip stays near the pointer and flips within all viewport corners',()=>{
+  const bounds={width:800,height:500},size={width:200,height:60};
+  for(const anchor of [{x:400,y:250},{x:8,y:8},{x:792,y:8},{x:8,y:492},{x:792,y:492}]){
+    const box=placeCableTooltip(anchor,size,bounds);
+    assert.ok(box.x>=8&&box.y>=8&&box.x+size.width<=792&&box.y+size.height<=492);
+    const dx=Math.max(box.x-anchor.x,0,anchor.x-box.x-size.width),dy=Math.max(box.y-anchor.y,0,anchor.y-box.y-size.height);
+    assert.ok(dx<=12&&dy<=12,'Tooltip remains adjacent instead of searching far-away label slots');
+  }
 });
 test('bundle bandwidth sums every physical cable and preserves missing measurements',()=>{
   assert.equal(bundleRate(Array.from({length:12},()=>({currentGbps:.2,speedGbps:400}))),'2.4 Gbps / 4.8 Tbps');

@@ -6,7 +6,7 @@ Push-Location $rackTideRoot
 try {
  & (Join-Path $PSScriptRoot 'tests/WorkshopRelease.Tests.ps1')
  Invoke-Checked dotnet @('run','--project','src/Console/tests/GuardTests.csproj','-c','Release')
- Invoke-Checked node @('--test','src/Console/tests/ui.test.js','src/Console/tests/columns.test.js')
+ Invoke-Checked node @('--test','src/Console/tests/ui.test.js','src/Console/tests/columns.test.js','src/Console/tests/preview.test.js')
  Invoke-Checked dotnet @('run','--project','src/Swap/tests/Checks.csproj','-c','Release')
  if($PortableOnly){Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release')}
  else {
