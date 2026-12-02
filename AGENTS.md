@@ -1,7 +1,7 @@
 # RackTide development instructions
 
 - Public source belongs here. Never commit game/Steam/mod dependency DLLs, saves, logs, browser profiles, tokens, dumps or workstation-specific test captures.
-- Keep Console, Swap and CableFlow independently installable. DLL names and user-data paths preserve compatibility with RackPilot, QuickSwap and RackAutoCable Fix.
+- Keep Console and Swap independently installable. CableFlow 3 requires Console 0.3 or newer and is hosted in its Cabling workspace. DLL names and user-data paths preserve compatibility with RackPilot, QuickSwap and RackAutoCable Fix.
 - Read `CONTRIBUTING.md` and the affected mod's README before changing runtime behavior.
 - Run `scripts/Test.ps1 -PortableOnly`; use `-GameRoot` for a native build when licensed local references are available. Do not claim a native test ran merely because compilation or portable checks passed.
 - Unity calls run on the game thread. Keep recurring capture work sliced and avoid new scene-wide scans.

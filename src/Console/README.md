@@ -1,4 +1,4 @@
-# RackTide Console 0.2.12
+# RackTide Console 0.3.0
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -13,6 +13,9 @@ Start the game **through Steam**, then Continue or load a save. Directly launchi
 The console opens once per game process in its own browser app window at **http://127.0.0.1:8178/**. The helper owns a separate browser profile and closes that window after the game process exits. It leaves existing browser profiles, windows and tabs alone. A manually opened tab is not owned by the helper and remains open.
 
 ## Operation
+
+- **Cabling** hosts CableFlow 3 in the same Console window and theme. Console works without CableFlow; installing CableFlow enables its Cabling workspace. F9 selects this page without opening a separate planner window. Drafts remain when switching Console pages.
+- Topology starts with a **Rack overview**: server groups expand on selection; Collapse racks restores the overview. **All devices** retains the full physical view. Overview rack groups wrap into three columns below the network backbone, with at most six backbone nodes per row. Bandwidth summaries appear after zooming in; physical cable endpoints and redundant branches are retained. Searching for a server/IP reveals the matching server.
 
 - English interface; snapshots refresh automatically once per second while visible. No refresh button. Dialog forms stay open during updates.
 - The light/dark slide switch follows the Windows color scheme until manually changed. Manual choices are stored in the browser profile and override later system changes and restarts.

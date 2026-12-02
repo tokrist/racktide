@@ -1,14 +1,14 @@
-# RackTide CableFlow 2.0.0
+# RackTide CableFlow 3.0.0
 
-Initial native placement and save/reload validation passed on an isolated copy; see Verification below for scope and compatibility limits.
+The planner is hosted inside Console → Cabling. RackTide Console 0.3 or newer is required.
 
-CableFlow plans and builds physical game cables using existing wiring as a reference. It supports servers, rack switches, distribution switches, routers, firewalls, patch panels and customer/Internet panels. MelonLoader is required; the original RackAutoCable, Console, AutoSfp and IPAM are not required.
+CableFlow plans and builds physical game cables using existing wiring as a reference. It supports servers, rack switches, distribution switches, routers, firewalls, patch panels and customer/Internet panels. MelonLoader and Console 0.3+ are required; original RackAutoCable, AutoSfp and IPAM are not required.
 
 ## Use
 
-1. Load a single-player saved game and press **F9**, or open `http://127.0.0.1:8179/`. `RackTide.CableFlow.PlannerKey` changes the key; F8 remains available to Swap.
-2. Select a reference rack and target rack. Confirm the remote distribution peers before reviewing the copied wiring. Network equipment must have matching port layouts; server generations and counts may differ when the hardware family and server ports match.
-3. Alternatively, add any endpoint/port pairs. Choose a cable preset or explicit medium and color; a reference cable is optional. Its speed requirement and holder-side preference are retained when used. Empty SFP cages can receive compatible Fibre or copper modules.
+1. Load a single-player saved game and open **Console → Cabling**, or press **F9** to select it in the same managed Console window. `RackTide.CableFlow.PlannerKey` changes the key; F8 remains available to Swap.
+2. In **Copy rack wiring**, click a reference rack and then a target rack on the interactive floor plan. Select a distribution-switch card, then its rack and a compatible switch to remap that peer. Review the copied wiring. Network equipment must have matching port layouts; server generations and counts may differ when the hardware family and server ports match.
+3. In **Custom connections**, select a rack or external panel on the canvas, then click the source and destination physical ports in the inspector. Occupied and already drafted ports are disabled. Pick a named preset or medium/color, then **Add connection**. Drag the canvas to pan, wheel to zoom, or use its keyboard controls. Empty SFP cages can receive compatible Fibre or copper modules when the reviewed plan requires them.
 4. Review the cable routes, ports, new modules and maximum price. **Apply wiring** rechecks the physical inventory. Preview expires after 90 seconds; changed equipment or policies require a new preview.
 5. Save in the game to persist completed cabling.
 
@@ -44,6 +44,8 @@ Rules persist in `UserData/RackTide/CableFlow/overhead-rules.json`. Section IDs 
 Unity reads and writes run on the game thread. Inventory capture is requested by the planner, sliced to a nominal 1 ms frame budget; there are no recurring scene-wide scans. Pure graph searches and hashing run on a worker. Applying inserts at most one module or cable per frame. A single native call can exceed that budget, which must be measured in live validation.
 
 The quote includes compatible modules and a 5% cable-length allowance. Completed cable length is charged at the captured game reel price, capped by the reviewed quote. Modules are charged after confirmed insertion. `wiring-*.jsonl` records operations locally. **Stop** cancels remaining work; completed wires and purchased modules remain. Failures are not retried automatically, because a native call may already have changed game state.
+
+The Console hosts the planner under `http://127.0.0.1:8178/cableflow/`, with the same loopback Host/Origin checks and a separate mutation token. No second listener or standalone browser window is opened. Its theme follows Console, and switching Console pages retains the draft and map cameras. Overview and overhead maps support drag, wheel zoom, keyboard pan/zoom and Fit view.
 
 The original DLL name `RackAutoCable.Fix.dll` is retained for upgrade compatibility. If original RackAutoCable is installed, its J handler is disabled by default to avoid two competing cable builders. Set `RackTide.CableFlow.EnableLegacyRackAutoCable=true` in MelonLoader preferences to keep it; the previous sliced insertion/performance fix then remains active. CableFlow itself does not need that mod.
 

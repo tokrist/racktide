@@ -4,13 +4,13 @@
 
 [![Checks](https://github.com/tokrist/racktide/actions/workflows/ci.yml/badge.svg)](https://github.com/tokrist/racktide/actions/workflows/ci.yml)
 
-Three independent quality-of-life mods for Waseku's **Data Center**. Windows, Data Center 1.1.12b and MelonLoader 0.7.3 x64 are the tested environment.
+Three quality-of-life mods for Waseku's **Data Center**. Windows, Data Center 1.1.12b and MelonLoader 0.7.3 x64 are the tested environment.
 
 | Mod | What it does | Required mods | Steam Workshop |
 | --- | --- | --- | --- |
 | **RackTide Console** | Live rack drawings, physical topology, EOL, power controls, customer/IP assignments and reviewed network edits in a local web window. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077) |
 | **RackTide Swap** | Replace a rack-mounted switch using an owned spare or a paid same-model replacement, keeping its cables, modules and configuration. Default hotkey: **F8**. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340577) |
-| **RackTide CableFlow** | Independent physical wiring, rack templates, map routes, cable presets and overhead medium/customer policies. **F9** opens its planner. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673) |
+| **RackTide CableFlow** | Physical wiring inside **Console → Cabling**, rack templates, map routes, presets and overhead policies. **F9** selects Cabling. | MelonLoader + Console 0.3+ | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673) |
 
 [Website & guides](https://tokrist.github.io/racktide/) · [Wiki](https://github.com/tokrist/racktide/wiki) · [Downloads](https://github.com/tokrist/racktide/releases) · [Installation](docs/INSTALLATION.md) · [Report a bug](https://github.com/tokrist/racktide/issues/new/choose) · [Changelog](CHANGELOG.md)
 

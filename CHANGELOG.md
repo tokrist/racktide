@@ -1,5 +1,12 @@
 # Changelog
 
+## Console 0.3.0 / CableFlow 3.0.0
+
+- CableFlow requires Console and opens in its Cabling workspace, sharing the window, loopback host and theme. Switching pages preserves drafts; F9 selects Cabling.
+- Separate copy-rack and custom-connection workflows. Route preview and overhead maps support pan, zoom and Fit view alongside the holder-aware route editor.
+- Topology adds expandable rack summaries, an all-device view and a compact multi-row layout. Zoomed-out bandwidth labels stay hidden until inspection; all physical cable IDs and backup connections remain.
+
+
 ## CableFlow 2.0.0 — 2026-12-02
 
 - Adds an independent physical wiring planner at loopback port 8179 (default F9, configurable without conflicting with Swap's F8). Rack templates retain explicit distribution peers, cable colors, compatible media and parallel cable counts; individual connections can also be planned from a reference cable.

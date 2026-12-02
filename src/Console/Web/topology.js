@@ -89,9 +89,10 @@ export function placeCableTooltip(anchor,size,bounds){
 }
 const color=l=>({UTP:'#6f9ac2',Fibre:'#bd92ed',QFibre:'#edb263'})[l.media]||'#9daab9';
 const locationOf=n=>n.rackName?`${n.rackName} · U${n.u}${n.height>1?'–'+(n.u+n.height-1):''}`:n.handle?'Unracked':kindName(n.kind);
-const powerOf=n=>['customer','internet','patchpanel'].includes(n.kind)?null:powerState(n);
+const powerOf=n=>n.isRackSummary||['customer','internet','patchpanel'].includes(n.kind)?null:powerState(n);
+const nodeSubtitle=n=>n.isRackSummary?n.summaryLabel:n.ip||kindName(n.kind);
 const powerDescription=p=>p.value==='on'?'Powered on':p.value==='off'?'Powered off':p.label;
-const nodeDescription=n=>`${n.name} · ${locationOf(n)}${powerOf(n)?' · '+powerDescription(powerOf(n)):''}`;
+const nodeDescription=n=>n.isRackSummary?`${n.name} · ${n.summaryLabel} · Expand servers`:`${n.name} · ${locationOf(n)}${powerOf(n)?' · '+powerDescription(powerOf(n)):''}`;
 const nodePower=n=>{const p=powerOf(n);return p?`<g class="node-power power-${p.value}" data-node-power="${p.value}" transform="translate(${n.w-62},44)" aria-label="${powerDescription(p)}"><path class="node-power-icon" d="M0 -11V-5 M-3.5 -8.5A5 5 0 1 0 3.5 -8.5"/><text x="9" y="0">${p.label}</text></g>`:'';};
 export function mountTopology(viewport,graph,{camera:initial}={}){
   const nodeMap=new Map(graph.nodes.map(n=>[n.id,n])),panel=viewport.closest('.panel');
@@ -132,13 +133,13 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sceneMarkup=()=>{
-    const groups=graph.rackGroups.map(g=>`<g class="graph-rack-group" data-rack-group="${esc(g.id)}"><rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="10"/><text x="${g.x+16}" y="${g.y+25}">${esc(g.name)}${g.isolated?' · Unconnected':g.members.length?' · '+g.members.length+' servers':''}</text></g>`).join('');
+    const groups=graph.rackGroups.map(g=>`<g class="graph-rack-group" data-rack-group="${esc(g.id)}"><rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="10"/><text x="${g.x+16}" y="${g.y+25}">${esc(g.name)}${g.isolated?' · Unconnected':g.members.length?' · '+g.members.reduce((sum,id)=>sum+(nodeMap.get(id)?.deviceIds?.length||1),0)+' servers':''}</text></g>`).join('');
     const edges=graph.edges.map((e,i)=>{
       const curve=curveFor(e,i);e.amount=0;
       const lines=e.links.map(l=>`<g class="cable-line" data-action="cable" data-id="${l.id}" role="button" tabindex="-1" aria-label="Cable ${l.id}"><path class="cable-path" d="${curve.d}" stroke="${color(l)}"/><path class="cable-hit" d="${curve.d}"/></g>`).join('');
       return `<g class="graph-connection ${e.links.length===1?'single':''}" data-edge="${i}" data-action="${e.links.length===1?'cable':'bundle'}" ${e.links.length===1?`data-id="${e.links[0].id}"`:`data-index="${i}"`} role="button" tabindex="0" aria-label="${esc(nodeMap.get(e.a).name+' to '+nodeMap.get(e.b).name+', '+e.links.length+(e.links.length===1?' cable':' cables'))}"><path class="bundle-path" d="${curve.d}" stroke="${color(e.links[0])}"/>${e.links.length>1?`<g class="bundle-annotation" data-summary-edge="${i}"><path class="bundle-leader"/><text class="bundle-summary" x="${curve.x+12}" y="${curve.y-6}" data-bundle-rate="${i}">${esc(bundleRate(e.links))}</text></g>`:''}<path class="bundle-area"/><path class="bundle-hit" d="${curve.d}"/>${lines}</g>`;
     }).join('');
-    const nodes=graph.nodes.map(n=>`<g class="graph-node ${esc(n.kind)}" data-action="graph-node" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(nodeDescription(n))}" transform="translate(${n.x},${n.y})"><rect width="${n.w}" height="${n.h}" rx="6"/><text class="node-name" x="12" y="23">${esc(n.name.length>29?n.name.slice(0,27)+'…':n.name)}</text><text class="node-sub" x="12" y="44">${esc(n.ip||kindName(n.kind))}</text>${nodePower(n)}<title>${esc(nodeDescription(n))}</title></g>`).join('');
+    const nodes=graph.nodes.map(n=>`<g class="graph-node ${esc(n.kind)} ${n.isRackSummary?'rack-summary':''}" data-action="graph-node" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(nodeDescription(n))}" transform="translate(${n.x},${n.y})"><rect width="${n.w}" height="${n.h}" rx="6"/><text class="node-name" x="12" y="23">${esc(n.name.length>29?n.name.slice(0,27)+'…':n.name)}</text><text class="node-sub" x="12" y="44">${esc(nodeSubtitle(n))}</text>${nodePower(n)}<title>${esc(nodeDescription(n))}</title></g>`).join('');
     return groups+edges+nodes+'<g class="graph-summaries"></g>';
   };
   viewport.innerHTML=graph.nodes.length?`<svg class="topology-svg" aria-label="Physical cable connections between devices"><g class="graph-scene">${sceneMarkup()}</g></svg>`:'<div class="empty">No matching devices.</div>';
@@ -175,7 +176,7 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
     cableTooltip.style.left=box.x+'px';cableTooltip.style.top=box.y+'px';
   }
   function hideTooltip(i){if(tooltipEdge===i){tooltipEdge=null;cableTooltip.hidden=true;}}
-  function draw(){if(!scene)return;scene.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);viewport.dataset.scale=camera.scale.toFixed(4);const readout=panel.querySelector('[data-graph-scale]');if(readout)readout.textContent=Math.round(camera.scale*100)+'%';if(tooltipEdge!==null){const e=graph.edges[tooltipEdge];positionTooltip(tooltipEdge,curveFor(e,tooltipEdge,e.links.findIndex(l=>l.id===e.activeCable)-(e.links.length-1)/2,e.amount));}}
+  function draw(){if(!scene)return;viewport.classList.toggle("graph-zoomed-out",camera.scale<.6);scene.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);viewport.dataset.scale=camera.scale.toFixed(4);const readout=panel.querySelector('[data-graph-scale]');if(readout)readout.textContent=Math.round(camera.scale*100)+'%';if(tooltipEdge!==null){const e=graph.edges[tooltipEdge];positionTooltip(tooltipEdge,curveFor(e,tooltipEdge,e.links.findIndex(l=>l.id===e.activeCable)-(e.links.length-1)/2,e.amount));}}
   function fit(){const routePoints=graph.edges.flatMap(e=>[...(e.routes?.values()||[])].filter(Boolean).flatMap(r=>r.points||[])).map(p=>({...p,w:0,h:0})),boxes=[...graph.nodes,...labelBoxes,...routePoints],left=Math.min(0,...boxes.map(b=>b.x)),top=Math.min(0,...boxes.map(b=>b.y)),w=Math.max(graph.width,...boxes.map(b=>b.x+b.w))-left,h=Math.max(graph.height,...boxes.map(b=>b.y+b.h))-top;camera.scale=Math.max(.045,Math.min(1.15,(width-64)/w,(height-64)/h));camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();}
   function zoom(factor,x=width/2,y=height/2){const next=Math.max(.045,Math.min(2.5,camera.scale*factor)),ratio=next/camera.scale;camera.x=x-(x-camera.x)*ratio;camera.y=y-(y-camera.y)*ratio;camera.scale=next;draw();}
   function resize(){const box=viewport.getBoundingClientRect();const first=width===1;width=box.width;height=box.height;if(svg)svg.setAttribute('viewBox',`0 0 ${width} ${height}`);if(first&&!initial)fit();else draw();}
@@ -224,10 +225,10 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
     const deviceRows=new Map(devices.map(d=>[d.id,d]));
     for(const n of graph.nodes){
       const row=deviceRows.get(n.id)||n.members.map(id=>deviceRows.get(id)).find(Boolean);if(!row)continue;
-      Object.assign(n,{name:row.name,ip:row.ip,rackName:row.rackName,u:row.u,height:row.height,status:row.status});
+      Object.assign(n,{name:row.name,ip:row.ip,rackName:row.rackName,u:row.u,height:row.height,status:row.status,summaryLabel:row.summaryLabel});
       const element=scene.querySelector(`[data-id="${CSS.escape(n.id)}"].graph-node`);
       element.querySelector('.node-name').textContent=n.name.length>29?n.name.slice(0,27)+'…':n.name;
-      element.querySelector('.node-sub').textContent=n.ip||kindName(n.kind);
+      element.querySelector('.node-sub').textContent=nodeSubtitle(n);
       element.setAttribute('aria-label',nodeDescription(n));element.querySelector('title').textContent=nodeDescription(n);
       const indicator=element.querySelector('[data-node-power]'),p=powerOf(n);
       if(p&&indicator?.dataset.nodePower!==p.value){indicator?.remove();element.insertAdjacentHTML('beforeend',nodePower(n));}

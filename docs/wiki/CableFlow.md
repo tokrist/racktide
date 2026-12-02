@@ -1,10 +1,10 @@
 # CableFlow
 
-Plan physical cables, choose their route and colors, then build the reviewed connections. Open the planner with **F9** or `http://127.0.0.1:8179/` after loading a save.
+Plan physical cables, choose their route and colors, then build the reviewed connections. Open the planner with **Console → Cabling** (requires Console 0.3+) or press **F9** after loading a save.
 
 ## Plan the connections
 
-Copy a rack's wiring or choose endpoint/port pairs. Confirm the distribution switches, cable count and free ports. Existing wires stay in place.
+Choose **Copy rack wiring**, then click the reference and target racks on the floor plan. Select a distribution-switch card to remap it by choosing its rack and compatible switch. For **Custom connections**, select a rack, click a source port, then a destination port. Pick a color preset and add the connection. Drag the canvas to pan; use the wheel or zoom controls to magnify it. Existing wires stay in place. Review validates the chosen ports and routes before anything is built.
 
 ![CableFlow wiring planner](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/20-cableflow-planner.jpg)
 
@@ -30,6 +30,6 @@ Check paths, modules and maximum price, then choose **Apply wiring**. **Stop** c
 
 ## Upgrading from 1.x
 
-Remove the old `RackAutoCable.dll` and unsubscribe from the original RackAutoCable item. Keep `RackAutoCable.Fix.dll`; it is CableFlow's filename. Version 2.0 works independently.
+Remove the old `RackAutoCable.dll` and unsubscribe from the original RackAutoCable item. Keep `RackAutoCable.Fix.dll`; it is CableFlow's filename. CableFlow 3 requires Console 0.3 or newer. The planner is part of the Console window.
 
 [Install](Installation.md) · [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673) · [Technical reference](https://github.com/tokrist/racktide/blob/main/src/CableFlow/README.md)

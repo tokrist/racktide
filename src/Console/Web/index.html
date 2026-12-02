@@ -5,9 +5,9 @@
   <aside class="sidebar">
     <a class="brand" href="#racks"><img src="/brand.png" width="36" height="36" alt=""><span>RackTide<small>Console</small></span></a>
     <nav aria-label="Main navigation">
-      <a href="#racks">Racks</a><a href="#topology">Topology</a><a href="#devices">Devices</a><a href="#ipam">Customers &amp; IPAM</a><a href="#rules">Network rules</a><a href="#ports">VLAN ports</a><a href="#lifetime">Lifetime</a>
+      <a href="#racks">Racks</a><a href="#topology">Topology</a><a href="#cabling">Cabling</a><a href="#devices">Devices</a><a href="#ipam">Customers &amp; IPAM</a><a href="#rules">Network rules</a><a href="#ports">VLAN ports</a><a href="#lifetime">Lifetime</a>
     </nav>
-    <small>Data Center · 0.2.12</small>
+    <small>Data Center · 0.3.0</small>
   </aside>
   <div class="app-shell">
     <header class="topbar"><span id="connection" role="status">Connecting…</span><div class="topbar-actions"><label class="theme-control"><span aria-hidden="true">☀</span><span class="theme-switch"><input id="theme-switch" type="checkbox" role="switch" aria-label="Dark theme"><span class="theme-track" aria-hidden="true"></span></span><span aria-hidden="true">☾</span></label></div></header>
@@ -16,6 +16,7 @@
       <div class="page-heading"><h1 id="page-title">Racks</h1></div>
       <div id="stats" class="stats"></div>
       <section id="content"><div class="empty">Waiting for the game…</div></section>
+      <section id="cabling-workspace" hidden aria-label="CableFlow wiring workspace"></section>
     </main>
   </div>
   <dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog>

@@ -8,8 +8,9 @@ using MelonLoader;
 using MelonLoader.Preferences;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "2.0.0", "tokrist")]
+[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "3.0.0", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
+[assembly: MelonAdditionalDependencies("RackPilot")]
 
 namespace RackAutoCableFix;
 
@@ -46,7 +47,7 @@ public sealed class Mod : MelonMod
     {
         Wiring.WiringObserved.Install(HarmonyInstance);
         Wiring.WiringService.Initialize();
-        // The independent planner does not require the legacy RackAutoCable.
+        // The Console-hosted planner does not require legacy RackAutoCable.
         // Its compatibility fix remains active if the owner kept that mod.
         target = AccessTools.TypeByName("RackAutoCable.Main")!;
         if (target == null) return;
@@ -56,7 +57,7 @@ public sealed class Mod : MelonMod
         if (!legacy.Value)
         {
             legacyHarmony.Patch(AccessTools.Method(target,"OnUpdate"),new HarmonyMethod(AccessTools.Method(typeof(Mod),nameof(DisableLegacy))));
-            MelonLogger.Msg("Legacy RackAutoCable input is disabled. Use the independent CableFlow planner hotkey (default F9).");
+            MelonLogger.Msg("Legacy RackAutoCable input is disabled. Use Console > Cabling (F9).");
             return;
         }
         try

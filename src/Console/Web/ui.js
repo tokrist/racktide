@@ -103,7 +103,7 @@ export function moveVlan(policy,vlan,allowed) {
   return {...policy,vlans:[...values].sort((a,b)=>a-b),automatic:false};
 }
 export { topology } from './layout.js';
-export const compatibleSnapshotVersion = version => /^0\.2\.\d+$/.test(String(version));
+export const compatibleSnapshotVersion = version => /^0\.(?:2|3)\.\d+$/.test(String(version));
 export const supportsPower = device => ['server','switch','router','firewall'].includes(device?.kind);
 
 export function powerState(device={}) {
@@ -246,5 +246,5 @@ export function routeVlanLabel(node){
 }
 export function navigationPage(hash){
   const name=String(hash??'').replace(/^#/,'');
-  return ['racks','topology','devices','ipam','rules','ports','lifetime'].includes(name)?name:'racks';
+  return ['racks','topology','cabling','devices','ipam','rules','ports','lifetime'].includes(name)?name:'racks';
 }

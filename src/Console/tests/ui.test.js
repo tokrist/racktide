@@ -3,8 +3,32 @@ import assert from 'node:assert/strict';
 import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,compatibleSnapshotVersion,lifeState,powerState,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,routeVlanLabel} from '../Web/ui.js';
 import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable,placeCableTooltip} from '../Web/topology.js';
 import {denseTopology} from './topology-fixtures.js';
-import {topologyStructure} from '../Web/layout.js';
-test('patch releases retain snapshot compatibility',()=>{for(const v of ['0.2.0','0.2.1','0.2.99'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.3.0',null,'0.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
+import {topologyStructure,topologyOverview,compactTopology} from '../Web/layout.js';
+test('rack overview preserves physical cable IDs, offline servers and explicit expansion',()=>{
+  const {devices,links}=denseTopology(31,20);
+  const view=topologyOverview(devices,links),summaries=view.devices.filter(d=>d.isRackSummary);
+  assert.equal(summaries.length,20);
+  assert.deepEqual(view.links.map(l=>l.id),links.map(l=>l.id));
+  for(const l of view.links){const original=links.find(x=>x.id===l.id);assert.equal(l.physicalSource,original.source);assert.equal(l.physicalTarget,original.target);}
+  const summary=summaries[0],expanded=topologyOverview(devices,links,{expandedRacks:new Set([String(summary.rackId)])});
+  for(const id of summary.deviceIds)assert(expanded.devices.some(d=>d.id===id));
+  assert.equal(expanded.devices.some(d=>d.id===summary.id),false);
+  const offline=devices.find(d=>d.kind==='server'&&d.status==='off');
+  assert(summaries.some(s=>s.deviceIds.includes(offline.id)));
+  assert.deepEqual(topologyOverview(devices,links,{mode:'devices'}),{devices,links});
+});
+test('compact rack overview wraps large networks without overlapping equipment or foreign racks',()=>{
+  const overlap=(a,b)=>a.x+a.w>b.x+.01&&b.x+b.w>a.x+.01&&a.y+a.h>b.y+.01&&b.y+b.h>a.y+.01;
+  for(let seed=1;seed<=12;seed++){
+    const raw=denseTopology(seed,24),view=topologyOverview(raw.devices,raw.links),graph=compactTopology(topology(view.devices,view.links));
+    assert(graph.width<2000);assert(new Set(graph.rackGroups.map(g=>g.y)).size>1);
+    for(let i=0;i<graph.nodes.length;i++)for(const other of graph.nodes.slice(i+1))assert(!overlap(graph.nodes[i],other),`node collision ${seed}: ${graph.nodes[i].id}/${other.id}`);
+    for(let i=0;i<graph.rackGroups.length;i++)for(const other of graph.rackGroups.slice(i+1))assert(!overlap(graph.rackGroups[i],other));
+    for(const n of graph.nodes)for(const g of graph.rackGroups)if(![...g.members,...g.access].includes(n.id))assert(!overlap(n,g),`foreign rack collision ${seed}: ${n.id}/${g.id}`);
+    assert.deepEqual(graph.edges.flatMap(e=>e.links.map(l=>l.id)).sort((a,b)=>a-b),raw.links.map(l=>l.id).sort((a,b)=>a-b));
+  }
+});
+test('patch releases retain snapshot compatibility',()=>{for(const v of ['0.2.0','0.2.1','0.2.99','0.3.0'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.4.0',null,'0.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
 
 test('allocation route resolves customer names, parallel cable media and live power independently of the preview',()=>{
   const allocation={customerId:0,path:[{id:'Base_1',name:'Base_1',incomingVlan:238,outgoingVlan:238},{id:'r',name:'old router',incomingVlan:238,outgoingVlan:500},{id:'s',name:'Server',incomingVlan:500,outgoingVlan:500}]};

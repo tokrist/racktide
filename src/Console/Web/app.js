@@ -1,10 +1,10 @@
 import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel} from './ui.js';
 import {mountTopology,mediumLabel,cableRate,bundleRate,placeCableLabels} from './topology.js';
-import {topologyStructure} from './layout.js';
+import {topologyStructure,topologyOverview,compactTopology} from './layout.js';
 import {enhanceColumnTables} from './columns.js';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pages={racks:'Racks',topology:'Topology',devices:'Devices',ipam:'Customers & IPAM',rules:'Network rules',ports:'VLAN ports',lifetime:'Lifetime'};
+const pages={racks:'Racks',topology:'Topology',cabling:'Cabling',devices:'Devices',ipam:'Customers & IPAM',rules:'Network rules',ports:'VLAN ports',lifetime:'Lifetime'};
 let state,session,pollBusy=false,sessionAt=0,lastError='',mainStamp='',query='',expanded=false,preview,graph,portEditor;
 let modalDevice=null,modalTab='general',toastTimer,graphView;
 let floorViews=[];
@@ -12,6 +12,9 @@ const floorCameras=new Map();
 let ruleDeviceId=null,rulesTab='subnets',portDeviceId=null;
 const settingsSearch={rules:'',ports:''};
 const powerBusy=new Set();
+let topologyMode='racks';
+const expandedRacks=new Set();
+const graphInventory=()=>topologyOverview(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,{mode:topologyMode,expandedRacks,query});
 const page=()=>navigationPage(location.hash);
 const actual=()=>state?.devices.filter(d=>d.handle)??[];
 const servers=()=>actual().filter(d=>d.kind==='server');
@@ -44,7 +47,7 @@ function toast(message,error=false){clearTimeout(toastTimer);$('#toast').textCon
 async function poll(){
   if(pollBusy)return;pollBusy=true;
   try{
-    if(!session||Date.now()-sessionAt>10000){const next=await api('session');if(session?.instance&&next.instance!==session.instance){mainStamp='';preview=null;floorViews.forEach(view=>view.destroy());floorViews=[];floorCameras.clear();}session=next;sessionAt=Date.now();}
+    if(!session||Date.now()-sessionAt>900){const next=await api('session');if(session?.instance&&next.instance!==session.instance){mainStamp='';preview=null;floorViews.forEach(view=>view.destroy());floorViews=[];floorCameras.clear();$('#cabling-workspace').replaceChildren();}if(next.requestedPage==='cabling'&&next.navigationRevision>0&&next.navigationRevision!==session?.navigationRevision)location.hash='cabling';session=next;sessionAt=Date.now();}
     const data=await api('snapshot');if(!compatibleSnapshotVersion(data.version))throw new Error('The UI and game mod versions are incompatible. Install the matching RackTide Console package and restart the game.');
     if(!Array.isArray(data.devices)||!Array.isArray(data.racks))throw new Error('Invalid game snapshot.');
     state=data;lastError='';
@@ -52,11 +55,18 @@ async function poll(){
 }
 function render(){
   const p=page();document.body.classList.toggle('topology-page',p==='topology');$('#page-title').textContent=pages[p];document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+p));
+  document.body.classList.toggle('cabling-page',p==='cabling');
+  const cabling=$('#cabling-workspace');cabling.hidden=p!=='cabling';$('#stats').hidden=p==='cabling';
+  if(p==='cabling'){
+    if(session?.cablingAvailable){if(!cabling.querySelector('iframe'))cabling.innerHTML='<iframe src="/cableflow/" title="CableFlow cabling planner"></iframe>';}
+    else cabling.innerHTML='<div class="empty panel">Install RackTide CableFlow and restart the game to use Cabling. <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673" target="_blank" rel="noopener">Steam Workshop ↗</a></div>';
+  }
   $('#connection').textContent=lastError?'Disconnected':state?.ready?'Connected to game':'Waiting for a saved game';$('#connection').className=lastError?'disconnected':state?.ready?'connected':'';
   const messages=[session?.mode==='demo'?'UI TEST — isolated fixture data; this page does not change the game.':'',lastError?`Automatic reconnect: ${lastError}`:'',state?.readOnlyReason,state?.policyError].filter(Boolean);
   $('#mode-banner').hidden=!messages.length;$('#mode-banner').textContent=messages.join(' ');
+  if(p==='cabling'){graphView?.destroy();graphView=null;$('#content').innerHTML='';mainStamp='';return;}
   if(!state?.ready){graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];$('#stats').innerHTML='';$('#content').innerHTML='<div class="empty panel">Load your saved game. RackTide Console connects automatically.</div>';mainStamp='';return;}
-  metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded]);
+  metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded,topologyMode,[...expandedRacks].sort()]);
   let rebuilt=false;
   const editingSettings=document.activeElement?.matches('[data-settings-filter]')||p==='ports'&&document.activeElement?.closest('#port-workspace');
   if(stamp!==mainStamp&&!editingSettings){rebuilt=true;const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});if(p==='racks')floorViews=[...document.querySelectorAll('.floorplan')].map(root=>mountFloorPlan(root,{camera:floorCameras.get(root.dataset.scene),onCamera:camera=>floorCameras.set(root.dataset.scene,camera)}));}
@@ -85,7 +95,7 @@ function metrics(){
 function updateLive(){
   document.querySelectorAll('[data-life]').forEach(el=>{const d=device(el.dataset.life);if(d){el.className='life '+lifeState(d);el.innerHTML=`${d.status==='broken'?'💥':'<i></i>'}<span>${d.status==='broken'?'Broken':duration(d.remainingSeconds)}</span>`;const card=el.closest('.rack-device');if(card)for(const value of ['healthy','warning','critical','broken'])card.classList.toggle('eol-'+value,lifeState(d)===value);}});
   document.querySelectorAll('[data-countdown]').forEach(el=>{const d=device(el.dataset.countdown);if(d)el.textContent=duration(d.remainingSeconds);});
-  graphView?.update(state.links,state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name})));
+  if(graphView){const inventory=graphInventory();graphView.update(inventory.links,inventory.devices);}
   document.querySelectorAll('dialog [data-cable-rate]').forEach(n=>{const l=state.links.find(l=>l.id===Number(n.dataset.cableRate));if(l)n.textContent=cableRate(l);});
   document.querySelectorAll('[data-power]').forEach(el=>{const d=device(el.dataset.power);if(d){const p=powerState(d);el.className=`power-state power-${p.value}`;el.title=p.value==='on'?'Powered on':p.value==='off'?'Powered off':p.label;el.innerHTML=powerLabel(p);}});
   document.querySelectorAll('[data-action="device-power"]').forEach(el=>{const d=device(el.dataset.id);if(!d)return;const p=powerState(d);el.dataset.on=String(d.status!=='on');el.className='power-state power-'+p.value+' power-toggle';el.innerHTML=powerLabel(p);el.title=(d.status==='on'?'Turn off ':'Turn on ')+d.name;el.setAttribute('aria-label',el.title);el.disabled=!!state.readOnly||d.status==='broken'||powerBusy.has(d.id);});
@@ -149,8 +159,8 @@ function renderRules(){
   return `<div class="settings-layout">${deviceChooser(items,d.id,'rules')}<section class="panel settings-detail"><div class="panel-head"><div><h2>${esc(d.name)}</h2><p class="muted">${kindName(d.kind)}${r?' · ASN '+r.asn:''} · ${esc(place(d))}</p></div>${actions}</div>${tabs}${body}</section></div>`;
 }
 function renderTopology(){
-  graph=topology(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,{query});
-  return panel('Physical topology',`<div class="toolbar topology-toolbar"><input id="search" class="search" value="${esc(query)}" placeholder="Find device, IP, customer or rack" aria-label="Topology search"><div class="graph-controls" aria-label="Topology view controls"><button class="button" data-graph-control="out" aria-label="Zoom out">−</button><output data-graph-scale>100%</output><button class="button" data-graph-control="in" aria-label="Zoom in">+</button><button class="button" data-graph-control="fit">Fit view</button></div><span class="legend"><span>UTP</span><span class="fibre">Fibre</span><span class="qfibre">QFibre / QSFP</span></span></div><div id="graph-viewport" class="graph-viewport" role="region" tabindex="0" aria-label="Interactive topology. Drag to pan, wheel to zoom. Arrow keys pan; plus and minus zoom; Home fits the view."></div>`);
+  const inventory=graphInventory();graph=topology(inventory.devices,inventory.links,{query});if(topologyMode==='racks')compactTopology(graph);
+  return panel('Physical topology',`<div class="toolbar topology-toolbar"><input id="search" class="search" value="${esc(query)}" placeholder="Find device, IP, customer or rack" aria-label="Topology search"><div class="topology-modes" role="group" aria-label="Topology detail">${btn('Rack overview','topology-mode','data-mode="racks" aria-pressed="'+(topologyMode==='racks')+'"',topologyMode==='racks'?'active':'')}${btn('All devices','topology-mode','data-mode="devices" aria-pressed="'+(topologyMode==='devices')+'"',topologyMode==='devices'?'active':'')}${expandedRacks.size?btn('Collapse racks','topology-collapse'):''}</div><div class="graph-controls" aria-label="Topology view controls"><button class="button" data-graph-control="out" aria-label="Zoom out">−</button><output data-graph-scale>100%</output><button class="button" data-graph-control="in" aria-label="Zoom in">+</button><button class="button" data-graph-control="fit">Fit view</button></div></div><div id="graph-viewport" class="graph-viewport" role="region" tabindex="0" aria-label="Interactive topology. Select a rack to expand its servers. Drag to pan, wheel to zoom. Arrow keys pan; plus and minus zoom; Home fits the view."></div>`);
 }
 function modal(title,subtitle,body,footer=''){
   $('#modal-content').innerHTML=`<div class="modal-header"><div><h2 id="modal-title">${esc(title)}</h2><p>${esc(subtitle)}</p></div><button class="close" data-action="close" aria-label="Close">×</button></div><div class="modal-body" tabindex="0">${body}</div><div class="modal-footer">${footer||btn('Close','close')}</div>`;
@@ -285,6 +295,8 @@ document.addEventListener('click',async event=>{
   try{
     if(action==='close'){$('#modal').close();preview=null;}
     else if(action==='navigate'){location.hash=el.dataset.page;}
+    else if(action==='topology-mode'){topologyMode=el.dataset.mode==='devices'?'devices':'racks';mainStamp='';render();}
+    else if(action==='topology-collapse'){expandedRacks.clear();mainStamp='';render();}
     else if(action==='rack')jumpRack(id);
     else if(action==='device')openDevice(id);
     else if(action==='rules-device'){ruleDeviceId=id;mainStamp='';render();}
@@ -302,7 +314,7 @@ document.addEventListener('click',async event=>{
     else if(action==='scope'){const s=customer(id)?.scopes.find(s=>s.appId===Number(el.dataset.app));if(s)modal('Contract network',customer(id).name,`<div class="details-grid">${detail('Network',s.cidr)}${detail('VLAN',s.vlan)}${detail('Hardware family',family(s.serverType))}${detail('Capacity',s.capacity)}</div>`);}
     else if(action==='cable')openCable(id);
     else if(action==='bundle')openBundle(index);
-    else if(action==='graph-node'){const n=graph.nodes.find(n=>n.id===id);if(n?.kind==='customer'&&n.customerId>=0)openCustomer(n.customerId);else if(n?.kind==='rack')jumpRack(id.slice(5));else openDevice(id);}
+    else if(action==='graph-node'){const n=graph.nodes.find(n=>n.id===id);if(n?.isRackSummary){expandedRacks.add(String(n.rackId));mainStamp='';render();}else if(n?.kind==='customer'&&n.customerId>=0)openCustomer(n.customerId);else if(n?.kind==='rack')jumpRack(id.slice(5));else openDevice(id);}
     else if(action==='allocate')allocationForm(id);
     else if(action==='rule-info')ruleInfo(el.dataset.type,id,index,el.dataset.vlan);
     else if(action.endsWith('-form'))ruleForm(action.replace('-form',''),id,index);

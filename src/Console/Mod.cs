@@ -8,7 +8,7 @@ using System.Text.Json;
 using MelonLoader;
 using MelonLoader.Utils;
 
-[assembly: MelonInfo(typeof(RackPilot.Mod), "RackTide Console", "0.2.12", "tokrist")]
+[assembly: MelonInfo(typeof(RackPilot.Mod), "RackTide Console", "0.3.0", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace RackPilot;
@@ -22,6 +22,8 @@ public sealed class Mod : MelonMod
     MelonPreferences_Entry<bool>? openBrowser;
     long openBrowserAfter;
     bool browserOpened;
+    string requestedPage = "";
+    long navigationRevision;
     readonly string instance = Guid.NewGuid().ToString("N");
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -50,6 +52,7 @@ public sealed class Mod : MelonMod
             listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
             listener.Start();
+            CablingModule.OpenConsole = () => { requestedPage = "cabling"; Interlocked.Increment(ref navigationRevision); LaunchWindow(); };
             openBrowserAfter = Environment.TickCount64 + 2500;
             _ = Serve();
             MelonLogger.Msg($"RackPilot: http://127.0.0.1:{Port}/");
@@ -63,17 +66,7 @@ public sealed class Mod : MelonMod
         if (!browserOpened && openBrowser?.Value == true && listener?.IsListening == true && Environment.TickCount64 >= openBrowserAfter)
         {
             browserOpened = true;
-            try
-            {
-                var helper = Path.Combine(Path.GetDirectoryName(MelonEnvironment.UserDataDirectory)!, "Mods", "RackPilot", "RackPilot.Window.exe");
-                if (!File.Exists(helper)) throw new FileNotFoundException("RackPilot.Window.exe is missing. Install the complete RackPilot package.");
-                var start = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-                start.ArgumentList.Add(Process.GetCurrentProcess().Id.ToString());
-                start.ArgumentList.Add($"http://127.0.0.1:{Port}/");
-                start.ArgumentList.Add(Path.Combine(GameBridge.DataDirectory, "browser"));
-                Process.Start(start);
-            }
-            catch (Exception ex) { MelonLogger.Warning("RackPilot window: " + ex.Message); }
+            LaunchWindow();
         }
         LoadGuard.Tick();
         GameBridge.PortPolicy.Tick();
@@ -94,8 +87,24 @@ public sealed class Mod : MelonMod
 
     public override void OnDeinitializeMelon()
     {
+        CablingModule.OpenConsole = null;
         try { listener?.Close(); } catch { }
         while (jobs.TryDequeue(out var job)) job.Done.TrySetCanceled();
+    }
+
+    void LaunchWindow()
+    {
+        try
+        {
+            var helper = Path.Combine(Path.GetDirectoryName(MelonEnvironment.UserDataDirectory)!, "Mods", "RackPilot", "RackPilot.Window.exe");
+            if (!File.Exists(helper)) throw new FileNotFoundException("RackPilot.Window.exe is missing. Install the complete RackPilot package.");
+            var start = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
+            start.ArgumentList.Add(Process.GetCurrentProcess().Id.ToString());
+            start.ArgumentList.Add($"http://127.0.0.1:{Port}/" + (requestedPage == "cabling" ? "#cabling" : ""));
+            start.ArgumentList.Add(Path.Combine(GameBridge.DataDirectory, "browser"));
+            Process.Start(start);
+        }
+        catch (Exception ex) { MelonLogger.Warning("RackPilot window: " + ex.Message); }
     }
 
     async Task<object> Main(Func<object> run)
@@ -134,8 +143,15 @@ public sealed class Mod : MelonMod
             if (!Guard.LocalRequest(req.Headers["Host"] ?? "", req.Headers["Origin"], req.Headers["Sec-Fetch-Site"], Port))
             { await Reply(res, 403, new { error = "Only the local RackPilot page may use this API." }); return; }
             var path = req.Url?.AbsolutePath ?? "/";
+            if (path.StartsWith("/cableflow/", StringComparison.Ordinal))
+            {
+                var response = CablingModule.Handle(ctx);
+                if (response == null) await Reply(res, 503, new { error = "Install RackTide CableFlow to use Cabling." });
+                else await response;
+                return;
+            }
             if (path == "/api/session" && req.HttpMethod == "GET")
-            { await Reply(res, 200, new { token, instance, version = "0.2.12", mode = "live" }); return; }
+            { await Reply(res, 200, new { token, instance, version = "0.3.0", mode = "live", cablingAvailable = CablingModule.Available, requestedPage, navigationRevision = Interlocked.Read(ref navigationRevision) }); return; }
             if (path == "/api/snapshot" && req.HttpMethod == "GET")
             {
                 var bytes = GameBridge.InventoryCache.ReadJson();

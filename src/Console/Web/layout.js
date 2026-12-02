@@ -2,6 +2,52 @@ const compare=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})||a.id
 const external=n=>n.kind==='customer'||n.kind==='internet';
 const equipment=n=>!external(n);
 
+export function topologyOverview(devices,links,{expandedRacks=new Set(),query='',mode='racks'}={}){
+  if(mode==='devices')return {devices,links};
+  const racks=new Map(),alias=new Map(),output=[];
+  const q=query.trim().toLowerCase();
+  for(const d of devices){
+    if(d.kind!=='server'||d.rackId==null||expandedRacks.has(String(d.rackId))||q&&`${d.name} ${d.ip||''} ${d.customerName||''}`.toLowerCase().includes(q)){output.push(d);continue;}
+    if(!racks.has(d.rackId))racks.set(d.rackId,[]);racks.get(d.rackId).push(d);
+    alias.set(d.id,'rack-summary:'+d.rackId);
+  }
+  for(const [id,members]of racks){
+    const first=members[0],on=members.filter(d=>d.status==='on').length,off=members.filter(d=>d.status==='off').length,broken=members.filter(d=>d.status==='broken').length;
+    output.push({id:'rack-summary:'+id,name:first.rackName||'Rack '+id,kind:'server',rackId:id,rackName:first.rackName,u:0,isRackSummary:true,deviceIds:members.map(d=>d.id),summaryLabel:`${members.length} servers · ${on} On / ${off} Off${broken?' / '+broken+' Broken':''}`,customerName:members.map(d=>d.customerName||'').join(' ')});
+  }
+  // Retain every physical cable ID and its true endpoints for inspection. Only
+  // the diagram endpoints change; expanded racks recover the original records.
+  return {devices:output,links:links.map(l=>({...l,physicalSource:l.source,physicalTarget:l.target,source:alias.get(l.source)||l.source,target:alias.get(l.target)||l.target})).filter(l=>l.source!==l.target)};
+}
+
+export function compactTopology(graph){
+  if(!graph.rackGroups.length)return graph;
+  const grouped=new Set(graph.rackGroups.flatMap(g=>[...g.members,...g.access]));
+  const core=graph.nodes.filter(n=>!grouped.has(n.id));
+  const levels=[...new Set(core.map(n=>n.depth))].sort((a,b)=>a-b);
+  const columns=3,gap=32,groupWidth=Math.max(246,...graph.rackGroups.map(g=>g.w));
+  const width=Math.max(800,Math.min(columns,graph.rackGroups.length)*(groupWidth+gap)+gap,Math.min(6,core.length)*250+40);
+  let y=40;
+  for(const depth of levels){
+    const layer=core.filter(n=>n.depth===depth).sort((a,b)=>a.x-b.x||compare(a,b));
+    for(let i=0;i<layer.length;i+=6){
+      const row=layer.slice(i,i+6);row.forEach((n,j)=>{n.x=(width-row.length*250)/2+j*250+18;n.y=y;});y+=140;
+    }
+  }
+  y+=180;
+  const nodes=new Map(graph.nodes.map(n=>[n.id,n]));
+  for(let i=0;i<graph.rackGroups.length;i+=columns){
+    let height=0;
+    graph.rackGroups.slice(i,i+columns).forEach((group,j)=>{
+      const x=gap+j*(groupWidth+gap),dx=x-group.x,dy=y-group.y;
+      for(const id of [...group.members,...group.access]){const n=nodes.get(id);if(n){n.x+=dx;n.y+=dy;}}
+      group.x=x;group.y=y;height=Math.max(height,group.h);
+    });
+    y+=height+140;
+  }
+  graph.width=width;graph.height=y;return graph;
+}
+
 export function topologyStructure(devices,links,query=''){
   const connected=new Set(links.flatMap(l=>[l.source,l.target]));
   return JSON.stringify([devices.filter(d=>equipment(d)||connected.has(d.id)).map(d=>[d.id,d.kind,d.rackId,d.u,d.kind==='customer'?d.customerId:null,query?[d.name,d.ip,d.customerName,d.rackName]:null]).sort((a,b)=>a[0].localeCompare(b[0])),links.map(l=>[l.id,l.source,l.target,l.sourcePort,l.targetPort]).sort((a,b)=>a[0]-b[0])]);

@@ -91,4 +91,10 @@ Check(!Domain.IncludeNetworkFallback("switch",false) && !Domain.IncludeNetworkFa
 Check(!Domain.IncludeNetworkFallback("server",true) && !Domain.IncludeNetworkFallback("router",true) && !Domain.IncludeNetworkFallback("firewall",true),"Physical equipment requires native inventory independent of logical cable references");
 Check(Domain.IncludeNetworkFallback("customer",true) && Domain.IncludeNetworkFallback("internet",true) && Domain.IncludeNetworkFallback("patchpanel",true),"Referenced virtual and external endpoints retain their fallback records");
 Check(!Domain.IncludeNetworkFallback("customer",false) && !Domain.IncludeNetworkFallback("patchpanel",false),"Unreferenced logical endpoints do not create phantom nodes");
-Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable and frame-budget checks.");
+Func<System.Net.HttpListenerContext,Task> firstModule=_=>Task.CompletedTask;
+Func<System.Net.HttpListenerContext,Task> secondModule=_=>Task.CompletedTask;
+Check(!CablingModule.Available,"Console works with no Cabling module installed");
+CablingModule.Register(firstModule);Check(CablingModule.Available&&CablingModule.Handle(null!)!=null,"Cabling routes through the registered Console module");
+CablingModule.Register(secondModule);CablingModule.Unregister(firstModule);Check(CablingModule.Available,"An old Cabling module cannot unregister its replacement");
+CablingModule.Unregister(secondModule);Check(!CablingModule.Available&&CablingModule.Handle(null!)==null,"Unloading CableFlow leaves Console available without a stale handler");
+Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable, module-host and frame-budget checks.");

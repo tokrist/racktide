@@ -53,10 +53,10 @@ static class WiringChecks
         Check(!Planner.Build(missing with{Modules=Array.Empty<ModuleChoice>()},open,new[]{request}).CanApply,"Missing purchasable modules fail before any game changes");
         Check(!Planner.Build(world with{CablePrices=new()},open,new[]{request}).CanApply,"An unavailable cable reel cannot be quoted");
         Check(Planner.RulesHash(open)!=Planner.RulesHash(internalOnly),"Changing overhead policy invalidates its plan fingerprint");
-        Check(LocalAccess.Allows("127.0.0.1:8179","http://127.0.0.1:8179","same-origin",8179),"Same-origin planner requests are accepted");
-        Check(!LocalAccess.Allows("evil.example:8179",null,null,8179),"DNS rebinding hosts are refused");
-        Check(!LocalAccess.Allows("127.0.0.1:8179","https://evil.example","cross-site",8179),"Foreign web origins are refused");
-        Check(!LocalAccess.Allows("127.0.0.1:8179",null,"cross-site",8179),"Cross-site browser requests without Origin are refused");
+        Check(LocalAccess.Allows("127.0.0.1:8178","http://127.0.0.1:8178","same-origin",8178),"Same-origin planner requests are accepted");
+        Check(!LocalAccess.Allows("evil.example:8178",null,null,8178),"DNS rebinding hosts are refused");
+        Check(!LocalAccess.Allows("127.0.0.1:8178","https://evil.example","cross-site",8178),"Foreign web origins are refused");
+        Check(!LocalAccess.Allows("127.0.0.1:8178",null,"cross-site",8178),"Cross-site browser requests without Origin are refused");
         var middle=world with{Holders=world.Holders.Append(new HolderInfo("middle",null,"middle-section",new(5,3,.1))).ToArray()};
         var avoidMiddle=Planner.Build(middle,new Dictionary<string,SectionRule>{{"middle-section",new(Array.Empty<Medium>(),true,true)}},new[]{request});
         Check(avoidMiddle.CanApply&&avoidMiddle.Wires[0].Holders.Contains("h5"),"A learned long segment cannot skip the policy of an intermediate overhead section");

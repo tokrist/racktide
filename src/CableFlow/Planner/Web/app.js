@@ -1,11 +1,17 @@
 'use strict';
+if(window.parent!==window){
+  document.documentElement.dataset.embedded='true';
+  const parentRoot=window.parent.document.documentElement;
+  const syncTheme=()=>document.documentElement.dataset.theme=parentRoot.dataset.theme||'dark';
+  syncTheme();new MutationObserver(syncTheme).observe(parentRoot,{attributes:true,attributeFilter:['data-theme']});
+}
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let token='',state={},world=null,revision=-1,view='wiring',selectedSection='',draft=[],lastPlan='',retryAt=0;
 const nodes=()=>new Map((world?.devices||[]).map(d=>[d.id,d])),ports=()=>new Map((world?.ports||[]).map(p=>[p.id,p]));
 const portName=id=>{const p=ports().get(id);return p?`${nodes().get(p.deviceId)?.name||p.deviceId} · ${p.index+1}`:id;};
 const options=(items,selected)=>items.map(([id,text])=>`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(text)}</option>`).join('');
 function showError(message){$('#error').textContent=message||'';$('#error').hidden=!message;}
-async function post(path,body={}){showError('');const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CableFlow-Token':token},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed');}
+async function post(path,body={}){showError('');const r=await fetch('/cableflow/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CableFlow-Token':token},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed');}
 function guard(fn){return async e=>{try{await fn(e);}catch(error){showError(error.message);}};}
 function populate(){
   const saved={};for(const id of ['template-form','wire-form'])for(const el of $('#'+id).elements)if(el.name)saved[id+'/'+el.name]=el.value;
@@ -16,19 +22,20 @@ function populate(){
   for(const id of ['template-form','wire-form'])for(const el of $('#'+id).elements)if(el.name&&saved[id+'/'+el.name]&&[...el.options||[]].some(o=>o.value===saved[id+'/'+el.name]))el.value=saved[id+'/'+el.name];
   for(const end of ['a','b'])populatePorts(end);
   for(const end of ['a','b'])if([...f[end+'Port'].options].some(o=>o.value===saved['wire-form/'+end+'Port']))f[end+'Port'].value=saved['wire-form/'+end+'Port'];
-  populateStyles();peerMapping();renderOverhead();drawMap($('#route-map'),false);$('#loading').hidden=true;setView(view);
+  populateStyles();peerMapping();renderOverhead();drawMap($('#route-map'),false);$('#loading').hidden=true;setView(view);window.CableFlowWorkspace?.refresh();
 }
 function populatePorts(end){const f=$('#wire-form'),id=f[end+'Device'].value;f[end+'Port'].innerHTML=options(world.ports.filter(p=>p.deviceId===id&&p.cableId<0).map(p=>[p.id,`${p.index+1} · ${p.medium}${p.moduleId<0&&p.family>=0?' cage':''}`]));populateStyles();}
 function populateStyles(){const f=$('#wire-form'),old=f.reference.value,medium=f.medium.value;f.reference.innerHTML=options([['','None'],...world.wires.filter(w=>w.medium===medium&&/^#[0-9a-f]{6}$/i.test(w.color)).map(w=>[String(w.id),`#${w.id} · ${portName(w.a)} ↔ ${portName(w.b)} · ${w.color}`])],old);styleSelected();}
 function styleSelected(){const w=world.wires.find(w=>String(w.id)===$('#wire-form').reference.value);if(w)$('#wire-form').color.value=w.color;}
 function peerMapping(){
+  const saved=new Map([...$('#peer-mapping').querySelectorAll('[data-peer]')].map(s=>[s.dataset.peer,s.value]));
   const reference=$('#template-form').referenceRack.value,pp=ports(),nn=nodes(),peers=new Set();
   for(const w of world.wires){const a=nn.get(pp.get(w.a)?.deviceId),b=nn.get(pp.get(w.b)?.deviceId);if(a?.rackId===reference&&b?.rackId!==reference)peers.add(b?.id);if(b?.rackId===reference&&a?.rackId!==reference)peers.add(a?.id);}
-  $('#peer-mapping').innerHTML=[...peers].filter(Boolean).map(id=>{const d=nn.get(id);return `<label>Distribution peer: ${esc(d.name)}<select data-peer="${esc(id)}">${options(world.devices.filter(n=>n.kind===d.kind&&n.model===d.model&&n.rackId!==reference).map(n=>[n.id,n.name]),id)}</select></label>`;}).join('');
+  $('#peer-mapping').innerHTML=[...peers].filter(Boolean).map(id=>{const d=nn.get(id);return `<label>Distribution peer: ${esc(d.name)}<select data-peer="${esc(id)}">${options(world.devices.filter(n=>n.kind===d.kind&&n.model===d.model&&n.rackId!==reference).map(n=>[n.id,n.name]),saved.get(id)||id)}</select></label>`;}).join('');
 }
 function setView(next){view=next;for(const name of ['wiring','overhead','presets'])$('#'+name).hidden=!world||view!==name;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view?'page':'false'));}
 function renderDraft(){
-  $('#draft').innerHTML=draft.map((w,i)=>`<p>${esc(portName(w.a))} ↔ ${esc(portName(w.b))} <button type="button" data-route-draft="${i}">${w.via?.length?`${w.via.length} waypoints`:'Choose route'}</button> <button type="button" data-remove="${i}" aria-label="Remove connection ${i+1}">×</button></p>`).join('');$('#preview-draft').hidden=draft.length===0;
+  $('#draft').innerHTML=draft.map((w,i)=>`<p>${esc(portName(w.a))} ↔ ${esc(portName(w.b))} <button type="button" data-route-draft="${i}">${w.via?.length?`${w.via.length} waypoints`:'Choose route'}</button> <button type="button" data-remove="${i}" aria-label="Remove connection ${i+1}">×</button></p>`).join('');$('#preview-draft').hidden=draft.length===0;window.CableFlowWorkspace?.refresh();
 }
 function renderPlan(){
   const p=state.plan;$('#plan').hidden=!p;if(!p){drawMap($('#route-map'),false);return;}
@@ -38,7 +45,7 @@ function renderPlan(){
   // CSSOM assignment keeps colors out of inline markup and only accepts a
   // six-digit color validated by the planner.
   document.querySelectorAll('[data-color]').forEach(e=>{if(/^#[0-9A-F]{6}$/i.test(e.dataset.color))e.style.backgroundColor=e.dataset.color;});
-  drawMap($('#route-map'),false);
+  drawMap($('#route-map'),false);window.CableFlowWorkspace?.refresh();
 }
 function renderOverhead(){
   const query=$('#section-search').value.toLowerCase(),sections=world.sections.filter(s=>s.overhead&&`${s.name} ${s.position.x.toFixed(2)} ${s.position.z.toFixed(2)}`.toLowerCase().includes(query));
@@ -56,13 +63,20 @@ function drawMap(svg,overhead){
   const xy=p=>`${40+(p.x-minX)*scale},${510-(p.z-minZ)*scale}`;
   const sectionPoints=new Map();for(const h of world.holders){if(!sectionPoints.has(h.sectionId))sectionPoints.set(h.sectionId,[]);sectionPoints.get(h.sectionId).push(h.position);}
   let html=world.racks.map(r=>{const [x,y]=xy(r.position).split(',').map(Number);return `<g><rect class="rack" x="${x-10}" y="${y-8}" width="20" height="16"/><text x="${x+12}" y="${y+4}">${esc(r.name)}</text></g>`;}).join('');
-  if(overhead)for(const s of world.sections.filter(s=>s.overhead)){const ps=sectionPoints.get(s.id)||[];html+=`<g data-section="${esc(s.id)}" tabindex="0" role="button" aria-label="${esc(s.name)}"><polyline class="rail ${selectedSection===s.id?'selected':''}" points="${ps.map(xy).join(' ')}"/><circle cx="${xy(s.position).split(',')[0]}" cy="${xy(s.position).split(',')[1]}" r="7" fill="${selectedSection===s.id?'#ffcf6e':'#8195ab'}"/></g>`;}
+  if(overhead)for(const [sectionIndex,s] of world.sections.filter(s=>s.overhead).entries()){
+    const positions=new Set(sectionPoints.get(s.id)||[]);
+    const segments=[...(typeof routeRails==='function'?routeRails().filter(([a,b])=>positions.has(a)&&positions.has(b)):[]),...world.edges.flatMap(e=>{const a=hh.get(e.a),b=hh.get(e.b);return a?.sectionId===s.id&&b?.sectionId===s.id?[[a.position,b.position]]:[];})];
+    const path=segments.map(([a,b])=>`M${xy(a)} L${xy(b)}`).join(' '),[x,y]=xy(s.position).split(',').map(Number),rule=state.rules?.[s.id];
+    const access=rule?[rule.media.join(' / ')||'Blocked',rule.customer&&rule.internal?'All leads':rule.customer?'Customer':rule.internal?'Internal':'No leads'].join(' · '):'All cables';
+    html+=`<g class="overhead-section ${selectedSection===s.id?'is-selected':''}" data-section="${esc(s.id)}" tabindex="0" role="button" aria-label="${esc(s.name)}"><title>${esc(s.name)} · ${esc(access)}</title><path class="rail ${selectedSection===s.id?'selected':''}" d="${path}"/><path class="rail-hit" d="${path}"/><circle cx="${x}" cy="${y}" r="5" fill="${selectedSection===s.id?'#ffcf6e':'#8195ab'}"/><text class="section-index" x="${x+12}" y="${y+4}">S${sectionIndex+1}</text><text class="section-label" x="${x}" y="${y-18}">${esc(s.name)}</text><text class="section-label section-access" x="${x}" y="${y+24}">${esc(access)}</text></g>`;
+  }
   else for(const w of state.plan?.wires||[]){const ps=[pp.get(w.a)?.position,...w.holders.map(id=>hh.get(id)?.position),pp.get(w.b)?.position].filter(Boolean);html+=`<polyline class="wire" stroke="${esc(w.color)}" points="${ps.map(xy).join(' ')}"><title>${esc(portName(w.a))} ↔ ${esc(portName(w.b))}</title></polyline>`;}
   svg.innerHTML=html;
 }
 async function poll(){
   try{
-    const r=await fetch('/api/state?world='+revision);if(!r.ok)throw Error('Game connection unavailable');const s=await r.json();state=s;
+    if(window.parent!==window&&window.parent.document.querySelector('#cabling-workspace')?.hidden)return;
+    const r=await fetch('/cableflow/api/state?world='+revision);if(!r.ok)throw Error('Game connection unavailable');const s=await r.json();state=s;
     $('#status').textContent=s.status;$('#cancel').hidden=!s.busy;if(s.error)showError(s.error);
     if(s.world){world=s.world;revision=s.revision;populate();}
     renderPresets();
@@ -74,7 +88,7 @@ async function poll(){
   }catch(error){$('#status').textContent='Disconnected';showError(error.message);}finally{setTimeout(poll,750);}
 }
 const planRequests=()=>state.plan.requests?state.plan.requests.map(w=>({...w})):state.plan.wires.map(w=>({a:w.a,b:w.b,color:w.color,medium:w.medium,referenceCable:w.referenceCable,via:w.via||[],exactRoute:w.exactRoute||false}));
-document.addEventListener('click',guard(async e=>{const b=e.target.closest('button,[data-section]');if(!b)return;if(b.dataset.view)setView(b.dataset.view);if(b.dataset.section)selectSection(b.dataset.section);if(b.dataset.remove!==undefined){draft.splice(Number(b.dataset.remove),1);renderDraft();}if(b.dataset.routeDraft!==undefined){const i=Number(b.dataset.routeDraft);openRoute(draft[i],(via,exact)=>{draft[i].via=via;draft[i].exactRoute=exact;renderDraft();});}if(b.dataset.routePlan!==undefined&&!state.busy){const wire=state.plan.wires[Number(b.dataset.routePlan)],requests=planRequests(),i=requests.findIndex(r=>r.a===wire.a&&r.b===wire.b);openRoute({...requests[i],medium:wire.medium},async(via,exact)=>{requests[i].via=via;requests[i].exactRoute=exact;await post('preview',{wires:requests});});}if(b.id==='preview-draft')await post('preview',{wires:draft});if(b.id==='apply')await post('apply',{planId:state.planId});if(b.id==='cancel')await post('cancel');}));
+document.addEventListener('click',guard(async e=>{const b=e.target.closest('button,[data-section]');if(!b)return;if(b.dataset.view)setView(b.dataset.view);if(b.dataset.workflow){document.querySelectorAll('[data-workflow]').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));$('#template-workflow').hidden=b.dataset.workflow!=='template';$('#custom-workflow').hidden=b.dataset.workflow!=='custom';}if(b.dataset.section)selectSection(b.dataset.section);if(b.dataset.remove!==undefined){draft.splice(Number(b.dataset.remove),1);renderDraft();}if(b.dataset.routeDraft!==undefined){const i=Number(b.dataset.routeDraft);openRoute(draft[i],(via,exact)=>{draft[i].via=via;draft[i].exactRoute=exact;renderDraft();});}if(b.dataset.routePlan!==undefined&&!state.busy){const wire=state.plan.wires[Number(b.dataset.routePlan)],requests=planRequests(),i=requests.findIndex(r=>r.a===wire.a&&r.b===wire.b);openRoute({...requests[i],medium:wire.medium},async(via,exact)=>{requests[i].via=via;requests[i].exactRoute=exact;await post('preview',{wires:requests});});}if(b.id==='preview-draft')await post('preview',{wires:draft});if(b.id==='apply')await post('apply',{planId:state.planId});if(b.id==='cancel')await post('cancel');}));
 document.addEventListener('submit',guard(async e=>{e.preventDefault();const f=e.target;if(f.id==='template-form'){const peerOverrides={};document.querySelectorAll('[data-peer]').forEach(s=>peerOverrides[s.dataset.peer]=s.value);await post('template',{referenceRack:f.referenceRack.value,targetRack:f.targetRack.value,peerOverrides});}if(f.id==='wire-form'){draft.push({a:f.aPort.value,b:f.bPort.value,referenceCable:f.reference.value?Number(f.reference.value):null,color:f.color.value,medium:f.medium.value});renderDraft();}if(f.id==='rule-form'){const rule={media:[...f.querySelectorAll('[name=media]:checked')].map(e=>e.value),customer:f.customer.checked,internal:f.internal.checked};await post('rule',{id:selectedSection,rule});state.rules={...state.rules,[selectedSection]:rule};selectSection(selectedSection);}}));
 $('#template-form').referenceRack.addEventListener('change',peerMapping);for(const end of ['a','b']){$('#wire-form')[end+'Device'].addEventListener('change',()=>populatePorts(end));$('#wire-form')[end+'Port'].addEventListener('change',populateStyles);}$('#wire-form').reference.addEventListener('change',styleSelected);$('#section-search').addEventListener('input',renderOverhead);
 $('#wire-form').medium.addEventListener('change',populateStyles);
@@ -93,4 +107,4 @@ $('#preset-form').hex.addEventListener('input',()=>{const f=$('#preset-form');if
 document.addEventListener('click',guard(async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.presetEdit){const p=state.presets.find(p=>p.id===b.dataset.presetEdit),f=$('#preset-form');f.elements.id.value=p.id;f.elements.name.value=p.name;f.medium.value=p.medium;f.color.value=p.color;f.hex.value=p.color;f.elements.name.focus();}if(b.dataset.presetDelete)await post('preset-delete',{id:b.dataset.presetDelete});}));
 $('#preset-form').addEventListener('submit',guard(async e=>{e.preventDefault();const f=e.target;await post('preset-save',{id:f.elements.id.value,name:f.elements.name.value,medium:f.medium.value,color:f.hex.value});}));
 $('#overhead-map').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const s=e.target.closest('[data-section]');if(s){e.preventDefault();selectSection(s.dataset.section);}}});
-(async()=>{try{const r=await fetch('/api/session');token=(await r.json()).token;await post('capture');await poll();}catch(error){showError(error.message);}})();
+(async()=>{try{const r=await fetch('/cableflow/api/session');token=(await r.json()).token;await post('capture');await poll();}catch(error){showError(error.message);}})();

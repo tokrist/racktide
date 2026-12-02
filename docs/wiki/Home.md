@@ -1,6 +1,6 @@
 # RackTide
 
-Console, Swap and CableFlow for **Data Center**. Install them separately or use all three.
+Console, Swap and CableFlow for **Data Center**. Console and Swap work separately. CableFlow requires Console.
 
 ## Get started
 

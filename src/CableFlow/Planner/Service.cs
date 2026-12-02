@@ -13,14 +13,14 @@ namespace RackAutoCableFix.Wiring;
 
 internal static class WiringService
 {
-    const int Port=8179;
+    const int Port=8178;
     static readonly JsonSerializerOptions Json=new(){PropertyNamingPolicy=JsonNamingPolicy.CamelCase,Converters={new JsonStringEnumConverter()}};
     static readonly string Token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     static readonly ConcurrentQueue<Action> requests=new();
     static readonly object gate=new();
     static readonly Dictionary<string,SectionRule> rules=new();
     static CablePreset[] presets=PresetCatalog.Defaults();
-    static string folder="";static HttpListener? listener;static NativeWorld? native;
+    static string folder="";static NativeWorld? native;
     static IEnumerator<int>? work;static WiringPlan? plan;static string planId="";static DateTime expires;
     static string status="Load your game, then capture its cabling.";static string error="";static bool busy;
     static bool oneAtATime;static volatile bool cancelRequested;
@@ -46,16 +46,15 @@ internal static class WiringService
         }
         try
         {
-            listener=new HttpListener();listener.Prefixes.Add($"http://127.0.0.1:{Port}/");listener.Start();_=Serve();
-            MelonLogger.Msg($"CableFlow wiring planner: http://127.0.0.1:{Port}/ ({hotkey}). Capture and preview do not alter game cabling.");
+            RackPilot.CablingModule.Register(Handle);
+            MelonLogger.Msg($"CableFlow is available in Console > Cabling ({hotkey}). Capture and preview do not alter game cabling.");
         }catch(Exception ex){MelonLogger.Error("CableFlow planner startup: "+ex.Message);}
     }
-    public static void Stop(){listener?.Close();work?.Dispose();work=null;}
+    public static void Stop(){RackPilot.CablingModule.Unregister(Handle);work?.Dispose();work=null;}
     public static void Reset(){lock(gate){work?.Dispose();work=null;native=null;plan=null;planId="";busy=false;result=null;revision++;while(requests.TryDequeue(out _)){}status="Scene changed. Capture the loaded game.";}}
     public static void Tick()
     {
-        if(Keyboard.current?[hotkey].wasPressedThisFrame==true&&listener?.IsListening==true)
-            Process.Start(new ProcessStartInfo($"http://127.0.0.1:{Port}/"){UseShellExecute=true});
+        if(Keyboard.current?[hotkey].wasPressedThisFrame==true)RackPilot.CablingModule.Open();
         lock(gate)
         {
             if(cancelRequested){cancelRequested=false;work?.Dispose();work=null;plan=null;planId="";busy=false;while(requests.TryDequeue(out _)){}status="Cancelled. Completed game operations remain.";}
@@ -124,17 +123,15 @@ internal static class WiringService
         lock(gate)return new{status,error,busy,revision,ready=native!=null,world=knownRevision==revision.ToString()?null:native?.World,rules=new Dictionary<string,SectionRule>(rules),presets,plan,planId,expires,result,
             orphanedRules=rules.Keys.Where(k=>native!=null&&!native.World.Sections.Any(s=>s.Id==k)).ToArray()};
     }
-    static async Task Serve()
-    {
-        while(listener?.IsListening==true){HttpListenerContext context;try{context=await listener.GetContextAsync();}catch{break;}_=Handle(context);}
-    }
     static async Task Handle(HttpListenerContext ctx)
     {
         try
         {
-            var req=ctx.Request;var res=ctx.Response;var path=req.Url?.AbsolutePath??"/";
+            var req=ctx.Request;var res=ctx.Response;var urlPath=req.Url?.AbsolutePath??"";
+            if(!urlPath.StartsWith("/cableflow/",StringComparison.Ordinal))throw new ArgumentException("Unknown CableFlow endpoint.");
+            var path=urlPath.Substring("/cableflow".Length);
             res.Headers["Cache-Control"]="no-store";res.Headers["X-Content-Type-Options"]="nosniff";
-            res.Headers["Content-Security-Policy"]="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+            res.Headers["Content-Security-Policy"]="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
             if(!LocalAccess.Allows(req.Headers["Host"],req.Headers["Origin"],req.Headers["Sec-Fetch-Site"],Port))
                 throw new InvalidOperationException("Only the local CableFlow page may access this service.");
             if(path=="/api/session"&&req.HttpMethod=="GET"){await Reply(res,new{token=Token});return;}
@@ -187,13 +184,12 @@ internal static class WiringService
                 await Reply(res,new{accepted=true});return;
             }
             if(req.HttpMethod!="GET")throw new ArgumentException("GET required.");
-            var asset=path switch{"/" or "/index.html"=>"index.html","/app.js"=>"app.js","/route-editor.js"=>"route-editor.js","/style.css"=>"style.css",_=>""};
+            var asset=path switch{"/" or "/index.html"=>"index.html","/app.js"=>"app.js","/route-editor.js"=>"route-editor.js","/map-view.js"=>"map-view.js","/workspace.js"=>"workspace.js","/style.css"=>"style.css",_=>""};
             using var stream=typeof(WiringService).Assembly.GetManifestResourceStream("CableFlow.Web."+asset);
             if(stream==null){res.StatusCode=404;return;}
             res.ContentType=asset.EndsWith(".js")?"text/javascript; charset=utf-8":asset.EndsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8";await stream.CopyToAsync(res.OutputStream);
         }
         catch(Exception ex){try{ctx.Response.StatusCode=409;await Reply(ctx.Response,new{error=ex.GetBaseException().Message});}catch { }}
-        finally{ctx.Response.Close();}
     }
     static async Task Reply(HttpListenerResponse response,object value){var bytes=JsonSerializer.SerializeToUtf8Bytes(value,Json);response.ContentType="application/json; charset=utf-8";response.ContentLength64=bytes.Length;await response.OutputStream.WriteAsync(bytes.AsMemory());}
 }
