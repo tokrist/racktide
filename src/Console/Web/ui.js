@@ -16,6 +16,73 @@ export function floorLayout(racks){
   const width=projected.at(-1)+rackWidth+pad,height=top+zs.length*rackHeight+(zs.length-1)*8+20;
   return {width,height,nodes:racks.map(r=>({...r,px:xOf(r.x),py:top+rowOf(r.z)*(rackHeight+8),w:rackWidth,h:rackHeight}))};
 }
+export function mountFloorPlan(root,{camera:initial,onCamera=()=>{}}={}){
+  const svg=root.querySelector('.floor-svg'),world=svg.querySelector('.floor-world');
+  const content={width:Number(svg.dataset.width),height:Number(svg.dataset.height)};
+  let camera=initial?{...initial}:{x:0,y:0,scale:1,manual:false},width=0,height=0,drag=null,suppressClick=false;
+  const events=new AbortController(),signal=events.signal;
+  const fitScale=()=>Math.min(1,width/content.width,height/content.height);
+  const paint=()=>{
+    world.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);
+    onCamera({...camera});
+  };
+  const fit=()=>{camera={x:(width-content.width*fitScale())/2,y:(height-content.height*fitScale())/2,scale:fitScale(),manual:false};paint();};
+  const zoom=(factor,x=width/2,y=height/2)=>{
+    const scale=Math.max(Math.min(.25,fitScale()),Math.min(4,camera.scale*factor)),ratio=scale/camera.scale;
+    camera={x:x-(x-camera.x)*ratio,y:y-(y-camera.y)*ratio,scale,manual:true};paint();
+  };
+  const resize=()=>{
+    const next=svg.getBoundingClientRect();if(!next.width||!next.height)return;
+    const previous={width,height};width=next.width;height=next.height;svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    if(!camera.manual)fit();else{if(previous.width){camera.x+=(width-previous.width)/2;camera.y+=(height-previous.height)/2;}paint();}
+  };
+  const finish=event=>{
+    if(!drag||event.pointerId!==drag.id)return;
+    const ended=drag;drag=null;suppressClick=ended.moved;root.classList.remove('floor-dragging');
+    if(ended.capture.hasPointerCapture(ended.id))ended.capture.releasePointerCapture(ended.id);
+  };
+  svg.addEventListener('pointerdown',event=>{
+    if(event.button!==0||event.isPrimary===false||drag)return;
+    suppressClick=false;
+    // Capture on the rack itself so a stationary click still activates it.
+    const capture=event.target.closest('.floor-rack')||svg;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,camera:{...camera},moved:false,capture};
+    capture.setPointerCapture(event.pointerId);
+  },{signal});
+  svg.addEventListener('pointermove',event=>{
+    if(!drag||event.pointerId!==drag.id)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)<5)return;
+    drag.moved=true;event.preventDefault();root.classList.add('floor-dragging');
+    camera={...drag.camera,x:drag.camera.x+dx,y:drag.camera.y+dy,manual:true};paint();
+  },{signal});
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(name,finish,{signal});
+  svg.addEventListener('click',event=>{if(suppressClick&&event.detail!==0){suppressClick=false;event.preventDefault();event.stopPropagation();}},{capture:true,signal});
+  svg.addEventListener('wheel',event=>{
+    if(drag||event.ctrlKey||event.metaKey)return;
+    event.preventDefault();const bounds=svg.getBoundingClientRect();
+    zoom(Math.exp(-Math.max(-200,Math.min(200,event.deltaY))*.002),event.clientX-bounds.left,event.clientY-bounds.top);
+  },{passive:false,signal});
+  svg.addEventListener('keydown',event=>{
+    if(event.target!==svg)return;
+    const step=event.shiftKey?100:30,delta=new Map([['ArrowLeft',[step,0]],['ArrowRight',[-step,0]],['ArrowUp',[0,step]],['ArrowDown',[0,-step]]]).get(event.key);
+    if(delta){event.preventDefault();camera={...camera,x:camera.x+delta[0],y:camera.y+delta[1],manual:true};paint();}
+    else if(event.key==='Home'){event.preventDefault();fit();}
+    else if(['+','=','-'].includes(event.key)){event.preventDefault();zoom(event.key==='-'?1/1.2:1.2);}
+  },{signal});
+  svg.addEventListener('focusin',event=>{
+    const rack=event.target.closest('.floor-rack');if(!rack||!rack.matches(':focus-visible'))return;
+    const view=svg.getBoundingClientRect(),box=rack.getBoundingClientRect(),pad=8;
+    const dx=box.left<view.left+pad?view.left+pad-box.left:box.right>view.right-pad?view.right-pad-box.right:0;
+    const dy=box.top<view.top+pad?view.top+pad-box.top:box.bottom>view.bottom-pad?view.bottom-pad-box.bottom:0;
+    if(dx||dy){camera={...camera,x:camera.x+dx,y:camera.y+dy,manual:true};paint();}
+  },{signal});
+  root.querySelectorAll('[data-floor-control]').forEach(button=>button.addEventListener('click',()=>{
+    if(button.dataset.floorControl==='fit')fit();else zoom(button.dataset.floorControl==='in'?1.2:1/1.2);
+  },{signal}));
+  const observer=new ResizeObserver(resize);observer.observe(svg);resize();
+  return {camera:()=>({...camera}),destroy(){onCamera({...camera});events.abort();observer.disconnect();if(drag?.capture.hasPointerCapture(drag.id))drag.capture.releasePointerCapture(drag.id);drag=null;root.classList.remove('floor-dragging');}};
+}
 export function duration(seconds) {
   if (!Number.isFinite(seconds)) return 'Unknown';
   if (seconds <= 0) return 'Expired';

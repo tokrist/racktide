@@ -39,6 +39,12 @@ These geometry checks concern rectangles and labels, not crossing-free routing: 
 - Co-op writes, unattended DHCP, IPv6 and native Mac/Linux support are outside this release.
 - One indivisible native game call can exceed the capture frame target; sliced capture does not guarantee every game's frame time.
 
+## Console 0.2.12 floor-plan interaction
+
+- An isolated browser fixture verified dragging from a rack and from the background without activating a rack, ordinary click and keyboard activation, wheel/button zoom, arrow-key panning and Home/Fit view reset. Wheel zoom kept the page's scroll position unchanged.
+- The panned/zoomed view survived a rack search and a fixture power update that rebuilt the page. A cached 58-rack snapshot plus a fictional second hall verified that each scene retained its own view across page navigation. No game state was written and the browser error log was empty.
+- The complete local suite passed (47 Workshop, 76 Console C#, 48 JavaScript, 29 Swap and 14 CableFlow checks), with zero warnings/errors in all native mod, helper and publisher builds. The floor-plan interaction itself was checked in the browser; native game-write behavior was unchanged.
+
 ## Console 0.2.11 native network writes
 
 On 2026-12-02, the released Console 0.2.11 passed [the disposable-save procedure](NATIVE-NETWORK-VALIDATION.md) for issue [#4](https://github.com/tokrist/racktide/issues/4). A copy of the latest save ran in a separate save directory, with separate Console policy/media data and journals. All 133 original save files retained their SHA-256 hashes and no original save files were added or removed. The temporary test helper was removed after the game exited.

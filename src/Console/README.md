@@ -1,4 +1,4 @@
-# RackTide Console 0.2.11
+# RackTide Console 0.2.12
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -16,7 +16,7 @@ The console opens once per game process in its own browser app window at **http:
 
 - English interface; snapshots refresh automatically once per second while visible. No refresh button. Dialog forms stay open during updates.
 - The light/dark slide switch follows the Windows color scheme until manually changed. Manual choices are stored in the browser profile and override later system changes and restarts.
-- Floor plan preserves game X/Z ordering with compact rack widths, compressed aisle gaps and tight row spacing. It scales to the panel without horizontal scrolling. Search by rack name to highlight matches and filter equipment cards; Enter jumps to the first match. Clicking a rack opens its equipment drawing.
+- Floor plan preserves game X/Z ordering with compact rack widths, compressed aisle gaps and tight row spacing. Drag the plan to pan; use the wheel or zoom buttons to magnify it, and Fit view to reset. Panning also starts on a rack without activating it. The view survives live updates, rack searching and page navigation. Keyboard users can focus the plan, pan with arrows, zoom with +/-, or reset with Home; focused rack buttons stay visible. The drawing never changes physical rack positions. It fits the panel without horizontal scrolling. Search by rack name to highlight matches and filter equipment cards; Enter jumps to the first match. Clicking a rack opens its equipment drawing.
 - Rack names come from the game's rack mount labels, including labels written by other mods. For unlabeled legacy racks, the installed Auto Labels provider supplies the same stable R-code used in the game; this integration is optional and read-only. Without that provider, an unlabeled rack uses its native UID. Renames update automatically. RackPilot does not create its own R01/R02 numbering.
 - Rack rows use physical mount positions and native U heights. The game can reuse one mount UID across several U positions; physical anchors disambiguate them. Any unresolved placement appears separately instead of placing two devices side by side.
 - Server face colors, customer name and IP address appear on rack cards. Healthy devices retain their game colors. Yellow means positive remaining life at 15% or less; red means expired (including negative native countdowns); black with 💥 means broken. The EOL counter shows broken 💥 / expired 🚨 / warning ⚠️ counts, in that order. The same lifetime rules cover servers, switches, routers and firewalls. Lifetime follows game time, including pause.

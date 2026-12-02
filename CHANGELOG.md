@@ -1,5 +1,11 @@
 # Changelog
 
+## Console 0.2.12 — 2026-12-02
+
+- Makes the rack floor plan draggable, with wheel/button zoom and Fit view. A drag starting on a rack moves the view without activating the rack; stationary clicks still open its drawing.
+- Keeps each scene's view during automatic refresh, rack search and navigation. Adds arrow-key panning, +/- zoom, Home reset and visibility adjustment for keyboard-focused racks. Physical rack positions stay unchanged.
+- Releases pointer captures and resize observers when a view is rebuilt or removed. No native game polling or write behavior changes.
+
 ## Demo gallery — 2026-12-02
 
 - Adds 17 fictional demo images, reproducible loopback-only fixtures and image provenance notes. The matching images are bundled under `Screenshots/` in each mod package and covered by its manifest hashes.

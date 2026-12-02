@@ -1,4 +1,4 @@
-import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel} from './ui.js';
+import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel} from './ui.js';
 import {mountTopology,mediumLabel,cableRate,bundleRate,placeCableLabels} from './topology.js';
 import {topologyStructure} from './layout.js';
 import {enhanceColumnTables} from './columns.js';
@@ -7,6 +7,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pages={racks:'Racks',topology:'Topology',devices:'Devices',ipam:'Customers & IPAM',rules:'Network rules',ports:'VLAN ports',lifetime:'Lifetime'};
 let state,session,pollBusy=false,sessionAt=0,lastError='',mainStamp='',query='',expanded=false,preview,graph,portEditor;
 let modalDevice=null,modalTab='general',toastTimer,graphView;
+let floorViews=[];
+const floorCameras=new Map();
 let ruleDeviceId=null,rulesTab='subnets',portDeviceId=null;
 const settingsSearch={rules:'',ports:''};
 const powerBusy=new Set();
@@ -42,7 +44,7 @@ function toast(message,error=false){clearTimeout(toastTimer);$('#toast').textCon
 async function poll(){
   if(pollBusy)return;pollBusy=true;
   try{
-    if(!session||Date.now()-sessionAt>10000){const next=await api('session');if(session?.instance&&next.instance!==session.instance){mainStamp='';preview=null;}session=next;sessionAt=Date.now();}
+    if(!session||Date.now()-sessionAt>10000){const next=await api('session');if(session?.instance&&next.instance!==session.instance){mainStamp='';preview=null;floorViews.forEach(view=>view.destroy());floorViews=[];floorCameras.clear();}session=next;sessionAt=Date.now();}
     const data=await api('snapshot');if(!compatibleSnapshotVersion(data.version))throw new Error('The UI and game mod versions are incompatible. Install the matching RackTide Console package and restart the game.');
     if(!Array.isArray(data.devices)||!Array.isArray(data.racks))throw new Error('Invalid game snapshot.');
     state=data;lastError='';
@@ -53,11 +55,11 @@ function render(){
   $('#connection').textContent=lastError?'Disconnected':state?.ready?'Connected to game':'Waiting for a saved game';$('#connection').className=lastError?'disconnected':state?.ready?'connected':'';
   const messages=[session?.mode==='demo'?'UI TEST — isolated fixture data; this page does not change the game.':'',lastError?`Automatic reconnect: ${lastError}`:'',state?.readOnlyReason,state?.policyError].filter(Boolean);
   $('#mode-banner').hidden=!messages.length;$('#mode-banner').textContent=messages.join(' ');
-  if(!state?.ready){$('#stats').innerHTML='';$('#content').innerHTML='<div class="empty panel">Load your saved game. RackTide Console connects automatically.</div>';mainStamp='';return;}
+  if(!state?.ready){graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];$('#stats').innerHTML='';$('#content').innerHTML='<div class="empty panel">Load your saved game. RackTide Console connects automatically.</div>';mainStamp='';return;}
   metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded]);
   let rebuilt=false;
   const editingSettings=document.activeElement?.matches('[data-settings-filter]')||p==='ports'&&document.activeElement?.closest('#port-workspace');
-  if(stamp!==mainStamp&&!editingSettings){rebuilt=true;const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});}
+  if(stamp!==mainStamp&&!editingSettings){rebuilt=true;const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});if(p==='racks')floorViews=[...document.querySelectorAll('.floorplan')].map(root=>mountFloorPlan(root,{camera:floorCameras.get(root.dataset.scene),onCamera:camera=>floorCameras.set(root.dataset.scene,camera)}));}
   updateLive();enhanceColumnTables($('#content'),p);if(rebuilt&&p==='ports'&&portEditor?.inline&&!$('#modal').open)paintVlanLists();
 }
 function renderPage(p){
@@ -91,7 +93,7 @@ function updateLive(){
 }
 function renderRacks(){
   const scenes=[...new Set(state.racks.map(r=>r.scene))],q=query.trim().toLowerCase(),matches=r=>r.name.toLowerCase().includes(q);
-  const overview=scenes.map(s=>{const f=floorLayout(state.racks.filter(r=>r.scene===s));return `<div class="floorplan"><div class="floor-caption"><span>${esc(s)} · Floor plan</span></div><svg class="floor-svg" style="max-width:${f.width}px" viewBox="0 0 ${f.width} ${f.height}" preserveAspectRatio="xMinYMin meet" aria-label="Data center floor plan">${f.nodes.map(r=>`<g class="floor-rack ${q?(matches(r)?'search-match':'search-dim'):''}" data-action="rack" data-id="${r.id}" role="button" tabindex="0" aria-label="Go to ${esc(r.name)}" transform="translate(${r.px},${r.py})"><rect width="${r.w}" height="${r.h}" rx="2"/><path d="M0 ${r.h-4}H${r.w}"/><text x="${r.w/2}" y="${r.h/2+5}">${esc(r.name.length>8?r.name.slice(0,7)+'…':r.name)}</text><title>${esc(r.name)} · X ${r.x} / Z ${r.z}</title></g>`).join('')}<text class="floor-axis" x="0" y="${f.height-3}">X →</text><text class="floor-axis" x="0" y="12">Z ↑</text></svg></div>`;}).join('');
+  const overview=scenes.map(s=>{const f=floorLayout(state.racks.filter(r=>r.scene===s));return `<div class="floorplan" data-scene="${esc(s)}"><div class="floor-caption"><span>${esc(s)} · Floor plan</span><div class="floor-controls"><button type="button" class="button" data-floor-control="out" aria-label="Zoom out floor plan">−</button><button type="button" class="button" data-floor-control="in" aria-label="Zoom in floor plan">+</button><button type="button" class="button" data-floor-control="fit">Fit view</button></div></div><svg class="floor-svg" style="height:${Math.min(260,Math.max(120,f.height))}px" data-width="${f.width}" data-height="${f.height}" viewBox="0 0 ${f.width} ${f.height}" tabindex="0" role="group" aria-label="${esc(s)} floor plan. Drag to pan, wheel to zoom. Arrow keys pan, Home fits the view."><g class="floor-world">${f.nodes.map(r=>`<g class="floor-rack ${q?(matches(r)?'search-match':'search-dim'):''}" data-action="rack" data-id="${r.id}" role="button" tabindex="0" aria-label="Go to ${esc(r.name)}" transform="translate(${r.px},${r.py})"><rect width="${r.w}" height="${r.h}" rx="2"/><path d="M0 ${r.h-4}H${r.w}"/><text x="${r.w/2}" y="${r.h/2+5}">${esc(r.name.length>8?r.name.slice(0,7)+'…':r.name)}</text><title>${esc(r.name)} · X ${r.x} / Z ${r.z}</title></g>`).join('')}<text class="floor-axis" x="0" y="${f.height-3}">X →</text><text class="floor-axis" x="0" y="12">Z ↑</text></g></svg></div>`;}).join('');
   const cards=state.racks.filter(matches).map(r=>{
     const units=r.slots.length,items=actual().filter(d=>d.rackId===r.id),verified=items.filter(d=>!d.placementConflict&&!d.placementIssue),issues=items.filter(d=>d.placementConflict||d.placementIssue),used=r.slots.filter(s=>s.used).length;
     const cells=r.slots.map((s,i)=>`<span class="u-cell" style="grid-row:${i+1}">${units-i}</span><span class="slot-cell" style="grid-row:${i+1}"></span>`).join('');
