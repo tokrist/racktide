@@ -8,13 +8,13 @@ Inspect `MelonLoader/Latest.log` for the mod's loaded version. Console uses `Rac
 
 ## Console is disconnected or shows an old interface
 
-Start the game through Steam, load a save and allow capture to complete. Console listens at `http://127.0.0.1:8178/`; CableFlow is a different application at port 8179. Restart the game after replacing a DLL.
+Start the game through Steam, load a save and allow capture to complete. Console listens at `http://127.0.0.1:8178/`; CableFlow 3 requires Console 0.3+ and opens in its **Cabling** workspace. Restart the game after replacing a DLL.
 
 Console's optional `UserData/RackPilot/web/` overrides take precedence over embedded files. Its installer updates known overrides and backs up prior files. With the game closed, remove an obsolete override to return to the embedded version. Preserve your policies and journals.
 
 ## CableFlow cannot find a route
 
-Choose a captured endpoint and free compatible ports. Confirm distribution peers when copying a rack. Check overhead medium and Customer/Internal permissions. A blocked or disconnected section is rejected, rather than replaced by an invented straight cable.
+Choose a captured endpoint and free compatible ports. Confirm distribution peers when copying a rack. Check each overhead lane's medium, Customer/Non-customer category and Shared/Primary/Backup reservation. A blocked or disconnected section is rejected, rather than replaced by an invented straight cable.
 
 Use **Choose route** to mark actual holders. Automatic mode visits your ordered waypoints. **Follow marked holders exactly** requires the complete physical holder sequence. Review route, modules and price, then apply before the 90-second preview expires. Changed equipment or policies require a new preview.
 
@@ -22,7 +22,7 @@ Customer overhead classification means a physical customer wall-panel lead. Serv
 
 ## Two cable builders respond to the same action
 
-CableFlow 2.0 does not require the original RackAutoCable or AutoSfp. When upgrading, unsubscribe from the original RackAutoCable item and remove `RackAutoCable.dll` with the game closed. Keep `RackAutoCable.Fix.dll`. The optional legacy J handler is disabled by default when the original mod is present. Use F9 for CableFlow's planner.
+CableFlow 3 requires Console and does not require the original RackAutoCable or AutoSfp. When upgrading, unsubscribe from the original RackAutoCable item and remove `RackAutoCable.dll` with the game closed. Keep `RackAutoCable.Fix.dll`. The optional legacy J handler is disabled by default when the original mod is present. Use **Console → Cabling** or F9 for the workspace.
 
 ## A change disappears after restart
 
