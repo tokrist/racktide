@@ -34,7 +34,21 @@ These geometry checks concern rectangles and labels, not crossing-free routing: 
 
 ## Known limits
 
-- Console firewall/router edits have review/apply support, but live rule writes have not been exercised on the user's production save. Previews have been checked. Use a disposable save for further integration testing.
+- Console firewall and router translation writes passed the disposable-save check described below. Router subnet add/delete, co-op writes and other game/mod combinations still require separate native verification.
 - Some legacy cables lack both module and reel metadata. Console reports that uncertainty rather than inventing a medium.
 - Co-op writes, unattended DHCP, IPv6 and native Mac/Linux support are outside this release.
 - One indivisible native game call can exceed the capture frame target; sliced capture does not guarantee every game's frame time.
+
+## Console 0.2.11 native network writes
+
+On 2026-12-02, the released Console 0.2.11 passed [the disposable-save procedure](NATIVE-NETWORK-VALIDATION.md) for issue [#4](https://github.com/tokrist/racktide/issues/4). A copy of the latest save ran in a separate save directory, with separate Console policy/media data and journals. All 133 original save files retained their SHA-256 hashes and no original save files were added or removed. The temporary test helper was removed after the game exited.
+
+- Firewall add/edit/delete were applied through the normal single-use preview/apply API. Direct native `filterRules` inspection confirmed every field and propagation to both members of the existing firewall cluster. Restoration through the second member restored both rule lists.
+- Router translation add/edit/delete were applied through the same API. Direct native `routes`, `ownedSubnets`, `asn` and `nextRouteId` inspection confirmed propagation to both routers in the same ASN. Deletion through the second router restored the original translations and subnets. The native route-ID allocator advanced monotonically from 2 to 4; it was not reset or reused.
+- The changed configuration was saved, removed from memory, and reloaded: the saved test rule and translation returned on both peers. A separate restored save was then loaded after the changed-save control; both original configurations returned.
+- All eight applies returned success without an audit warning. Eight before/after journal pairs recorded the expected changes, with zero apply-error journals. Independent native observations agreed with the journal snapshots.
+- The complete local check run also passed: 47 Workshop checks, 76 Console C# checks, 48 JavaScript tests, 29 Swap checks and 14 CableFlow checks (including three installed-target checks). All three native mod builds, the window helper and the Workshop publisher compiled with zero warnings/errors.
+
+Compatibility recorded for this run: Windows 11 x64; Data Center 1.1.12b (Steam build 25869593); Unity 6000.4.12f1; MelonLoader 0.7.3; Console 0.2.11 at `875e924d413ead88e33e5d758cab57e1ae53586d`. Installed network-related mods included Real Switches 1.4.4, Next-Gen Hardware 1.1.0, gregMod.RealisticModules 1.3.2-dev and AutoLACP 1.0.1. This was the existing modded runtime, not an unmodded-game compatibility claim.
+
+An initial private test-helper attempt called the native loader while the main-menu scene was still active and raised a null-reference error. Loading through the game's Continue action initialized the scene correctly before the network tests. This setup error preceded all eight reviewed writes; it was not suppressed or counted as a passing test. No test save, raw journal, game binary or workstation capture is published.

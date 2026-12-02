@@ -20,3 +20,6 @@ Save in the game after replacing equipment. This release replaces switches; rout
 [url=https://github.com/tokrist/racktide]Source, installation and changelog[/url]
 [url=https://github.com/tokrist/racktide/issues/new/choose]Report a bug or request a feature[/url]
 Independent community mod. MIT-licensed own code and assets.
+
+[h2]Demo gallery[/h2]
+These illustrative views reproduce the native Swap window layout in HTML with fictional devices, prices and inventory. Matching images are included in the release package under Screenshots/.

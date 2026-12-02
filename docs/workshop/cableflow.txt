@@ -19,3 +19,6 @@ Credit for cable planning, placement and purchasing belongs to the original Rack
 [url=https://github.com/tokrist/racktide]Source, installation and changelog[/url]
 [url=https://github.com/tokrist/racktide/issues/new/choose]Report a bug or request a feature[/url]
 MIT-licensed own code and assets.
+
+[h2]Demo gallery[/h2]
+The before/after cabling example uses fictional data rendered through RackTide Console. CableFlow itself has no dashboard. Matching images are included in the release package under Screenshots/.

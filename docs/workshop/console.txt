@@ -22,3 +22,6 @@ The compatibility filename is RackPilot.dll; keep one copy. Keep the helper file
 [url=https://github.com/tokrist/racktide]Source, installation and changelog[/url]
 [url=https://github.com/tokrist/racktide/issues/new/choose]Report a bug or request a feature[/url]
 Independent community mod; not an official Waseku or Valve release. MIT-licensed own code and assets.
+
+[h2]Demo gallery[/h2]
+The images show the actual Console web interface with fictional data, frozen traffic and lifetimes. Matching images are included in the release package under Screenshots/.
