@@ -6,7 +6,7 @@ namespace RackAutoCableFix.Wiring;
 public static class Planner
 {
     public static string RulesHash(IReadOnlyDictionary<string,SectionRule> rules) => WorldInfo.Hash(JsonSerializer.Serialize(rules.OrderBy(p=>p.Key).Select(p=>new{p.Key,p.Value})));
-    public static WiringPlan Build(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,IEnumerable<WireRequest> requests)
+    public static WiringPlan Build(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,IEnumerable<WireRequest> requests,IReadOnlyList<CablePreset>? presets=null)
     {
         var ports=world.Ports.ToDictionary(p=>p.Id);var devices=world.Devices.ToDictionary(d=>d.Id);var holders=world.Holders.ToDictionary(h=>h.Id);
         var graph=new HolderGraph(world,rules);var result=new List<PlannedWire>();var errors=new List<string>();var skipped=new List<string>();var reserved=new HashSet<string>();
@@ -27,11 +27,13 @@ public static class Planner
                 if(reference!=null&&reference.Medium!=medium)throw new ArgumentException("Reference medium does not match the selected cable medium.");
                 var color=request.Color??reference?.Color;
                 if(color==null||!Regex.IsMatch(color,"^#[0-9a-fA-F]{6}$"))throw new ArgumentException("Choose a known cable color or a reference cable.");
+                var role=request.Role??PresetCatalog.RoleFor(presets??PresetCatalog.Defaults(),medium,color);
+                if(!Enum.IsDefined(typeof(CableRole),role))throw new ArgumentException("Choose a valid cable role.");
                 var da=devices[a.DeviceId];var db=devices[b.DeviceId];
                 // Customer means a physical customer wall lead, never merely a
                 // VLAN, server assignment, or packets carried on a trunk.
                 var customer=da.Kind=="customer"||db.Kind=="customer";
-                var route=graph.Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute);
+                var route=graph.Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute,role);
                 var modules=new List<InsertModule>();var wanted=reference?.Speed??0;
                 double Speed(PortInfo port)
                 {
@@ -49,7 +51,7 @@ public static class Planner
                 // visible allowance; commit never charges more than this quote.
                 length=Math.Max(.01,length*1.05);
                 if(!world.CablePrices.TryGetValue(medium,out var price))throw new InvalidOperationException("No purchasable cable reel for this medium.");
-                result.Add(new(a.Id,b.Id,color.ToUpperInvariant(),medium,customer,route,modules.ToArray(),length,length*price,capacity,request.ReferenceCable,request.Via,request.ExactRoute));
+                result.Add(new(a.Id,b.Id,color.ToUpperInvariant(),medium,customer,route,modules.ToArray(),length,length*price,capacity,request.ReferenceCable,request.Via,request.ExactRoute,role));
                 reserved.Add(a.Id);reserved.Add(b.Id);
             }
             catch(Exception ex) when(ex is ArgumentException or InvalidOperationException){errors.Add($"{request.A} ↔ {request.B}: {ex.Message}");}

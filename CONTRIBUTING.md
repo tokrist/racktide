@@ -14,7 +14,7 @@ Interop assemblies and third-party mod DLLs must never be committed. CI runs por
 
 ## Changes
 
-Keep the mods independent. Preserve the legacy DLL names, namespaces and preference/data paths unless an explicit migration is supplied. Do not add recurring scene-wide searches or main-thread JSON encoding to Console. Native UI setters can have side effects: inspect their behavior before using them for read-only validation.
+Keep Console and Swap independently installable. CableFlow 3 requires Console 0.3+ and is hosted in its Cabling workspace. Preserve the legacy DLL names, namespaces and preference/data paths unless an explicit migration is supplied. Do not add recurring scene-wide searches or main-thread JSON encoding to Console. Native UI setters can have side effects: inspect their behavior before using them for read-only validation.
 
 Fixes should describe the trigger, observed result and intended result. Add a regression check when it can catch the bug meaningfully. Run checks appropriate to the changed code. For game writes, test on a backed-up save and restore temporary assignments, policies, power and payment state.
 

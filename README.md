@@ -14,7 +14,7 @@ Three quality-of-life mods for Waseku's **Data Center**. Windows, Data Center 1.
 
 [Website & guides](https://tokrist.github.io/racktide/) · [Wiki](https://github.com/tokrist/racktide/wiki) · [Downloads](https://github.com/tokrist/racktide/releases) · [Installation](docs/INSTALLATION.md) · [Report a bug](https://github.com/tokrist/racktide/issues/new/choose) · [Changelog](CHANGELOG.md)
 
-The mods do not depend on each other, IPAM or gregCore. CableFlow 2.0.0 is a standalone planner; it no longer requires the original RackAutoCable. Live placement and save/reload checks passed on an isolated copy. Install only the components you want.
+Console and Swap work independently. CableFlow 3 requires Console 0.3+ and runs in its Cabling workspace. IPAM, gregCore, AutoSfp and the original RackAutoCable are not dependencies. Game changes are tested on isolated save copies.
 
 ## Install
 

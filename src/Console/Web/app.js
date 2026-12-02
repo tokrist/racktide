@@ -13,6 +13,7 @@ let ruleDeviceId=null,rulesTab='subnets',portDeviceId=null;
 const settingsSearch={rules:'',ports:''};
 const powerBusy=new Set();
 let topologyMode='racks';
+let topologyFocus=null,pendingRackFocus=null;
 const expandedRacks=new Set();
 const graphInventory=()=>topologyOverview(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,{mode:topologyMode,expandedRacks,query});
 const page=()=>navigationPage(location.hash);
@@ -69,7 +70,7 @@ function render(){
   metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded,topologyMode,[...expandedRacks].sort()]);
   let rebuilt=false;
   const editingSettings=document.activeElement?.matches('[data-settings-filter]')||p==='ports'&&document.activeElement?.closest('#port-workspace');
-  if(stamp!==mainStamp&&!editingSettings){rebuilt=true;const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});if(p==='racks')floorViews=[...document.querySelectorAll('.floorplan')].map(root=>mountFloorPlan(root,{camera:floorCameras.get(root.dataset.scene),onCamera:camera=>floorCameras.set(root.dataset.scene,camera)}));}
+  if(stamp!==mainStamp&&!editingSettings){rebuilt=true;const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology'){graphView=mountTopology($('#graph-viewport'),graph,{camera,initialRack:topologyFocus??(graph.height>1800?graph.nodes.find(n=>n.kind==='firewall')?.rackId:null)});if(pendingRackFocus!=null){graphView.focusRack(pendingRackFocus);pendingRackFocus=null;}}if(p==='racks')floorViews=[...document.querySelectorAll('.floorplan')].map(root=>mountFloorPlan(root,{camera:floorCameras.get(root.dataset.scene),onCamera:camera=>floorCameras.set(root.dataset.scene,camera)}));}
   updateLive();enhanceColumnTables($('#content'),p);if(rebuilt&&p==='ports'&&portEditor?.inline&&!$('#modal').open)paintVlanLists();
 }
 function renderPage(p){
@@ -160,7 +161,9 @@ function renderRules(){
 }
 function renderTopology(){
   const inventory=graphInventory();graph=topology(inventory.devices,inventory.links,{query});if(topologyMode==='racks')compactTopology(graph);
-  return panel('Physical topology',`<div class="toolbar topology-toolbar"><input id="search" class="search" value="${esc(query)}" placeholder="Find device, IP, customer or rack" aria-label="Topology search"><div class="topology-modes" role="group" aria-label="Topology detail">${btn('Rack overview','topology-mode','data-mode="racks" aria-pressed="'+(topologyMode==='racks')+'"',topologyMode==='racks'?'active':'')}${btn('All devices','topology-mode','data-mode="devices" aria-pressed="'+(topologyMode==='devices')+'"',topologyMode==='devices'?'active':'')}${expandedRacks.size?btn('Collapse racks','topology-collapse'):''}</div><div class="graph-controls" aria-label="Topology view controls"><button class="button" data-graph-control="out" aria-label="Zoom out">−</button><output data-graph-scale>100%</output><button class="button" data-graph-control="in" aria-label="Zoom in">+</button><button class="button" data-graph-control="fit">Fit view</button></div></div><div id="graph-viewport" class="graph-viewport" role="region" tabindex="0" aria-label="Interactive topology. Select a rack to expand its servers. Drag to pan, wheel to zoom. Arrow keys pan; plus and minus zoom; Home fits the view."></div>`);
+  const rackIds=new Set(graph.nodes.filter(n=>n.rackId!=null).map(n=>String(n.rackId)));
+  const navigator=`<aside class="graph-rack-nav" aria-label="Focus rack"><h3>Focus rack</h3><input type="search" id="graph-rack-search" class="search" placeholder="Find rack…" aria-label="Find rack to focus"><div class="graph-rack-list">${state.racks.filter(r=>rackIds.has(String(r.id))).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(r=>`<button type="button" class="graph-rack-choice" data-action="topology-focus" data-id="${r.id}" data-rack-name="${esc(r.name.toLowerCase())}" aria-pressed="${String(topologyFocus)===String(r.id)}"><strong>${esc(r.name)}</strong><small>${actual().filter(d=>d.rackId===r.id).length} devices</small></button>`).join('')}</div></aside>`;
+  return panel('Physical topology',`<div class="toolbar topology-toolbar"><input id="search" class="search" value="${esc(query)}" placeholder="Find device, IP, customer or rack" aria-label="Topology search"><div class="topology-modes" role="group" aria-label="Topology detail">${btn('Rack overview','topology-mode','data-mode="racks" aria-pressed="'+(topologyMode==='racks')+'"',topologyMode==='racks'?'active':'')}${btn('All devices','topology-mode','data-mode="devices" aria-pressed="'+(topologyMode==='devices')+'"',topologyMode==='devices'?'active':'')}${expandedRacks.size?btn('Collapse racks','topology-collapse'):''}</div><div class="graph-controls" aria-label="Topology view controls"><button class="button" data-graph-control="out" aria-label="Zoom out">−</button><output data-graph-scale>100%</output><button class="button" data-graph-control="in" aria-label="Zoom in">+</button><button class="button" data-graph-control="fit">Fit view</button></div></div><div class="topology-workspace">${navigator}<div id="graph-viewport" class="graph-viewport" role="region" tabindex="0" aria-label="Interactive topology. Select a rack to expand its servers. Drag to pan, wheel to zoom. Arrow keys pan; plus and minus zoom; Home fits the view."></div></div>`);
 }
 function modal(title,subtitle,body,footer=''){
   $('#modal-content').innerHTML=`<div class="modal-header"><div><h2 id="modal-title">${esc(title)}</h2><p>${esc(subtitle)}</p></div><button class="close" data-action="close" aria-label="Close">×</button></div><div class="modal-body" tabindex="0">${body}</div><div class="modal-footer">${footer||btn('Close','close')}</div>`;
@@ -297,6 +300,7 @@ document.addEventListener('click',async event=>{
     else if(action==='navigate'){location.hash=el.dataset.page;}
     else if(action==='topology-mode'){topologyMode=el.dataset.mode==='devices'?'devices':'racks';mainStamp='';render();}
     else if(action==='topology-collapse'){expandedRacks.clear();mainStamp='';render();}
+    else if(action==='topology-focus'){if(graphView?.focusRack(id)){topologyFocus=id;document.querySelectorAll('.graph-rack-choice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===id)));}}
     else if(action==='rack')jumpRack(id);
     else if(action==='device')openDevice(id);
     else if(action==='rules-device'){ruleDeviceId=id;mainStamp='';render();}
@@ -314,7 +318,7 @@ document.addEventListener('click',async event=>{
     else if(action==='scope'){const s=customer(id)?.scopes.find(s=>s.appId===Number(el.dataset.app));if(s)modal('Contract network',customer(id).name,`<div class="details-grid">${detail('Network',s.cidr)}${detail('VLAN',s.vlan)}${detail('Hardware family',family(s.serverType))}${detail('Capacity',s.capacity)}</div>`);}
     else if(action==='cable')openCable(id);
     else if(action==='bundle')openBundle(index);
-    else if(action==='graph-node'){const n=graph.nodes.find(n=>n.id===id);if(n?.isRackSummary){expandedRacks.add(String(n.rackId));mainStamp='';render();}else if(n?.kind==='customer'&&n.customerId>=0)openCustomer(n.customerId);else if(n?.kind==='rack')jumpRack(id.slice(5));else openDevice(id);}
+    else if(action==='graph-node'){const n=graph.nodes.find(n=>n.id===id);if(n?.isRackSummary){expandedRacks.add(String(n.rackId));topologyFocus=n.rackId;pendingRackFocus=n.rackId;mainStamp='';render();}else if(n?.kind==='customer'&&n.customerId>=0)openCustomer(n.customerId);else if(n?.kind==='rack')jumpRack(id.slice(5));else openDevice(id);}
     else if(action==='allocate')allocationForm(id);
     else if(action==='rule-info')ruleInfo(el.dataset.type,id,index,el.dataset.vlan);
     else if(action.endsWith('-form'))ruleForm(action.replace('-form',''),id,index);
@@ -390,3 +394,5 @@ window.addEventListener('hashchange',()=>{query='';mainStamp='';render();});
 window.addEventListener('focus',poll);
 window.addEventListener('resize',paintAllocationRoute);
 poll();setInterval(()=>{if(!document.hidden)poll();},1000);
+
+document.addEventListener('input',event=>{if(event.target.id==='graph-rack-search'){const q=event.target.value.trim().toLowerCase();document.querySelectorAll('.graph-rack-choice').forEach(b=>b.hidden=!b.dataset.rackName.includes(q));}});

@@ -14,9 +14,11 @@ function routeRails(){
   }
   return railSegments;
 }
+let laneWorld=null,laneForHolder=new Map();
 function routeAllowed(h){
-  const rule=state.rules?.[h.sectionId];
-  return !rule||rule.media.includes(routeEdit.medium)&&(routeEdit.customer?rule.customer:rule.internal);
+  if(laneWorld!==world){laneWorld=world;laneForHolder=new Map((world.lanes||[]).flatMap(l=>l.holders.map(h=>[h,l.id])));}
+  const rule=state.rules?.[laneForHolder.get(h.id)]||state.rules?.[h.sectionId];
+  return !rule||rule.media.includes(routeEdit.medium)&&(routeEdit.customer?rule.customer:rule.internal)&&(!rule.role||rule.role==='Any'||rule.role===(routeEdit.role||'Any'));
 }
 function routeHolders(){
   const layer=$('#route-layer').value,height=$('#route-height').value;

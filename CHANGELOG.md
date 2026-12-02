@@ -3,9 +3,12 @@
 ## Console 0.3.0 / CableFlow 3.0.0
 
 - CableFlow requires Console and opens in its Cabling workspace, sharing the window, loopback host and theme. Switching pages preserves drafts; F9 selects Cabling.
-- Separate copy-rack and custom-connection workflows. Route preview and overhead maps support pan, zoom and Fit view alongside the holder-aware route editor.
-- Topology adds expandable rack summaries, an all-device view and a compact multi-row layout. Zoomed-out bandwidth labels stay hidden until inspection; all physical cable IDs and backup connections remain.
+- A unified physical workspace for racks, wiring and overhead pieces, with numbered lane inspection and Escape back navigation. Rack copying and port connections share the inspector; no separate Copy/Custom modes. Includes cable-style and wiring-review dialogs. The Cabling canvas fits the window without page scrolling; only equipment/section lists scroll.
+- Overhead maps hide crowded section labels, show names on hover and filter stacked sections by height. Selection highlights and focuses real overhead geometry. Parallel lanes have independent media and Customer/Internal rules, inherited from the piece default unless overridden; automatic and exact routes enforce them. Primary/Backup lane reservations follow preset roles, including pink Primary and orange Backup QSFP defaults.
+- Topology adds expandable rack summaries, a searchable rack navigator, readable initial rack focus, an all-device view and a compact multi-row layout. Zoomed-out bandwidth labels stay hidden until inspection; all physical cable IDs and backup connections remain.
 
+
+- Allow same-host top-level Console landing-page navigation without weakening API Host/Origin checks or mutation tokens.
 
 ## CableFlow 2.0.0 — 2026-12-02
 

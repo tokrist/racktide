@@ -22,6 +22,11 @@ Check(Guard.LocalRequest("127.0.0.1:8178",null,null,8178), "Local CLI accepted")
 Check(!Guard.LocalRequest("127.0.0.1:8178","https://evil.example","cross-site",8178), "CSRF rejected");
 Check(!Guard.LocalRequest("attacker.example:8178",null,null,8178), "DNS rebinding rejected");
 Check(!Guard.LocalRequest("127.0.0.1:8178","null","cross-site",8178), "Opaque origin rejected");
+Check(Guard.LocalNavigation("127.0.0.1:8178",null,"GET","navigate","document",8178),"A user can navigate to the public HTML landing page from another site");
+Check(!Guard.LocalNavigation("127.0.0.1:8178",null,"POST","navigate","document",8178),"Landing navigation exception cannot authorize a POST");
+Check(!Guard.LocalNavigation("127.0.0.1:8178",null,"GET","cors","empty",8178),"Cross-site fetch cannot use the landing navigation exception");
+Check(!Guard.LocalNavigation("127.0.0.1:8178",null,"GET","navigate","iframe",8178),"External iframe cannot use the landing navigation exception");
+Check(!Guard.LocalNavigation("attacker.example:8178",null,"GET","navigate","document",8178)&&!Guard.LocalNavigation("127.0.0.1:8178","https://evil.example","GET","navigate","document",8178),"Navigation still rejects foreign Host and Origin values");
 Check(Guard.Hash(new {a=1})==Guard.Hash(new {a=1}), "Stable state hash");
 Check(Guard.Hash(new {a=1})!=Guard.Hash(new {a=2}), "Changed state invalidates preview");
 Check(Domain.Gbps(.20000000298023224)==1,"Native 1 Gbps conversion");
@@ -97,4 +102,5 @@ Check(!CablingModule.Available,"Console works with no Cabling module installed")
 CablingModule.Register(firstModule);Check(CablingModule.Available&&CablingModule.Handle(null!)!=null,"Cabling routes through the registered Console module");
 CablingModule.Register(secondModule);CablingModule.Unregister(firstModule);Check(CablingModule.Available,"An old Cabling module cannot unregister its replacement");
 CablingModule.Unregister(secondModule);Check(!CablingModule.Available&&CablingModule.Handle(null!)==null,"Unloading CableFlow leaves Console available without a stale handler");
+var opened=0;CablingModule.OpenConsole=()=>opened++;CablingModule.Open();Check(opened==1,"CableFlow hotkey requests the existing Console host");CablingModule.OpenConsole=null;
 Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable, module-host and frame-budget checks.");

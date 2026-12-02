@@ -1,16 +1,14 @@
 # Screenshots
 
-Console images render the actual web application with fictional fixture data. Swap images reconstruct the native IMGUI window in HTML from src/Swap/Mod.cs. CableFlow images 20–24 capture its unchanged 2.0 web application: wiring setup, preview, route editor, overhead rules and color presets. All names, devices, prices and cabling in these fixtures are fictional. No player saves or workstation inventory are included. Images use the repository MIT license.
+Console images render the actual web application with fictional data. Swap images reconstruct the native IMGUI window in HTML from `src/Swap/Mod.cs`. CableFlow images 25–29 capture the Console-hosted 3.0 workspace, port inspector, lane rules, wiring review and typed/color/role presets. Console image 30 shows the same optional CableFlow integration. All names, devices, prices and cabling are fictional. No player saves or workstation inventory are included. Images use the repository MIT license.
 
-## CableFlow 2.0
+## CableFlow 3.0
 
-Run `node assets/screenshots/fixture/cableflow-server.mjs`, then open `http://127.0.0.1:8193/stage`. The screenshot stage embeds the original files from `src/CableFlow/Planner/Web` at 1440 × 1100. The loopback server supplies only fictional data and rejects game-write endpoints. It never connects to a running game. Close it with Ctrl+C.
+Run `node assets/screenshots/fixture/cableflow-server.mjs`, then open `http://127.0.0.1:8193/#cabling`. The loopback server serves the repository Console and CableFlow web assets with fictional data and rejects native-game writes. The `/export` form accepts only cataloged JPEG filenames under ignored `artifacts/cableflow-captures`; it accepts no arbitrary path.
 
-Set reference R101, target R105, source R105-U47-SW #01, destination R001-U43-SW #01 and QSFP Primary. Capture the wiring controls. Review rack wiring and scroll to the preview. Open the first route editor, clear waypoints, then select holders (0, 3.60), (9.60, 3.60), (9.60, 2.57), all at Y=2.80. Select North overhead · Primary for permissions, and FIBER Primary for presets.
+The 1440 × 1000 captures also formed part of responsive checks at 1440 × 1000 and 1280 × 800. Select R101 as a wiring reference, then copy to R105. Select R105's server port 1 and switch port 2 for the port inspector. Inspect North overhead and choose a numbered lane for the lane image. Select QSFP Primary to show the preset medium, role and hex color. Review a copied plan for its endpoints, roles, routes, modules and cost. These UI demonstrations are separate from native integration-test evidence.
 
-Captures are JPEGs, clipped to their complete UI panels: 1440×710, 1440×602, route dialog 1200×900, 1440×650 and 1440×570. The optional `/export` form saves only the five cataloged JPEG filenames under ignored `artifacts/cableflow-captures`; it accepts no arbitrary path. The pictures are UI demonstrations, not native integration-test evidence.
-
-Images 18–19 are archived Console-based cabling illustrations from before CableFlow 2.0. They remain in the package filename allowlist so existing release ZIPs stay valid, but are retired from the current website and Workshop gallery.
+Images 20–24 archive the earlier CableFlow 2.0 planner; image 22 remains a valid view of the holder route editor. Images 18–19 archive older Console-based cabling illustrations. Archived names remain in the package allowlist so previously published ZIPs stay valid; superseded images are retired from the current galleries. Existing release ZIPs are never replaced when gallery media changes.
 
 ## Console and Swap
 
@@ -18,4 +16,4 @@ Run `node assets/screenshots/fixture/prepare.mjs`, then `node assets/screenshots
 
 ## Packaging and Workshop
 
-`gallery.json` lists package-allowed files. Optional `galleryFiles` selects the currently published previews, while `retiredGalleryFiles` names only previously cataloged images to remove. The publisher removes those named previews, re-queries their changed indices, then uploads and verifies the selected images. It preserves unrelated previews and the main logo. Existing release ZIPs are never replaced when gallery media changes.
+`gallery.json` lists package-allowed files. `galleryFiles` selects current previews; `retiredGalleryFiles` names only previously cataloged images to remove. The publisher removes those named previews, re-queries their changed indices, then uploads and verifies the selected images. It preserves unrelated previews and the main logo.

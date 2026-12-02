@@ -3,10 +3,11 @@ Manage your Data Center from a local web window.
 
 [list]
 [*]Rack floor plan and equipment positions.
-[*]Draggable topology with cable types and bandwidth.
+[*]Draggable topology with expandable rack groups, rack focus, cable types and bandwidth.
 [*]Power controls and EOL countdowns.
 [*]Customer assignment, free or manual IP addresses.
 [*]Firewall, router and VLAN port editing.
+[*]Integrated Cabling workspace when CableFlow 3 is installed.
 [/list]
 
 [h2]Use[/h2]

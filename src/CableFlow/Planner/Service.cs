@@ -86,14 +86,14 @@ internal static class WiringService
     {
         oneAtATime=false;plan=null;planId="";status="Reading the current wiring before planning…";
         var next=new NativeWorld();foreach(var step in next.Capture())yield return step;native=next;revision++;
-        var savedRules=new Dictionary<string,SectionRule>(rules);
+        var savedRules=new Dictionary<string,SectionRule>(rules);var savedPresets=presets.ToArray();
         // Graph construction, path searches and hashing never call Unity, and
         // therefore run outside the game's main thread.
         var task=Task.Run(()=>
         {
             var requested=path=="/api/template"?Planner.FromRack(next.World,body.Deserialize<TemplateRequest>(Json)??throw new ArgumentException("Invalid rack template.")):
                 body.GetProperty("wires").Deserialize<WireRequest[]>(Json)??throw new ArgumentException("Invalid wiring request.");
-            return Planner.Build(next.World,savedRules,requested);
+            return Planner.Build(next.World,savedRules,requested,savedPresets);
         });
         oneAtATime=true;status="Finding permitted cable routes…";
         while(!task.IsCompleted)yield return 0;
@@ -121,7 +121,7 @@ internal static class WiringService
     static object State(string? knownRevision)
     {
         lock(gate)return new{status,error,busy,revision,ready=native!=null,world=knownRevision==revision.ToString()?null:native?.World,rules=new Dictionary<string,SectionRule>(rules),presets,plan,planId,expires,result,
-            orphanedRules=rules.Keys.Where(k=>native!=null&&!native.World.Sections.Any(s=>s.Id==k)).ToArray()};
+            orphanedRules=rules.Keys.Where(k=>native!=null&&!native.World.Sections.Any(s=>s.Id==k)&&!(native.World.Lanes?.Any(l=>l.Id==k)??false)).ToArray()};
     }
     static async Task Handle(HttpListenerContext ctx)
     {
@@ -163,15 +163,19 @@ internal static class WiringService
                         if(path=="/api/rule")
                         {
                             var key=body.GetProperty("id").GetString()??"";
-                            if(!native.World.Sections.Any(s=>s.Id==key&&s.Overhead))throw new ArgumentException("Unknown overhead section.");
-                            var rule=body.GetProperty("rule").Deserialize<SectionRule>(Json)??throw new ArgumentException("Invalid overhead rule.");
-                            if(rule.Media==null||rule.Media.Length>3||rule.Media.Any(m=>!Enum.IsDefined(typeof(Medium),m)))throw new ArgumentException("Invalid medium.");
-                            var nextRules=new Dictionary<string,SectionRule>(rules){[key]=rule};
+                            var lane=native.World.Lanes?.Any(l=>l.Id==key)??false;
+                            if(!lane&&!native.World.Sections.Any(s=>s.Id==key&&s.Overhead))throw new ArgumentException("Unknown overhead section or lane.");
+                            var inherit=lane&&body.TryGetProperty("inherit",out var inherited)&&inherited.GetBoolean();
+                            var rule=inherit?null:body.GetProperty("rule").Deserialize<SectionRule>(Json)??throw new ArgumentException("Invalid overhead rule.");
+                            if(rule!=null&&(!Enum.IsDefined(typeof(CableRole),rule.Role)||rule.Media==null||rule.Media.Length>3||rule.Media.Any(m=>!Enum.IsDefined(typeof(Medium),m))))throw new ArgumentException("Invalid medium.");
+                            var nextRules=new Dictionary<string,SectionRule>(rules);
+                            if(inherit)nextRules.Remove(key);else nextRules[key]=rule!;
                             // Persist atomically before accepting the in-memory
                             // edit, retaining the previous file on write failure.
                             var temporary=Path.Combine(folder,"overhead-rules.json.tmp");
                             File.WriteAllText(temporary,JsonSerializer.Serialize(nextRules,Json));File.Move(temporary,Path.Combine(folder,"overhead-rules.json"),true);
-                            rules[key]=rule;plan=null;planId="";status="Overhead rule saved.";busy=false;return;
+                            if(inherit)rules.Remove(key);else rules[key]=rule!;
+                            plan=null;planId="";status=lane?"Overhead lane rule saved.":"Overhead rule saved.";busy=false;return;
                         }
                         if(path=="/api/preview"||path=="/api/template")
                         {
@@ -184,7 +188,7 @@ internal static class WiringService
                 await Reply(res,new{accepted=true});return;
             }
             if(req.HttpMethod!="GET")throw new ArgumentException("GET required.");
-            var asset=path switch{"/" or "/index.html"=>"index.html","/app.js"=>"app.js","/route-editor.js"=>"route-editor.js","/map-view.js"=>"map-view.js","/workspace.js"=>"workspace.js","/style.css"=>"style.css",_=>""};
+            var asset=path switch{"/" or "/index.html"=>"index.html","/app.js"=>"app.js","/route-editor.js"=>"route-editor.js","/map-view.js"=>"map-view.js","/workspace.js"=>"workspace.js","/overhead-map.js"=>"overhead-map.js","/style.css"=>"style.css",_=>""};
             using var stream=typeof(WiringService).Assembly.GetManifestResourceStream("CableFlow.Web."+asset);
             if(stream==null){res.StatusCode=404;return;}
             res.ContentType=asset.EndsWith(".js")?"text/javascript; charset=utf-8":asset.EndsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8";await stream.CopyToAsync(res.OutputStream);

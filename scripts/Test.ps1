@@ -13,6 +13,7 @@ try {
  Invoke-Checked node @('--check','docs/site/gallery.js')
  Invoke-Checked node @('--check','src/CableFlow/Planner/Web/map-view.js')
  Invoke-Checked node @('--check','src/CableFlow/Planner/Web/workspace.js')
+ Invoke-Checked node @('--check','src/CableFlow/Planner/Web/overhead-map.js')
  if($PortableOnly){Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release')}
  else {
   if(!$GameRoot){throw 'Supply -GameRoot or DATACENTER_GAME_ROOT for native checks.'}

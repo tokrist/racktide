@@ -20,6 +20,37 @@ static class WiringChecks
             new[]{new EdgeInfo("h1","h2"),new EdgeInfo("h2","h3"),new EdgeInfo("h3","h4"),new EdgeInfo("h1","h5"),new EdgeInfo("h5","h6"),new EdgeInfo("h6","h4")},
             Array.Empty<ExistingWire>(),Array.Empty<ModuleChoice>(),new(){{Medium.Fibre,2}});
         var request=new WireRequest("a","b",Color:"#00FF00");
+        var laneWorld=world with{
+            Holders=new[]{world.Holders[0],world.Holders[3],
+                new HolderInfo("a0",null,"upper",new(0,3,0)),new HolderInfo("a1",null,"upper",new(.5,3,0)),new HolderInfo("a2",null,"upper",new(1,3,0)),
+                new HolderInfo("b0",null,"upper",new(0,3,.3)),new HolderInfo("b1",null,"upper",new(.5,3,.3)),new HolderInfo("b2",null,"upper",new(1,3,.3))},
+            Edges=new[]{new EdgeInfo("h1","a0"),new EdgeInfo("a2","h4"),new EdgeInfo("h1","b0"),new EdgeInfo("b2","h4")}};
+        var lanes=OverheadLanes.Build(laneWorld);var firstLane=lanes.Single(l=>l.Holders.Contains("a0"));var backupLane=lanes.Single(l=>l.Holders.Contains("b0"));
+        Check(lanes.Length==2&&lanes.All(l=>l.Holders.Length==3),"Parallel anchor rows in one piece become separate lanes without rack hooks");
+        Check(OverheadLanes.Build(laneWorld with{Holders=laneWorld.Holders.Reverse().ToArray()}).Select(l=>l.Id).SequenceEqual(lanes.Select(l=>l.Id)),"Lane identities survive capture enumeration changes");
+        var laneRules=new Dictionary<string,SectionRule>{{firstLane.Id,new(Array.Empty<Medium>(),true,true)}};
+        var lanePlan=Planner.Build(laneWorld,laneRules,new[]{request});
+        Check(lanePlan.CanApply&&lanePlan.Wires[0].Holders.Contains("b1")&&!lanePlan.Wires[0].Holders.Contains("a1"),"A blocked lane selects its parallel allowed lane within the same piece");
+        laneRules[backupLane.Id]=new(new[]{Medium.Fibre},false,true);
+        Check(!Planner.Build(laneWorld with{Devices=new[]{Node("sw1","r1","customer"),Node("sw2","r2")}},laneRules,new[]{request}).CanApply,"Customer wall leads respect per-lane class restrictions");
+        Check(Planner.Build(laneWorld,laneRules,new[]{request}).CanApply,"Internal cables can still use an internal-only parallel lane");
+        Check(!Planner.Build(laneWorld,laneRules,new[]{request with{Via=new[]{"a0","a1","a2"},ExactRoute=true}}).CanApply,"Exact manual routes cannot bypass a blocked lane");
+        laneRules["upper"]=new(Array.Empty<Medium>(),false,false);
+        Check(Planner.Build(laneWorld,laneRules,new[]{request}).CanApply,"An explicit lane policy overrides the piece default");
+        laneRules.Remove(backupLane.Id);
+        Check(!Planner.Build(laneWorld,laneRules,new[]{request}).CanApply,"Removing a lane override restores the restrictive piece default");
+        var roleRules=new Dictionary<string,SectionRule>{{firstLane.Id,new(new[]{Medium.Fibre},true,true,CableRole.Primary)},{backupLane.Id,new(new[]{Medium.Fibre},true,true,CableRole.Backup)}};
+        var primary=Planner.Build(laneWorld,roleRules,new[]{request});
+        Check(primary.CanApply&&primary.Wires[0].Role==CableRole.Primary&&primary.Wires[0].Holders.Contains("a1"),"Primary preset colors automatically select a Primary lane");
+        var backup=Planner.Build(laneWorld,roleRules,new[]{request with{Role=CableRole.Backup}});
+        Check(backup.CanApply&&backup.Wires[0].Holders.Contains("b1")&&!backup.Wires[0].Holders.Contains("a1"),"Explicit Backup role uses the Backup lane independently of cable color");
+        Check(!Planner.Build(laneWorld,roleRules,new[]{request with{Role=CableRole.Any}}).CanApply,"Shared cables cannot enter lanes reserved for Primary or Backup");
+        Check(!Planner.Build(laneWorld,roleRules,new[]{request with{Role=CableRole.Backup,Via=new[]{"a0","a1","a2"},ExactRoute=true}}).CanApply,"Manual waypoints enforce Primary/Backup reservations");
+        Check(PresetCatalog.RoleFor(PresetCatalog.Defaults(),Medium.QFibre,"#FF00D4")==CableRole.Primary&&PresetCatalog.RoleFor(PresetCatalog.Defaults(),Medium.QFibre,"#FFC300")==CableRole.Backup,"Pink QSFP is Primary and orange QSFP is Backup");
+        var migrated=PresetCatalog.Save(Array.Empty<CablePreset>(),new("qsfp-primary","QSFP Primary",Medium.QFibre,"#FF00D4"));
+        Check(migrated.Single().Role==CableRole.Primary,"Existing default presets without role metadata upgrade to their named role");
+        var ambiguous=false;try{PresetCatalog.RoleFor(new[]{new CablePreset("one","One",Medium.Fibre,"#00FF00",CableRole.Primary),new CablePreset("two","Two",Medium.Fibre,"#00FF00",CableRole.Backup)},Medium.Fibre,"#00FF00");}catch(ArgumentException){ambiguous=true;}
+        Check(ambiguous,"Conflicting preset roles fail without silently choosing the wrong reserved lane");
         var open=new Dictionary<string,SectionRule>();
         var planned=Planner.Build(world,open,new[]{request});
         Check(planned.CanApply&&planned.Wires.Length==1,"A connected physical hook graph produces a plan");

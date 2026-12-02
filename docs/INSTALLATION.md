@@ -10,7 +10,7 @@ Close Data Center. Extract the chosen release ZIP into the directory containing 
 
 Subscribe to the desired item. MelonLoader mods need installation into the game's `Mods` directory; Steam's download alone places content under `Data Center_Data/StreamingAssets/Mods/workshop_<id>` on the tested game build. Merge the downloaded item's `Mods` directory into the game root, or use a compatible Workshop-to-MelonLoader sync tool you already maintain. RackTide does not require gregCore or silently install a loader/sync plugin.
 
-Legacy CableFlow 1.x requires the original RackAutoCable mod. CableFlow 2.0 is a standalone planner and does not require it. When upgrading to 2.0, unsubscribe from the old RackAutoCable item and remove only `RackAutoCable.dll` from `Mods` with the game closed. Keep `RackAutoCable.Fix.dll`, the compatibility filename of CableFlow itself. Remove a temporary `RackAutoCable.Fix.dll.nosync` marker after installing the stable 2.0 package so a compatible Workshop sync tool can update it normally. Do not install AutoSfp as a RackTide dependency.
+When upgrading from older RackAutoCable versions, unsubscribe from the original RackAutoCable item and remove only `RackAutoCable.dll` with the game closed. Keep `RackAutoCable.Fix.dll`, CableFlow's compatibility filename. Remove temporary `.nosync` markers after installing the stable package so your Workshop sync tool can update it. AutoSfp is not a dependency.
 
 CableFlow 3 requires **RackTide Console 0.3 or newer**. Subscribe to and install both items. Use **Console → Cabling**; F9 selects that workspace. Console and Swap still work on their own.
 

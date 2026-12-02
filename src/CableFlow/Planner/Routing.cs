@@ -8,9 +8,11 @@ public sealed class HolderGraph
     readonly Dictionary<string,List<(string Id,double Cost)>> edges = new();
     readonly IReadOnlyDictionary<string,SectionRule> rules;
     readonly WorldInfo world;
+    readonly Dictionary<string,string> laneByHolder;
     public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules)
     {
         this.world=world;this.rules=rules; holders=world.Holders.ToDictionary(h=>h.Id);
+        laneByHolder=(world.Lanes??OverheadLanes.Build(world)).SelectMany(l=>l.Holders.Select(h=>(Holder:h,Lane:l.Id))).ToDictionary(x=>x.Holder,x=>x.Lane);
         foreach(var h in holders.Values) edges[h.Id]=new();
         foreach(var e in world.Edges) AddProven(e.A,e.B);
         // Only adjacent, collinear hooks on the same physical section may form
@@ -93,15 +95,19 @@ public sealed class HolderGraph
         var distance=Math.Max(.00001,holders[a].Position.Distance(holders[b].Position));
         if(!edges[a].Any(e=>e.Id==b)){edges[a].Add((b,distance));edges[b].Add((a,distance));}
     }
-    bool Allowed(string id,Medium medium,bool customer) => !rules.TryGetValue(holders[id].SectionId,out var policy) || policy.Allows(medium,customer);
-    public string[] Find(PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,Medium medium,bool customer,ExistingWire? reference,string[]? via=null,bool exact=false)
+    bool Allowed(string id,Medium medium,bool customer,CableRole role)
+    {
+        if(laneByHolder.TryGetValue(id,out var lane)&&rules.TryGetValue(lane,out var specific))return specific.Allows(medium,customer,role);
+        return !rules.TryGetValue(holders[id].SectionId,out var policy)||policy.Allows(medium,customer,role);
+    }
+    public string[] Find(PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,Medium medium,bool customer,ExistingWire? reference,string[]? via=null,bool exact=false,CableRole role=CableRole.Any)
     {
         via??=Array.Empty<string>();
         if(via.Length>64||via.Distinct().Count()!=via.Length)throw new ArgumentException("Choose at most 64 distinct route waypoints.");
         foreach(var id in via)
         {
             if(!holders.ContainsKey(id))throw new ArgumentException("A selected route waypoint no longer exists.");
-            if(!Allowed(id,medium,customer))throw new ArgumentException("A selected route waypoint forbids this cable medium or class.");
+            if(!Allowed(id,medium,customer,role))throw new ArgumentException("A selected route waypoint forbids this cable medium or class.");
         }
         if(exact)
         {
@@ -114,7 +120,7 @@ public sealed class HolderGraph
                 foreach(var h in holders.Values.Where(h=>h.RackId==null))
                 {
                     var x=h.Position.X-start.X;var y=h.Position.Y-start.Y;var z=h.Position.Z-start.Z;var t=(x*dx+y*dy+z*dz)/length;
-                    if(t>0&&t<1&&Math.Pow(x-t*dx,2)+Math.Pow(y-t*dy,2)+Math.Pow(z-t*dz,2)<.0004&&!Allowed(h.Id,medium,customer))
+                    if(t>0&&t<1&&Math.Pow(x-t*dx,2)+Math.Pow(y-t*dy,2)+Math.Pow(z-t*dz,2)<.0004&&!Allowed(h.Id,medium,customer,role))
                         throw new ArgumentException("The marked route crosses a forbidden overhead section.");
                 }
             }
@@ -127,7 +133,7 @@ public sealed class HolderGraph
         if(via.Length==0&&da.RackId!=null && da.RackId==db.RackId && reference?.Direct==true)return Array.Empty<string>();
         (HolderInfo Holder,double Preference)[] Ends(PortInfo port,DeviceInfo device,bool start)
         {
-            var pool=holders.Values.Where(h=>Allowed(h.Id,medium,customer) &&
+            var pool=holders.Values.Where(h=>Allowed(h.Id,medium,customer,role) &&
                 (device.RackId!=null ? h.RackId==device.RackId : h.RackId==null && h.Position.Distance(port.Position)<=1.5)).ToArray();
             V3 preferred=port.Position;
             if(reference?.Holders.Length>0)
@@ -170,7 +176,7 @@ public sealed class HolderGraph
             if(finish.TryGetValue(id,out var tail)){found=id;best=cost+tail;}
             foreach(var e in edges[id])
             {
-                if(!Allowed(e.Id,medium,customer))continue;
+                if(!Allowed(e.Id,medium,customer,role))continue;
                 var candidate=cost+e.Cost;
                 if(!distance.TryGetValue(e.Id,out var old)||candidate<old){distance[e.Id]=candidate;previous[e.Id]=id;queue.Enqueue(e.Id,candidate);}
             }

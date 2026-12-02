@@ -47,4 +47,10 @@ public static class Guard
         return host == expected && (string.IsNullOrEmpty(origin) || origin == $"http://{expected}")
             && fetchSite is not "cross-site";
     }
+
+    // A user may follow a link to the public HTML landing page from any site.
+    // This exception is never used for API, asset, iframe or mutation requests.
+    public static bool LocalNavigation(string host, string? origin, string? method, string? mode, string? destination, int port)
+        => host == $"127.0.0.1:{port}" && (string.IsNullOrEmpty(origin) || origin == $"http://127.0.0.1:{port}")
+            && method == "GET" && mode == "navigate" && destination == "document";
 }

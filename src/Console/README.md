@@ -15,7 +15,7 @@ The console opens once per game process in its own browser app window at **http:
 ## Operation
 
 - **Cabling** hosts CableFlow 3 in the same Console window and theme. Console works without CableFlow; installing CableFlow enables its Cabling workspace. F9 selects this page without opening a separate planner window. Drafts remain when switching Console pages.
-- Topology starts with a **Rack overview**: server groups expand on selection; Collapse racks restores the overview. **All devices** retains the full physical view. Overview rack groups wrap into three columns below the network backbone, with at most six backbone nodes per row. Bandwidth summaries appear after zooming in; physical cable endpoints and redundant branches are retained. Searching for a server/IP reveals the matching server.
+- Topology starts at a readable scale around the main network rack. The searchable **Focus rack** navigator centres any rack without hiding connections. **Rack overview**: server groups expand on selection; Collapse racks restores the overview. **All devices** retains the full physical view. Overview rack groups wrap into three columns below the network backbone, with at most six backbone nodes per row. Bandwidth summaries appear after zooming in; physical cable endpoints and redundant branches are retained. Searching for a server/IP reveals the matching server.
 
 - English interface; snapshots refresh automatically once per second while visible. No refresh button. Dialog forms stay open during updates.
 - The light/dark slide switch follows the Windows color scheme until manually changed. Manual choices are stored in the browser profile and override later system changes and restarts.

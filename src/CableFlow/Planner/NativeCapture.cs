@@ -198,7 +198,7 @@ internal sealed class NativeWorld
             edges.OrderBy(e=>e.Item1).ThenBy(e=>e.Item2).Select(e=>new EdgeInfo(e.Item1,e.Item2)).ToArray(),wires.OrderBy(w=>w.Id).ToArray(),modules.ToArray(),cablePrices);
         // Loaded polyline projection is pure geometry work. Keep it off the
         // frame thread; native capture above only copies values.
-        var captured=World;var recovery=Task.Run(()=>TraceRecovery.Recover(captured,traces));
+        var captured=World;var recovery=Task.Run(()=>{var recovered=TraceRecovery.Recover(captured,traces);return recovered with{Lanes=OverheadLanes.Build(recovered)};});
         while(!recovery.IsCompleted)yield return 1;
         World=recovery.GetAwaiter().GetResult();
     }

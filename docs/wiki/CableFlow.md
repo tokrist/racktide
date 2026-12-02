@@ -4,9 +4,11 @@ Plan physical cables, choose their route and colors, then build the reviewed con
 
 ## Plan the connections
 
-Choose **Copy rack wiring**, then click the reference and target racks on the floor plan. Select a distribution-switch card to remap it by choosing its rack and compatible switch. For **Custom connections**, select a rack, click a source port, then a destination port. Pick a color preset and add the connection. Drag the canvas to pan; use the wheel or zoom controls to magnify it. Existing wires stay in place. Review validates the chosen ports and routes before anything is built.
+Select a rack on the workspace map, then source and destination ports in its inspector. Choose a cable preset and add the connection. To copy a pattern, select the source rack and **Use as wiring reference**, then the destination and **Copy wiring here**. Review the distribution peers before building. Overhead pieces share this map: select a piece to inspect its numbered lanes. Esc clears the selection and returns to the previous view. Drag to pan and use the wheel to zoom. Existing wires stay in place.
 
-![CableFlow wiring planner](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/20-cableflow-planner.jpg)
+![CableFlow wiring planner](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/25-cableflow-console.jpg)
+
+![Physical port selection](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/26-cableflow-ports.jpg)
 
 ## Choose the route
 
@@ -16,19 +18,19 @@ Drag and zoom the map. Mark ordered holder waypoints for automatic routing, or u
 
 ## Colors and overheads
 
-Save named UTP, Fibre and QFibre color presets. Each overhead section can allow or block cable media and Customer/Internal leads. Customer means a physical cable from a customer wall panel.
+Save named UTP, Fibre and QFibre presets with a color and Shared/Primary/Backup role. The shared workspace keeps its controls within the window; equipment and policy lists scroll independently. The default QSFP Primary is pink (#FF00D4); QSFP Backup is orange (#FFC300). Select an overhead piece to zoom in, then choose its numbered lane. Each lane can allow cable media, Customer/Non-customer leads and Primary/Backup roles. Shared lanes accept either role; a reserved lane accepts only its role. A lane inherits its piece default until overridden. Customer means a physical cable from a customer wall panel.
 
-![Cable color presets](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/24-cableflow-presets.jpg)
+![Cable color presets](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/29-cableflow-presets.jpg)
 
-![Overhead cable permissions](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/23-cableflow-overhead.jpg)
+![Overhead cable permissions](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/27-cableflow-lanes.jpg)
 
 ## Review and build
 
 Check paths, modules and maximum price, then choose **Apply wiring**. **Stop** cancels the remaining work. Save in the game to keep completed cables. Placement is single-player only.
 
-![Wiring preview with ports, media, colors and cost](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/21-cableflow-wiring-preview.jpg)
+![Wiring preview with ports, media, colors and cost](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/28-cableflow-review.jpg)
 
-## Upgrading from 1.x
+## Upgrading
 
 Remove the old `RackAutoCable.dll` and unsubscribe from the original RackAutoCable item. Keep `RackAutoCable.Fix.dll`; it is CableFlow's filename. CableFlow 3 requires Console 0.3 or newer. The planner is part of the Console window.
 

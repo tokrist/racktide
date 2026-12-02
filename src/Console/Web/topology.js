@@ -94,7 +94,7 @@ const nodeSubtitle=n=>n.isRackSummary?n.summaryLabel:n.ip||kindName(n.kind);
 const powerDescription=p=>p.value==='on'?'Powered on':p.value==='off'?'Powered off':p.label;
 const nodeDescription=n=>n.isRackSummary?`${n.name} · ${n.summaryLabel} · Expand servers`:`${n.name} · ${locationOf(n)}${powerOf(n)?' · '+powerDescription(powerOf(n)):''}`;
 const nodePower=n=>{const p=powerOf(n);return p?`<g class="node-power power-${p.value}" data-node-power="${p.value}" transform="translate(${n.w-62},44)" aria-label="${powerDescription(p)}"><path class="node-power-icon" d="M0 -11V-5 M-3.5 -8.5A5 5 0 1 0 3.5 -8.5"/><text x="9" y="0">${p.label}</text></g>`:'';};
-export function mountTopology(viewport,graph,{camera:initial}={}){
+export function mountTopology(viewport,graph,{camera:initial,initialRack=null}={}){
   const nodeMap=new Map(graph.nodes.map(n=>[n.id,n])),panel=viewport.closest('.panel');
   let camera=initial?{...initial}:{x:0,y:0,scale:1},width=1,height=1,drag=null,frame=0,destroyed=false,suppressClickUntil=0,labelStamp='',labelBoxes=[],routingEpoch=0,tooltipEdge=null;
   const adjacent=new Map(graph.nodes.map(n=>[n.id,[]]));
@@ -178,8 +178,17 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
   function hideTooltip(i){if(tooltipEdge===i){tooltipEdge=null;cableTooltip.hidden=true;}}
   function draw(){if(!scene)return;viewport.classList.toggle("graph-zoomed-out",camera.scale<.6);scene.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);viewport.dataset.scale=camera.scale.toFixed(4);const readout=panel.querySelector('[data-graph-scale]');if(readout)readout.textContent=Math.round(camera.scale*100)+'%';if(tooltipEdge!==null){const e=graph.edges[tooltipEdge];positionTooltip(tooltipEdge,curveFor(e,tooltipEdge,e.links.findIndex(l=>l.id===e.activeCable)-(e.links.length-1)/2,e.amount));}}
   function fit(){const routePoints=graph.edges.flatMap(e=>[...(e.routes?.values()||[])].filter(Boolean).flatMap(r=>r.points||[])).map(p=>({...p,w:0,h:0})),boxes=[...graph.nodes,...labelBoxes,...routePoints],left=Math.min(0,...boxes.map(b=>b.x)),top=Math.min(0,...boxes.map(b=>b.y)),w=Math.max(graph.width,...boxes.map(b=>b.x+b.w))-left,h=Math.max(graph.height,...boxes.map(b=>b.y+b.h))-top;camera.scale=Math.max(.045,Math.min(1.15,(width-64)/w,(height-64)/h));camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();}
+  function focusRack(id){
+    const group=graph.rackGroups.find(g=>String(g.id)===String(id));
+    const items=group?[group]:graph.nodes.filter(n=>String(n.rackId)===String(id));
+    if(!items.length)return false;
+    const left=Math.min(...items.map(n=>n.x))-40,top=Math.min(...items.map(n=>n.y))-100;
+    const w=Math.max(...items.map(n=>n.x+n.w))-left+40,h=Math.max(...items.map(n=>n.y+n.h))-top+40;
+    camera.scale=Math.max(.35,Math.min(1.15,(width-64)/w,(height-64)/h));
+    camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();return true;
+  }
   function zoom(factor,x=width/2,y=height/2){const next=Math.max(.045,Math.min(2.5,camera.scale*factor)),ratio=next/camera.scale;camera.x=x-(x-camera.x)*ratio;camera.y=y-(y-camera.y)*ratio;camera.scale=next;draw();}
-  function resize(){const box=viewport.getBoundingClientRect();const first=width===1;width=box.width;height=box.height;if(svg)svg.setAttribute('viewBox',`0 0 ${width} ${height}`);if(first&&!initial)fit();else draw();}
+  function resize(){const box=viewport.getBoundingClientRect();const first=width===1;width=box.width;height=box.height;if(svg)svg.setAttribute('viewBox',`0 0 ${width} ${height}`);if(first&&!initial){if(initialRack==null||!focusRack(initialRack))fit();}else draw();}
   function paintEdge(e,i){
     const root=scene.querySelector(`[data-edge="${i}"]`),center=curveFor(e,i),hit=curveFor(e,i,0,e.amount),half=(e.links.length-1)/2;
     root.querySelector('.bundle-hit').setAttribute('d',hit.d);root.querySelector('.bundle-path').setAttribute('d',center.d);
@@ -237,6 +246,6 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
   }
 
   updateEdges();update(graph.edges.flatMap(e=>e.links));
-  if(!initial)fit();
-  return {update,camera:()=>({...camera}),destroy(){destroyed=true;observer.disconnect();cancelAnimationFrame(frame);graph.edges.forEach(e=>{clearTimeout(e.closeTimer);cancelAnimationFrame(e.animation);});for(const [root,enter,leave,select]of edgeListeners){root.removeEventListener('pointerenter',enter);root.removeEventListener('pointerleave',leave);root.removeEventListener('focusin',enter);root.removeEventListener('focusout',leave);root.removeEventListener('pointerover',select);root.removeEventListener('pointerout',select);root.removeEventListener('pointermove',select);}viewport.removeEventListener('pointerdown',onDown);viewport.removeEventListener('pointermove',onMove);viewport.removeEventListener('pointerup',onUp);viewport.removeEventListener('pointercancel',onUp);viewport.removeEventListener('click',onClick,true);viewport.removeEventListener('wheel',onWheel);viewport.removeEventListener('keydown',onKey);panel.removeEventListener('click',onControl);}};
+  if(!initial&&(initialRack==null||!focusRack(initialRack)))fit();
+  return {update,focusRack,camera:()=>({...camera}),destroy(){destroyed=true;observer.disconnect();cancelAnimationFrame(frame);graph.edges.forEach(e=>{clearTimeout(e.closeTimer);cancelAnimationFrame(e.animation);});for(const [root,enter,leave,select]of edgeListeners){root.removeEventListener('pointerenter',enter);root.removeEventListener('pointerleave',leave);root.removeEventListener('focusin',enter);root.removeEventListener('focusout',leave);root.removeEventListener('pointerover',select);root.removeEventListener('pointerout',select);root.removeEventListener('pointermove',select);}viewport.removeEventListener('pointerdown',onDown);viewport.removeEventListener('pointermove',onMove);viewport.removeEventListener('pointerup',onUp);viewport.removeEventListener('pointercancel',onUp);viewport.removeEventListener('click',onClick,true);viewport.removeEventListener('wheel',onWheel);viewport.removeEventListener('keydown',onKey);panel.removeEventListener('click',onControl);}};
 }

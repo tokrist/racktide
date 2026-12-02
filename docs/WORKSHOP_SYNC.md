@@ -57,3 +57,5 @@ dotnet build ./scripts/WorkshopPublisher/WorkshopPublisher.csproj -c Release
 The optional legacy installer is `Install-WorkshopSync.ps1`; `-Uninstall` stops/removes its task and records disabled status while retaining receipts. Do not install it for GitHub-hosted publication. Local receipts/logs under ignored `artifacts/workshop-sync/` are not uploaded to GitHub; that optional publisher retains its per-mod resume/downgrade checks.
 
 References: [Valve Workshop/SteamCMD](https://partner.steamgames.com/doc/features/workshop/implementation), [authorized SteamCMD sessions](https://game.ci/docs/github/deployment/steam/#4-setup-steam-authentication), [GitHub token event exceptions](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
+
+CableFlow 3 requires Console 0.3+. SteamCMD retains existing dependency metadata. A maintainer must set the Console dependency with the native publisher when upgrading from CableFlow 2; later content-only releases retain it.

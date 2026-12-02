@@ -2,7 +2,7 @@
   'use strict';
   // The route editor has its own holder-aware camera. These cameras cover the
   // overview and overhead maps and survive refreshed SVG contents.
-  for (const id of ['route-map', 'overhead-map']) {
+  for (const id of ['route-map']) {
     const svg = document.getElementById(id);
     if (!svg) continue;
     let box = {x:0,y:0,w:1000,h:550}, drag, suppressClick = false;

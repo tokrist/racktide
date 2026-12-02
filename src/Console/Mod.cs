@@ -140,9 +140,10 @@ public sealed class Mod : MelonMod
             res.Headers["Referrer-Policy"] = "no-referrer";
             res.Headers["Cache-Control"] = "no-store";
             res.Headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-            if (!Guard.LocalRequest(req.Headers["Host"] ?? "", req.Headers["Origin"], req.Headers["Sec-Fetch-Site"], Port))
-            { await Reply(res, 403, new { error = "Only the local RackPilot page may use this API." }); return; }
             var path = req.Url?.AbsolutePath ?? "/";
+            var landingNavigation = (path is "/" or "/index.html") && Guard.LocalNavigation(req.Headers["Host"] ?? "", req.Headers["Origin"], req.HttpMethod, req.Headers["Sec-Fetch-Mode"], req.Headers["Sec-Fetch-Dest"], Port);
+            if (!Guard.LocalRequest(req.Headers["Host"] ?? "", req.Headers["Origin"], req.Headers["Sec-Fetch-Site"], Port) && !landingNavigation)
+            { await Reply(res, 403, new { error = "Only the local RackPilot page may use this API." }); return; }
             if (path.StartsWith("/cableflow/", StringComparison.Ordinal))
             {
                 var response = CablingModule.Handle(ctx);

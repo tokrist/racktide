@@ -4,7 +4,7 @@ Racks, topology and network management in a local web window. Opens with the gam
 
 ## Racks and topology
 
-See rack positions, equipment, IP addresses, power and remaining life. Drag the topology to pan; hover over a cable to inspect its type and bandwidth.
+See rack positions, equipment, IP addresses, power and remaining life. The topology starts around the network core; use Focus rack to inspect a rack at a readable scale, expand its servers or open the all-device view. Drag to pan and hover over a cable for type and bandwidth. CableFlow 3 adds the integrated Cabling workspace for port connections, rack copies and overhead-lane rules.
 
 ![Rack overview](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/01-console-racks.jpg)
 
@@ -27,3 +27,9 @@ Review firewall rules, router translations and switch port policies. Automatic s
 ![VLAN ports](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/12-console-vlan-port-selection.jpg)
 
 [Install](Installation.md) · [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077) · [Technical reference](https://github.com/tokrist/racktide/blob/main/src/Console/README.md)
+
+## Integrated cabling
+
+Install CableFlow 3 to connect physical ports, copy a rack's wiring or configure overhead lanes in the Console window. Racks and overhead pieces share a draggable, zoomable workspace; Esc leaves overhead inspection.
+
+![Integrated Cabling workspace with CableFlow installed](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/30-console-cabling.jpg)

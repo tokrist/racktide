@@ -1,20 +1,21 @@
-[h1]RackTide CableFlow 2.0[/h1]
-Plan and build physical cables across your Data Center.
+[h1]RackTide CableFlow 3.0[/h1]
+Plan and build physical cables inside RackTide Console.
 
 [list]
-[*]Copy rack wiring or select endpoint/port pairs.
+[*]One physical map for rack wiring and overhead pieces. Select a rack to copy its wiring or connect ports.
+[*]Select devices and physical ports for custom connections.
 [*]Choose distribution switches and preserve parallel connections.
-[*]Mark cable routes on a draggable, zoomable map.
-[*]Save UTP, Fibre and QFibre color presets.
-[*]Set allowed cable media and Customer/Internal leads on each overhead.
+[*]Drag and zoom maps; mark ordered cable-route waypoints.
+[*]Save UTP, Fibre and QFibre presets with color and Primary/Backup roles.
+[*]Zoom to numbered parallel lanes; choose media, Customer/Non-customer leads and Shared/Primary/Backup reservations.
 [/list]
 
 [h2]Use[/h2]
-Load a single-player save and press [b]F9[/b], or open http://127.0.0.1:8179/. Review the routes, modules and maximum price, then apply. Stop cancels remaining work and keeps completed cables. Save in the game to persist them. The planner changes physical cabling; co-op and designer-room placement are disabled.
+Load a single-player save and choose [b]Console → Cabling[/b], or press [b]F9[/b]. Review routes, modules and maximum price, then apply. Stop keeps completed cables and cancels remaining work. Save in the game to persist them. Co-op and designer-room placement are disabled.
 
 [h2]Install and upgrade[/h2]
-Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.1.12b. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool.
+[b]Requires RackTide Console 0.3 or newer[/b], Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.1.12b. Subscribe to both items. Close the game and merge each item's Mods directory into the game folder, or use your existing Workshop sync tool.
 
-Version 2.0 works independently. Unsubscribe from the original RackAutoCable and remove RackAutoCable.dll. Keep RackAutoCable.Fix.dll, which is CableFlow's filename. Remove any temporary .nosync marker after installing the stable package.
+Remove the original RackAutoCable.dll. Keep RackAutoCable.Fix.dll, which is CableFlow's filename. CableFlow opens in the Console window; it has no separate planner window or port 8179 listener.
 
-[url=https://tokrist.github.io/racktide/CableFlow/]Guide and screenshots[/url] · [url=https://github.com/tokrist/racktide]Source[/url] · [url=https://github.com/tokrist/racktide/issues/new/choose]Report a problem[/url]
+[url=https://tokrist.github.io/racktide/CableFlow/]Guide and screenshots[/url] · [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077]Required Console[/url] · [url=https://github.com/tokrist/racktide]Source[/url] · [url=https://github.com/tokrist/racktide/issues/new/choose]Report a problem[/url]

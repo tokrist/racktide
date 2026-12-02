@@ -15,7 +15,8 @@
         "10-console-network-rules.jpg",
         "11-console-vlan-translation.jpg",
         "12-console-vlan-port-selection.jpg",
-        "14-console-lifetime.jpg"
+        "14-console-lifetime.jpg",
+        "30-console-cabling.jpg"
       ]
     },
     {
@@ -35,18 +36,28 @@
         "21-cableflow-wiring-preview.jpg",
         "22-cableflow-route-editor.jpg",
         "23-cableflow-overhead.jpg",
-        "24-cableflow-presets.jpg"
+        "24-cableflow-presets.jpg",
+        "25-cableflow-console.jpg",
+        "26-cableflow-ports.jpg",
+        "27-cableflow-lanes.jpg",
+        "28-cableflow-review.jpg",
+        "29-cableflow-presets.jpg"
       ],
       "galleryFiles": [
-        "20-cableflow-planner.jpg",
-        "21-cableflow-wiring-preview.jpg",
-        "22-cableflow-route-editor.jpg",
-        "23-cableflow-overhead.jpg",
-        "24-cableflow-presets.jpg"
+        "25-cableflow-console.jpg",
+        "26-cableflow-ports.jpg",
+        "27-cableflow-lanes.jpg",
+        "28-cableflow-review.jpg",
+        "29-cableflow-presets.jpg",
+        "22-cableflow-route-editor.jpg"
       ],
       "retiredGalleryFiles": [
         "18-cableflow-before.jpg",
-        "19-cableflow-after.jpg"
+        "19-cableflow-after.jpg",
+        "20-cableflow-planner.jpg",
+        "21-cableflow-wiring-preview.jpg",
+        "23-cableflow-overhead.jpg",
+        "24-cableflow-presets.jpg"
       ]
     }
   ]

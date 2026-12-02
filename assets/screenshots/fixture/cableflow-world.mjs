@@ -1,4 +1,4 @@
-// Fictional data for the unchanged CableFlow 2.0 web application.
+// Fictional data for the Console-hosted CableFlow 3.0 web application.
 // No game snapshots, accounts, saves or workstation inventory are used.
 export function makeWorld(){
  const v=(x,y,z)=>({x,y,z});
@@ -41,13 +41,23 @@ export function makeWorld(){
   existing(103+i*2,`srv-1-${i+1}/p1`,`sw-1-a/p${i+2}`,'UTP','#FF0000',.2);
   existing(104+i*2,`srv-1-${i+1}/p2`,`sw-1-b/p${i+2}`,'UTP','#0000FF',.2);
  }
- return {scene:'Demo Hall',racks,devices,ports,holders,sections,edges,wires,modules:[{id:30,family:3,medium:'QFibre',speed:80,price:160}],cablePrices:{UTP:.5,Fibre:2,QFibre:4}};
+ for(const p of ports){if(p.deviceId.startsWith('sw-')&&p.index>0){p.medium='UTP';p.speed=.2;p.family=-1;p.moduleId=-1;}}
+ // Three fictional parallel holder rows in the north piece demonstrate lane
+ // policies. These values never come from a player's inventory.
+ for(const offset of [-.16,.16])for(const h of holders.filter(h=>h.sectionId==='spine-a'&&!h.id.includes('parallel'))){holders.push({...h,id:h.id+'/parallel'+offset,position:{...h.position,z:h.position.z+offset}});}
+ const lanes=[];
+ for(const section of sections.filter(s=>s.overhead)){
+  const hs=holders.filter(h=>h.sectionId===section.id),axis=Math.max(...hs.map(h=>h.position.x))-Math.min(...hs.map(h=>h.position.x))>=Math.max(...hs.map(h=>h.position.z))-Math.min(...hs.map(h=>h.position.z))?'x':'z',other=axis==='x'?'z':'x',rows=new Map();
+  for(const h of hs){const k=h.position[other].toFixed(2);if(!rows.has(k))rows.set(k,[]);rows.get(k).push(h);}
+  let number=0;for(const row of rows.values()){row.sort((a,b)=>a.position[axis]-b.position[axis]);const n=++number;lanes.push({id:'demo-lane:'+section.id+'/'+n,sectionId:section.id,name:'Lane '+n,holders:row.map(h=>h.id),points:row.map(h=>h.position)});}
+ }
+ return {scene:'Demo Hall',racks,devices,ports,holders,sections,lanes,edges,wires,modules:[{id:30,family:3,medium:'QFibre',speed:80,price:160}],cablePrices:{UTP:.5,Fibre:2,QFibre:4}};
 }
 export const defaultPresets=[
  ['cat6-primary','CAT6E Primary','UTP','#FF0000'],['cat6-backup','CAT6E Backup','UTP','#0000FF'],
  ['fibre-primary','FIBER Primary','Fibre','#00FF00'],['fibre-backup','FIBER Backup','Fibre','#00C2FF'],
  ['qsfp-primary','QSFP Primary','QFibre','#FF00D4'],['qsfp-backup','QSFP Backup','QFibre','#FFC300']
-].map(([id,name,medium,color])=>({id,name,medium,color}));
+].map(([id,name,medium,color])=>({id,name,medium,color,role:id.includes('backup')?'Backup':'Primary'}));
 export function makePlan(world,requests){
  const target=requests||[
   {a:'sw-5-a/p1',b:'core-a/p2',medium:'QFibre',color:'#FF00D4',via:['spine-b/12','cross-east/3']},
@@ -57,6 +67,6 @@ export function makePlan(world,requests){
   {a:'srv-5-2/p1',b:'sw-5-a/p3',medium:'UTP',color:'#FF0000'},
   {a:'srv-5-2/p2',b:'sw-5-b/p3',medium:'UTP',color:'#0000FF'}
  ];
- const planned=target.map((r,i)=>({...r,customer:false,holders:r.via||[],via:r.via||[],modules:r.medium==='QFibre'?[{portId:r.a,type:30,price:160}]:[],length:r.medium==='QFibre'?14.8+i*1.6:1.8+i*.1,cableCost:r.medium==='QFibre'?59.2+i*6.4:1.2,speed:r.medium==='QFibre'?80:.2,exactRoute:!!r.exactRoute}));
+ const planned=target.map((r,i)=>({...r,role:r.role||(/ff00d4|ff0000/i.test(r.color)?'Primary':'Backup'),customer:false,holders:r.via||[],via:r.via||[],modules:r.medium==='QFibre'?[{portId:r.a,type:30,price:160}]:[],length:r.medium==='QFibre'?14.8+i*1.6:1.8+i*.1,cableCost:r.medium==='QFibre'?59.2+i*6.4:1.2,speed:r.medium==='QFibre'?80:.2,exactRoute:!!r.exactRoute}));
  return {worldHash:'fictional-world',rulesHash:'fictional-rules',wires:planned,skipped:['Existing R101 reference wiring'],errors:[],requests:target,cost:planned.reduce((sum,w)=>sum+w.cableCost+w.modules.reduce((v,m)=>v+m.price,0),0),canApply:true};
 }
