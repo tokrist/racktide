@@ -87,4 +87,8 @@ Check(Domain.ResolveCableEnds(new[]{new Domain.CableEnd("switch",5)},"customer",
 Check(Domain.ResolveCableEnds(new[]{new Domain.CableEnd("switch",5)},null,null)==null,"An unfinished cable never invents a second endpoint");
 Check(Domain.ResolveCableEnds(new[]{new Domain.CableEnd("a",0),new Domain.CableEnd("b",0),new Domain.CableEnd("c",0)},"a","b")==null,"Ambiguous physical endpoints never create a false pair");
 Check(Domain.ResolveCableEnds(new[]{new Domain.CableEnd("a",0),new Domain.CableEnd("a",0),new Domain.CableEnd("b",1)},null,null) is {Physical:true},"Repeated native references do not duplicate physical cables");
+Check(!Domain.IncludeNetworkFallback("switch",false) && !Domain.IncludeNetworkFallback("switch",true),"A stale logical switch cannot recreate removed physical equipment");
+Check(!Domain.IncludeNetworkFallback("server",true) && !Domain.IncludeNetworkFallback("router",true) && !Domain.IncludeNetworkFallback("firewall",true),"Physical equipment requires native inventory independent of logical cable references");
+Check(Domain.IncludeNetworkFallback("customer",true) && Domain.IncludeNetworkFallback("internet",true) && Domain.IncludeNetworkFallback("patchpanel",true),"Referenced virtual and external endpoints retain their fallback records");
+Check(!Domain.IncludeNetworkFallback("customer",false) && !Domain.IncludeNetworkFallback("patchpanel",false),"Unreferenced logical endpoints do not create phantom nodes");
 Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable and frame-budget checks.");

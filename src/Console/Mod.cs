@@ -8,7 +8,7 @@ using System.Text.Json;
 using MelonLoader;
 using MelonLoader.Utils;
 
-[assembly: MelonInfo(typeof(RackPilot.Mod), "RackTide Console", "0.2.10", "tokrist")]
+[assembly: MelonInfo(typeof(RackPilot.Mod), "RackTide Console", "0.2.11", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace RackPilot;
@@ -135,7 +135,7 @@ public sealed class Mod : MelonMod
             { await Reply(res, 403, new { error = "Only the local RackPilot page may use this API." }); return; }
             var path = req.Url?.AbsolutePath ?? "/";
             if (path == "/api/session" && req.HttpMethod == "GET")
-            { await Reply(res, 200, new { token, instance, version = "0.2.10", mode = "live" }); return; }
+            { await Reply(res, 200, new { token, instance, version = "0.2.11", mode = "live" }); return; }
             if (path == "/api/snapshot" && req.HttpMethod == "GET")
             {
                 var bytes = GameBridge.InventoryCache.ReadJson();

@@ -24,6 +24,9 @@ public static class Domain
     public static string CableIdentity(int id, string source, int? sourcePort, string target, int? targetPort) => id + "|" + string.Join("|", new[] { source + ":" + sourcePort, target + ":" + targetPort }.OrderBy(x => x, StringComparer.Ordinal));
     public sealed record CableEnd(string DeviceId, int? Port);
     public sealed record CablePair(CableEnd Source, CableEnd Target, bool Physical);
+    // Logical network registries may retain removed or replaced equipment.
+    // Only virtual endpoints need a fallback when no physical object exists.
+    public static bool IncludeNetworkFallback(string kind, bool referenced) => referenced && kind is "customer" or "internet" or "patchpanel";
     public static CablePair? ResolveCableEnds(IEnumerable<CableEnd> ends, string? activeSource, string? activeTarget)
     {
         var physical = ends.Where(e => !string.IsNullOrWhiteSpace(e.DeviceId)).Distinct().OrderBy(e => e.DeviceId, StringComparer.Ordinal).ThenBy(e => e.Port).ToArray();
