@@ -91,6 +91,8 @@ function New-WorkshopVdf([string]$ItemId,[string]$Content,[string]$Preview,[stri
 }
 
 function Get-SteamCmdFailure([string]$Output) {
+ if($Output -match '(?i)Failed to (?:load|parse).*(?:build|config)|Cannot open.*\.vdf'){return 'workshop-build-config-unreadable'}
+ if($Output -match '(?i)(?:Failed|Error)[^\r\n]*(?:update|publish|upload|workshop)[^\r\n]*\(([0-9]{1,4})\)'){return ('workshop-result-'+$Matches[1])}
  if($Output -match '(?i)cached credentials? (?:not available|unavailable)|no cached credentials'){return 'cached-session-unavailable'}
  if($Output -match '(?i)(InvalidPassword|InvalidLoginAuthCode|ExpiredLoginAuthCode|TwoFactorCodeMismatch|AccountLogonDenied|AccountNotFound|RateLimitExceeded|ServiceUnavailable|NoConnection|Timeout)'){return $Matches[1]}
  if($Output -match '(?i)Steam Guard|two.factor|authenticator|verification code'){return 'steam-guard-approval-required'}

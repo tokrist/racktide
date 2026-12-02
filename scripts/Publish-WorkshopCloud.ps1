@@ -54,7 +54,7 @@ try {
  foreach($package in $plan.packages){$commands+=@('+workshop_build_item',(Join-Path $WorkRoot ($package.id+'.vdf')))}
  $output=Invoke-CloudSteamCmd ($commands+@('+quit')) 'workshop-upload'
  foreach($package in $plan.packages){
-  if($output -notmatch ('(?im)Success\.\s+Published File Id:\s*'+[regex]::Escape([string]$package.workshopId)+'\b')){throw "No SteamCMD success receipt for $($package.id). The same fixed item ID can be retried."}
+  if($output -notmatch ('(?im)Success\.\s+Published File Id:\s*'+[regex]::Escape([string]$package.workshopId)+'\b')){throw "No SteamCMD success receipt for $($package.id): $(Get-SteamCmdFailure $output). Captured characters: $($output.Length); workshop command observed: $($output -match '(?i)workshop|published'). The same fixed item ID can be retried."}
   Write-Output "Updated $($package.name) $($package.version): $($package.workshopId)"
  }
 } finally {
