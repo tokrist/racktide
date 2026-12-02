@@ -1,5 +1,10 @@
 # Changelog
 
+## Security — 2026-12-02
+
+- Console 0.2.11 restricts navigation hashes to known pages and dispatches renderers explicitly, preventing inherited object property names from selecting a function.
+- The loopback UI preview server returns a fixed error response instead of exception details. Regression checks cover prototype navigation names and malformed HTTP requests.
+
 ## Unreleased
 
 ### Console 0.2.11
