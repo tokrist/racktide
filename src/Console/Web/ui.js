@@ -171,3 +171,9 @@ export function routeLayout(count,width) {
   const rows=Math.ceil(count/columns);
   return {width,height:rows?rows*nodeHeight+(rows-1)*rowGap+16:0,positions,edges};
 }
+export function routeVlanLabel(node){
+  const incoming=node.incomingVlan,outgoing=node.outgoingVlan;
+  if(incoming!=null)return `VLAN ${incoming}${outgoing!=null&&outgoing!==incoming?' → '+outgoing:''}`;
+  if(outgoing!=null)return 'VLAN '+outgoing;
+  return ['switch','router','firewall'].includes(node.kind)?'Trunk':'—';
+}
