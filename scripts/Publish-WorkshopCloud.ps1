@@ -21,7 +21,7 @@ if($env:WORKSHOP_CLOUD_ENABLED -ne 'true'){throw 'Cloud upload is not activated.
 if($env:STEAM_USERNAME -notmatch '^[A-Za-z0-9_]+$' -or !$env:STEAM_CONFIG_VDF_BASE64){throw 'Set STEAM_USERNAME and STEAM_CONFIG_VDF_BASE64 in the steam-workshop environment. Never paste them in chat or commit them.'}
 $steamRoot=Join-Path $WorkRoot 'steamcmd'
 $null=New-Item -ItemType Directory -Path $steamRoot
-function Invoke-CloudSteamCmd([string[]]$Arguments,[string]$Stage) {
+function Invoke-CloudSteamCmd([string[]]$Arguments,[string]$Stage,[switch]$FirstInstall) {
  $start=[Diagnostics.ProcessStartInfo]::new((Join-Path $steamRoot 'steamcmd.exe'))
  $start.WorkingDirectory=$steamRoot;$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
  foreach($argument in $Arguments){$start.ArgumentList.Add($argument)}
@@ -30,7 +30,7 @@ function Invoke-CloudSteamCmd([string[]]$Arguments,[string]$Stage) {
   $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
   if(!$process.WaitForExit(900000)){$process.Kill($true);throw "SteamCMD $Stage timed out."}
   $output=$stdout.GetAwaiter().GetResult()+$stderr.GetAwaiter().GetResult()
-  if($process.ExitCode -ne 0){throw "SteamCMD $Stage failed: $(Get-SteamCmdFailure $output) (exit $($process.ExitCode)). Raw authentication output was not logged."}
+  if($process.ExitCode -ne 0 -and !($FirstInstall -and $process.ExitCode -eq 7)){throw "SteamCMD $Stage failed: $(Get-SteamCmdFailure $output) (exit $($process.ExitCode)). Raw authentication output was not logged."}
   return $output
  }finally{$process.Dispose()}
 }
@@ -40,6 +40,9 @@ try {
  Invoke-WebRequest 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip' -OutFile $installer -TimeoutSec 120
  Expand-Archive -LiteralPath $installer -DestinationPath $steamRoot
  # Finish SteamCMD's first-install/update pass before restoring the authorized cache.
+ # The Windows self-updater exits 7 on its first installation. Require a second,
+ # clean startup before restoring any credentials; uploads never accept exit 7.
+ $null=Invoke-CloudSteamCmd @('+quit') 'first-install' -FirstInstall
  $null=Invoke-CloudSteamCmd @('+quit') 'bootstrap'
  $configDirectory=Join-Path $steamRoot 'config';$null=New-Item -ItemType Directory -Force -Path $configDirectory
  [IO.File]::WriteAllBytes((Join-Path $configDirectory 'config.vdf'),[Convert]::FromBase64String($env:STEAM_CONFIG_VDF_BASE64))
