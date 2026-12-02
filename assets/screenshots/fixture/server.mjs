@@ -12,7 +12,7 @@ http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');res.setHeader('Cache-Control','no-store');
   if(url.pathname.startsWith('/api/')){
    res.setHeader('Content-Type','application/json');let body='';for await(const chunk of req)body+=chunk;const b=body?JSON.parse(body):{};
-   if(url.pathname==='/api/session')return res.end(JSON.stringify({token:'demo-only',instance:file,mode:'demo',version:'0.2.10'}));
+   if(url.pathname==='/api/session')return res.end(JSON.stringify({token:'demo-only',instance:file,mode:'demo',version:'0.2.11'}));
    if(url.pathname==='/api/snapshot')return res.end(JSON.stringify(state));
    if(url.pathname==='/api/allocate/preview'){
     const target=state.devices.find(d=>d.id===b.serverId),customer=state.customers.find(c=>c.id===b.customerId);
@@ -28,5 +28,5 @@ http.createServer(async(req,res)=>{
   res.setHeader('Content-Type',name.endsWith('.html')?'text/html':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.png')?'image/png':'image/x-icon');
   const bytes=await fs.readFile(path.join(base,name));
   res.end(name==='style.css'&&file.startsWith('cabling-')?bytes.toString('utf8').replace('height:1150px;min-height:1150px','height:620px;min-height:620px'):bytes);
- }catch(error){res.writeHead(500);res.end(error.message);}
+ }catch{res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Demo request failed.'}));}
 }).listen(port,'127.0.0.1',()=>console.log(`Screenshot fixture: http://127.0.0.1:${port}/ — ${file}`));
