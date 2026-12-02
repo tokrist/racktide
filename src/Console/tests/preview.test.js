@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {navigationPage} from '../Web/ui.js';
 
 test('navigation accepts known pages and rejects prototype property names',()=>{
@@ -9,7 +10,7 @@ test('navigation accepts known pages and rejects prototype property names',()=>{
 });
 
 test('malformed preview requests return a stable error without exception details',async t=>{
-  const child=spawn(process.execPath,[new URL('../preview.mjs',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')],{env:{...process.env,RACKPILOT_QA_PORT:'0'},stdio:['ignore','pipe','pipe']});
+  const child=spawn(process.execPath,[fileURLToPath(new URL('../preview.mjs',import.meta.url))],{env:{...process.env,RACKPILOT_QA_PORT:'0'},stdio:['ignore','pipe','pipe']});
   t.after(()=>child.kill());
   const url=await new Promise((resolve,reject)=>{
     let output='';const timer=setTimeout(()=>reject(new Error('Preview did not start.')),10000);
