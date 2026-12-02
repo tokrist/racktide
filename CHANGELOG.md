@@ -1,5 +1,12 @@
 # Changelog
 
+## Console interface — 2026-12-02
+
+- Makes the rack On/Off badges operate native power controls without opening device details. The remaining card text opens its details; controls use separate native buttons.
+- Replaces the theme dropdown with a slide switch. A new profile follows the Windows color scheme; manual light/dark choices keep the existing saved preference across restarts.
+- Removes Export JSON from the interface and shortens the rack lifetime legend. Physical network route nodes without a single VLAN show Trunk; explicit VLAN translations remain visible.
+- Reworks Network rules and VLAN ports into device selection and focused detail panes. Router subnet/translation tabs, searchable device lists, inline port selection and staged VLAN policy editing reduce repeated panels while retaining table filters and preview-before-apply.
+
 ## Security — 2026-12-02
 
 - Console 0.2.11 restricts navigation hashes to known pages and dispatches renderers explicitly, preventing inherited object property names from selecting a function.
