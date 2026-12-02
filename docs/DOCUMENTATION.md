@@ -6,6 +6,8 @@ The website and Wiki are projections of the same versioned sources. Edit `src/<M
 
 The **Documentation** workflow builds the static site and deploys it to `https://tokrist.github.io/racktide/` from main. All actions are pinned to commits. Only the deployment job has Pages write and OIDC permissions. Feature branches can build through workflow dispatch but cannot deploy. A failed build retains the previous site.
 
+Initial publication uses the generated `gh-pages` branch while the source PR awaits required GitHub checks. Pages currently rebuilds that branch through GitHub's built-in Jekyll service. Its `source_ref` points to the reviewed documentation branch so Edit links work before merge. After merging the source PR, switch Pages to GitHub Actions, dispatch **Documentation** on main and use `source_ref: main`.
+
 The GitHub Wiki is a separate Git repository. Create its first page in GitHub once, then clone and publish with your existing Git Credential Manager sign-in:
 
 ```powershell

@@ -2,6 +2,7 @@ title: RackTide
 description: Independent Data Center mods for live topology, switch replacement and physical cabling.
 url: https://tokrist.github.io
 baseurl: /racktide
+source_ref: main
 markdown: kramdown
 kramdown:
   input: GFM
