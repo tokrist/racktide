@@ -1,0 +1,83 @@
+using Il2Cpp;
+using UnityEngine;
+using UObj=UnityEngine.Object;
+
+namespace RackAutoCableFix.Wiring;
+
+internal static class NativeCommit
+{
+    public static IEnumerable<int> Run(NativeWorld native,WiringPlan plan,Action<string> progress,Action<object> journal)
+    {
+        NativeWorld.RequireWorld(true);
+        var pm=PlayerManager.instance;
+        var player=pm?.playerClass??throw new InvalidOperationException("Player is unavailable.");
+        if((int)pm!.objectInHand==6)throw new InvalidOperationException("Put down the cable reel before automatic cabling.");
+        if(player.money+0.001<plan.Cost)throw new InvalidOperationException("Not enough money for the reviewed plan.");
+        var completed=0;
+        foreach(var wire in plan.Wires)
+        {
+            NativeWorld.RequireWorld(true);
+            var a=native.Ports[wire.A];var b=native.Ports[wire.B];
+            void Available()
+            {
+                if(a==null||b==null||a.cableIDsOnLink>=0||b.cableIDsOnLink>=0)throw new InvalidOperationException("An endpoint changed or became occupied. Remaining operations stopped.");
+                if(a.parentServer?.isBroken==true||b.parentServer?.isBroken==true||a.parentSwitch?.isBroken==true||b.parentSwitch?.isBroken==true)
+                    throw new InvalidOperationException("An endpoint is broken.");
+            }
+            Available();
+            foreach(var module in wire.Modules)
+            {
+                NativeWorld.RequireWorld(true);Available();
+                var port=native.Ports[module.PortId];
+                if(port==null||(!port.isSFPPort&&!port.isFibrePort)||port.sfpTypeInserted>=0)throw new InvalidOperationException("The reviewed module slot changed. Remaining operations stopped.");
+                if(player.money+0.001<module.Price)throw new InvalidOperationException("Not enough money for the next module.");
+                var manager=MainGameManager.instance;
+                var prefab=manager.GetSfpPrefab(module.Type)??throw new InvalidOperationException("Reviewed module prefab is unavailable.");
+                journal(new{operation="module",status="started",port=module.PortId,type=module.Type,cost=module.Price});
+                var created=UObj.Instantiate(prefab,port.transform.position,port.transform.rotation,manager.parentUsableObjects);
+                var component=created?.GetComponent<SFPModule>()??throw new InvalidOperationException("Module creation failed. Inspect the port before retrying.");
+                created!.SetActive(true);component.InsertedInSFPPort(port,true);
+                if(port.insertedSFP==null||port.insertedSFP.Pointer!=component.Pointer)throw new InvalidOperationException("Module insertion was not confirmed. Inspect the port before retrying.");
+                player.UpdateCoin(-(float)module.Price,true,true);
+                journal(new{operation="module",status="completed",port=module.PortId,type=module.Type,cost=module.Price});
+                progress($"Inserted module on {module.PortId}");yield return 0;
+            }
+            NativeWorld.RequireWorld(true);Available();
+            if(player.money+0.001<wire.CableCost)throw new InvalidOperationException("Not enough money for the next cable.");
+            if(native.World.Ports.First(p=>p.Id==wire.A).Position.Distance(Point(a))>.005||native.World.Ports.First(p=>p.Id==wire.B).Position.Distance(Point(b))>.005)
+                throw new InvalidOperationException("An endpoint moved. Create a new preview.");
+            foreach(var key in wire.Holders)
+                if(!native.Holders.TryGetValue(key,out var hook)||hook==null||native.World.Holders.First(h=>h.Id==key).Position.Distance(Point(hook))>.005)
+                    throw new InvalidOperationException("A cable holder moved or disappeared. Create a new preview.");
+            var cp=CablePositions.instance;
+            journal(new{operation="cable",status="started",wire.A,wire.B,wire.Color,wire.Medium,wire.Customer,cost=wire.CableCost});
+            var id=cp.CreateNewCable();
+            // After a native operation starts, a failure is reported once and
+            // never retried automatically: it may already have changed the game.
+            cp.startSwitchID=a.switchID;cp.endSwitchID=b.switchID;
+            cp.startCustomerID=a.CustomerID;cp.endCustomerID=b.CustomerID;
+            cp.packetSpeed=Math.Min(a.connectionSpeed,b.connectionSpeed);
+            ColorUtility.TryParseHtmlString(wire.Color,out var color);cp.SetCableColor(id,color);
+            var firstServer=a.parentServer?.ServerID??a.parentInternet?.ServerID??"";
+            var lastServer=b.parentServer?.ServerID??b.parentInternet?.ServerID??"";
+            a.isEndPoint=false;cp.AssignNewPosition(id,a.transform,true,false,a.typeOfLink,firstServer);a.cableIDsOnLink=id;
+            foreach(var key in wire.Holders)
+            {
+                var hook=native.Holders[key];cp.AssignNewPosition(id,hook.transform,false,false,CableLink.TypeOfLink.None,"");hook.cableIDsOnLink=id;
+            }
+            b.isEndPoint=true;cp.AssignNewPosition(id,b.transform,false,true,b.typeOfLink,lastServer);b.cableIDsOnLink=id;
+            var positions=cp.GetCablePositions(id);
+            if(!cp.IsCableComplete(id)||positions==null||positions.Count<2)throw new InvalidOperationException("Cable completion was not confirmed. Inspect the partial operation before retrying.");
+            NetworkMap.instance.RegisterCableConnection(id,positions[0],positions[positions.Count-1],a.typeOfLink,b.typeOfLink,a.switchID,b.switchID,a.CustomerID,b.CustomerID,firstServer,lastServer);
+            a.parentServer?.RegisterLink(a);b.parentServer?.RegisterLink(b);
+            if(a.parentSwitch!=null&&!a.parentSwitch.isOn)a.parentSwitch.HandleNewCableWhileOff(id);
+            if(b.parentSwitch!=null&&!b.parentSwitch.isOn)b.parentSwitch.HandleNewCableWhileOff(id);
+            var actualLength=Math.Max(.01,cp.currentCableLength>0?cp.currentCableLength:CablePositions.GetPathLength(positions));
+            var actualCost=Math.Min(wire.CableCost,actualLength*native.World.CablePrices[wire.Medium]);
+            player.UpdateCoin(-(float)actualCost,true,true);
+            journal(new{operation="cable",status="completed",id,wire.A,wire.B,wire.Color,cost=actualCost,actualLength});
+            progress($"Connected {++completed}/{plan.Wires.Length} cables");yield return 0;
+        }
+    }
+    static V3 Point(Component c){var p=c.transform.position;return new(p.x,p.y,p.z);}
+}

@@ -8,12 +8,14 @@ try {
  Invoke-Checked dotnet @('run','--project','src/Console/tests/GuardTests.csproj','-c','Release')
  Invoke-Checked node @('--test','src/Console/tests/ui.test.js','src/Console/tests/columns.test.js','src/Console/tests/preview.test.js','src/Console/tests/theme.test.js')
  Invoke-Checked dotnet @('run','--project','src/Swap/tests/Checks.csproj','-c','Release')
+ Invoke-Checked node @('--check','src/CableFlow/Planner/Web/app.js')
+ Invoke-Checked node @('--check','src/CableFlow/Planner/Web/route-editor.js')
  if($PortableOnly){Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release')}
  else {
   if(!$GameRoot){throw 'Supply -GameRoot or DATACENTER_GAME_ROOT for native checks.'}
   $rackTideOriginal=Join-Path $GameRoot 'Mods/RackAutoCable.dll'
-  if(!(Test-Path -LiteralPath $rackTideOriginal)){throw 'CableFlow signature checks require the installed RackAutoCable.dll.'}
-  Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release','--',$rackTideOriginal)
+  if(Test-Path -LiteralPath $rackTideOriginal){Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release','--',$rackTideOriginal)}
+  else{Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release')}
   foreach($rackTideMod in (Get-Content mods.json -Raw|ConvertFrom-Json).mods){Invoke-Checked dotnet @('build',$rackTideMod.project,'-c','Release',('-p:GameRoot='+$GameRoot),'--nologo')}
  }
  if($IsWindows){Invoke-Checked dotnet @('build','src/Console/Window/RackPilot.Window.csproj','-c','Release','--nologo')}

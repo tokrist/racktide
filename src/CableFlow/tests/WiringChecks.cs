@@ -1,0 +1,133 @@
+using RackAutoCableFix.Wiring;
+using System.Text.Json;
+
+static class WiringChecks
+{
+    public static void Run()
+    {
+        var count=0;
+        void Check(bool valid,string name){if(!valid)throw new Exception(name);count++;Console.WriteLine("PASS "+name);}
+        var rackA=new RackInfo("r1","R100",new(0,0,0));var rackB=new RackInfo("r2","R101",new(10,0,0));
+        DeviceInfo Node(string id,string rack,string kind="switch")=>new(id,id,kind,kind=="server"?"Server":"Switch",rack,new(rack=="r1"?0:10,1,0));
+        PortInfo Port(string id,string node,int index,double x,int cable=-1)=>new(id,node,index,Medium.Fibre,0,2,5,cable,new(x,1,0));
+        var world=new WorldInfo("Demo",new[]{rackA,rackB},new[]{Node("sw1","r1"),Node("sw2","r2")},
+            new[]{Port("a","sw1",0,0),Port("b","sw2",0,10)},
+            new[]{new HolderInfo("h1","r1","rack1",new(0,1,.1)),new HolderInfo("h2",null,"upper",new(0,3,.1)),
+                new HolderInfo("h3",null,"upper",new(10,3,.1)),new HolderInfo("h4","r2","rack2",new(10,1,.1)),
+                new HolderInfo("h5",null,"lower",new(0,4,.1)),new HolderInfo("h6",null,"lower",new(10,4,.1))},
+            new[]{new SectionInfo("rack1","Rack hooks",new(0,1,.1),false),new SectionInfo("upper","Tray A",new(5,3,.1),true),
+                new SectionInfo("lower","Tray B",new(5,4,.1),true),new SectionInfo("rack2","Rack hooks",new(10,1,.1),false)},
+            new[]{new EdgeInfo("h1","h2"),new EdgeInfo("h2","h3"),new EdgeInfo("h3","h4"),new EdgeInfo("h1","h5"),new EdgeInfo("h5","h6"),new EdgeInfo("h6","h4")},
+            Array.Empty<ExistingWire>(),Array.Empty<ModuleChoice>(),new(){{Medium.Fibre,2}});
+        var request=new WireRequest("a","b",Color:"#00FF00");
+        var open=new Dictionary<string,SectionRule>();
+        var planned=Planner.Build(world,open,new[]{request});
+        Check(planned.CanApply&&planned.Wires.Length==1,"A connected physical hook graph produces a plan");
+        Check(planned.Wires[0].Holders.Contains("h2")&&!planned.Wires[0].Holders.Contains("h5"),"Shortest permitted tray is selected");
+        Check(planned.Wires[0].Color=="#00FF00"&&planned.Wires[0].Medium==Medium.Fibre,"Requested color and medium are retained");
+        var upperBlocked=new Dictionary<string,SectionRule>{{"upper",new(new[]{Medium.UTP},true,true)}};
+        var alternate=Planner.Build(world,upperBlocked,new[]{request});
+        Check(alternate.CanApply&&alternate.Wires[0].Holders.Contains("h5")&&!alternate.Wires[0].Holders.Contains("h2"),"A medium restriction selects the allowed alternate overhead");
+        var allBlocked=new Dictionary<string,SectionRule>(upperBlocked){{"lower",new(Array.Empty<Medium>(),true,true)}};
+        var blocked=Planner.Build(world,allBlocked,new[]{request});
+        Check(!blocked.CanApply&&blocked.Errors.Length==1,"No permitted route fails without a straight-line fallback");
+        var disconnected=world with{Edges=Array.Empty<EdgeInfo>()};
+        Check(!Planner.Build(disconnected,open,new[]{request}).CanApply,"Distant parallel hooks are not joined across empty space");
+        var customerWorld=world with{Devices=new[]{Node("sw1","r1","customer"),Node("sw2","r2")}};
+        var internalOnly=new Dictionary<string,SectionRule>{{"upper",new(new[]{Medium.Fibre},false,true)},{"lower",new(new[]{Medium.Fibre},false,true)}};
+        Check(!Planner.Build(customerWorld,internalOnly,new[]{request}).CanApply,"A customer wall lead cannot use internal-only overhead");
+        Check(Planner.Build(world,internalOnly,new[]{request}).CanApply,"A non-customer switch link can use internal-only overhead");
+        var serverWorld=world with{Devices=new[]{Node("sw1","r1","server"),Node("sw2","r2")}};
+        Check(!Planner.Build(serverWorld,internalOnly,new[]{request}).Wires[0].Customer,"A customer-assigned server does not turn its physical cable into a customer wall lead");
+        var occupied=world with{Ports=new[]{world.Ports[0] with{CableId=7},world.Ports[1]}};
+        Check(!Planner.Build(occupied,open,new[]{request}).CanApply,"Occupied ports are not replaced");
+        Check(!Planner.Build(world,open,new[]{request,request}).CanApply,"Duplicate reservations invalidate a whole reviewed plan");
+        Check(!Planner.Build(world,open,new[]{request with{B="a"}}).CanApply,"A device cannot be wired to itself");
+        Check(!Planner.Build(world,open,new[]{request with{Color="red<script>"}}).CanApply,"Unknown or malformed cable colors are rejected");
+        var mismatch=world with{Ports=new[]{world.Ports[0],world.Ports[1] with{Medium=Medium.QFibre}}};
+        Check(!Planner.Build(mismatch,open,new[]{request}).CanApply,"Fibre and QFibre ports cannot be mixed");
+        var missing=world with{Ports=world.Ports.Select(p=>p with{ModuleId=-1,Speed=0}).ToArray(),Modules=new[]{new ModuleChoice(8,0,Medium.Fibre,5,12),new ModuleChoice(9,1,Medium.QFibre,80,1)}};
+        var modulePlan=Planner.Build(missing,open,new[]{request});
+        Check(modulePlan.CanApply&&modulePlan.Wires[0].Modules.All(m=>m.Type==8),"Cheap incompatible QSFP modules are excluded");
+        Check(modulePlan.Cost==modulePlan.Wires[0].CableCost+24,"The quote includes both required modules");
+        Check(!Planner.Build(missing with{Modules=Array.Empty<ModuleChoice>()},open,new[]{request}).CanApply,"Missing purchasable modules fail before any game changes");
+        Check(!Planner.Build(world with{CablePrices=new()},open,new[]{request}).CanApply,"An unavailable cable reel cannot be quoted");
+        Check(Planner.RulesHash(open)!=Planner.RulesHash(internalOnly),"Changing overhead policy invalidates its plan fingerprint");
+        Check(LocalAccess.Allows("127.0.0.1:8179","http://127.0.0.1:8179","same-origin",8179),"Same-origin planner requests are accepted");
+        Check(!LocalAccess.Allows("evil.example:8179",null,null,8179),"DNS rebinding hosts are refused");
+        Check(!LocalAccess.Allows("127.0.0.1:8179","https://evil.example","cross-site",8179),"Foreign web origins are refused");
+        Check(!LocalAccess.Allows("127.0.0.1:8179",null,"cross-site",8179),"Cross-site browser requests without Origin are refused");
+        var middle=world with{Holders=world.Holders.Append(new HolderInfo("middle",null,"middle-section",new(5,3,.1))).ToArray()};
+        var avoidMiddle=Planner.Build(middle,new Dictionary<string,SectionRule>{{"middle-section",new(Array.Empty<Medium>(),true,true)}},new[]{request});
+        Check(avoidMiddle.CanApply&&avoidMiddle.Wires[0].Holders.Contains("h5"),"A learned long segment cannot skip the policy of an intermediate overhead section");
+        Check(world.Fingerprint()!=(world with{Ports=world.Ports.Select(p=>p with{CableId=10}).ToArray()}).Fingerprint(),"Occupancy changes invalidate the reviewed world fingerprint");
+        var recovered=TraceRecovery.HoldersOnTrace(new[]{new HolderInfo("second",null,"tray",new(2,.005,0)),new HolderInfo("first",null,"tray",new(1,0,0)),new HolderInfo("other-lane",null,"tray2",new(1,.03,0))},new[]{new V3(0,0,0),new V3(3,0,0)});
+        Check(recovered.SequenceEqual(new[]{"first","second"}),"Saved trace segments recover real hooks in travel order and exclude adjacent lanes");
+        Check(TraceRecovery.HoldersOnTrace(world.Holders,Array.Empty<V3>()).Length==0,"An absent loaded trace never invents holders");
+        var directWorld=world with{Holders=Array.Empty<HolderInfo>(),Devices=world.Devices.Select(d=>d with{RackId="r1"}).ToArray(),Wires=new[]{new ExistingWire(88,"a","b",Medium.Fibre,"#00FF00",5,Array.Empty<string>())},Edges=Array.Empty<EdgeInfo>()};
+        Check(TraceRecovery.Recover(directWorld,new Dictionary<int,V3[]>{{88,new[]{world.Ports[0].Position,world.Ports[1].Position}}}).Wires[0].Direct,"A saved straight connection inside one rack retains its demonstrated direct route");
+        var riserWorld=world with{Holders=new[]{new HolderInfo("old","r1","old-rack",new(0,1,0)),new HolderInfo("old-tray",null,"tray",new(0,1.2,.2)),new HolderInfo("new","r2","new-rack",new(10,1,0)),new HolderInfo("new-tray",null,"tray",new(10,1.2,.2))},Edges=new[]{new EdgeInfo("old","old-tray"),new EdgeInfo("old-tray","new-tray")}};
+        Check(Planner.Build(riserWorld,open,new[]{request}).CanApply,"An empty rack learns a short rack-to-rail transition from demonstrated geometry");
+        Check(!Planner.Build(riserWorld with{Holders=riserWorld.Holders.Select(h=>h.Id=="new-tray"?h with{Position=new(10,1.2,1)}:h).ToArray()},open,new[]{request}).CanApply,"A learned riser cannot jump to a different overhead lane");
+        Check(!Planner.Build(riserWorld,new Dictionary<string,SectionRule>{{"tray",new(Array.Empty<Medium>(),true,true)}},new[]{request}).CanApply,"A learned rack riser still obeys the physical overhead policy");
+        var manual=Planner.Build(world,open,new[]{request with{Via=new[]{"h5","h6"}}});
+        Check(manual.CanApply&&manual.Wires[0].Holders.Contains("h5")&&manual.Wires[0].Via!.SequenceEqual(new[]{"h5","h6"}),"Map-selected waypoints override the shorter automatic route and survive preview");
+        Check(!Planner.Build(world,allBlocked,new[]{request with{Via=new[]{"h5"}}}).CanApply,"A manually selected waypoint cannot bypass an overhead prohibition");
+        Check(!Planner.Build(world,open,new[]{request with{Via=new[]{"missing"}}}).CanApply,"A removed manual waypoint fails instead of silently rerouting");
+        Check(!Planner.Build(world,open,new[]{request with{Via=new[]{"h5","h5"}}}).CanApply,"Repeated manual waypoints are refused");
+        Check(Planner.Build(disconnected,open,new[]{request with{Via=new[]{"h1","h2","h3","h4"},ExactRoute=true}}).CanApply,"An explicitly marked complete route works before any reference cables exist");
+        Check(!Planner.Build(disconnected,open,new[]{request with{ExactRoute=true}}).CanApply,"Exact routing requires a user-marked holder sequence");
+        Check(!Planner.Build(middle,new Dictionary<string,SectionRule>{{"middle-section",new(Array.Empty<Medium>(),true,true)}},new[]{request with{Via=new[]{"h1","h2","h3","h4"},ExactRoute=true}}).CanApply,"An exact horizontal path cannot skip a forbidden intermediate overhead section");
+        Check(manual.Requests![0].Via!.Length==2,"Original requests remain available when individual preview routes are edited");
+        var copper=missing with{Ports=new[]{world.Ports[0] with{Medium=Medium.UTP,Family=-1,ModuleId=-1,Speed=.2},missing.Ports[1]},Modules=new[]{new ModuleChoice(3,0,Medium.UTP,.2,12)},CablePrices=new(){{Medium.UTP,2}}};
+        Check(Planner.Build(copper,open,new[]{request with{Medium=Medium.UTP}}).CanApply,"An empty SFP cage accepts a compatible copper module for a fixed copper endpoint");
+        Check(!Planner.Build(copper,open,new[]{request with{Medium=Medium.QFibre}}).CanApply,"Explicit cable medium cannot override incompatible fixed hardware");
+        var defaults=PresetCatalog.Defaults();
+        Check(defaults.Length==6&&defaults.Single(p=>p.Id=="qsfp-backup").Color=="#FFC300","The six requested primary and backup cable presets retain their exact colors");
+        var savedPreset=PresetCatalog.Save(defaults,new("","Lab trunk",Medium.Fibre,"#abcdef"));
+        Check(savedPreset.Length==7&&savedPreset[^1].Color=="#ABCDEF","A new named cable preset normalizes and retains its explicit color");
+        Check(PresetCatalog.Save(savedPreset,savedPreset[^1] with{Name="New name"}).Length==7,"Editing a preset updates the same record without duplication");
+        var invalidPreset=false;try{PresetCatalog.Save(defaults,new("","FIBER Primary",Medium.Fibre,"#FFFFFF"));}catch(ArgumentException){invalidPreset=true;}
+        Check(invalidPreset,"Duplicate preset names are refused");
+        invalidPreset=false;try{PresetCatalog.Save(defaults,new("","Invalid",(Medium)99,"red"));}catch(ArgumentException){invalidPreset=true;}
+        Check(invalidPreset,"Invalid preset colors and media are refused before saving");
+
+        // A learned rack has a local switch and an explicit remote distributor.
+        var template=world with
+        {
+            Devices=new[]{Node("source","r1"),Node("target","r2"),new DeviceInfo("dist","Distribution A","switch","Distributor",null,new(20,1,0))},
+            Ports=new[]{Port("s0","source",0,0,42),Port("s1","source",1,0,43),Port("t0","target",0,10),Port("t1","target",1,10),Port("d0","dist",0,20,42),Port("d1","dist",1,20,43),Port("d2","dist",2,20),Port("d3","dist",3,20)},
+            Wires=new[]{new ExistingWire(42,"s0","d0",Medium.Fibre,"#00FFFF",5,Array.Empty<string>()),new ExistingWire(43,"s1","d1",Medium.Fibre,"#00FFFF",5,Array.Empty<string>())}
+        };
+        var generated=Planner.FromRack(template,new("r1","r2",new()));
+        Check(generated.Length==2&&generated.All(w=>w.B is "d2" or "d3"),"A rack template uses new free ports on the same explicit distributor");
+        Check(generated.Select(w=>w.B).Distinct().Count()==2,"Parallel reference cables reserve different distributor ports");
+        Check(generated.Select(w=>w.ReferenceCable).SequenceEqual(new int?[]{42,43}),"Parallel cable counts and their learned branch styles are preserved");
+        var original=template.Wires[0];
+        var already=template with{Ports=template.Ports.Select(p=>p.Id is "t0" or "d2"?p with{CableId=90}:p).ToArray(),
+            Wires=template.Wires.Append(new ExistingWire(90,"t0","d2",Medium.Fibre,"#00FFFF",5,Array.Empty<string>())).ToArray()};
+        Check(Planner.FromRack(already,new("r1","r2",new())).Length==1,"A partially wired target receives only the missing parallel cable");
+        var full=template with{Ports=template.Ports.Select(p=>p.DeviceId=="dist"?p with{CableId=1}:p).ToArray()};
+        var refused=false;try{Planner.FromRack(full,new("r1","r2",new()));}catch(InvalidOperationException){refused=true;}
+        Check(refused,"An exhausted distribution switch is reported instead of choosing another role");
+        var noOverride=false;try{Planner.FromRack(template,new("r1","r2",new(){{"dist","target"}}));}catch(ArgumentException){noOverride=true;}
+        Check(noOverride,"A rack switch cannot silently replace a distribution switch");
+        var servers=template with
+        {
+            Devices=template.Devices.Concat(new[]{new DeviceInfo("old-server","Old server","server","Blue1","r1",new(0,.5,0),1),
+                new DeviceInfo("new-server-1","New server 1","server","Blue2","r2",new(10,.5,0),1),new DeviceInfo("new-server-2","New server 2","server","Blue2","r2",new(10,.2,0),1)}).ToArray(),
+            Ports=template.Ports.Concat(new[]{new PortInfo("old-nic","old-server",0,Medium.UTP,-1,-1,.2,44,new(0,.5,0)),
+                new PortInfo("old-tor","source",2,Medium.UTP,-1,-1,.2,44,new(0,1,0)),new PortInfo("new-nic-1","new-server-1",0,Medium.UTP,-1,-1,.2,-1,new(10,.5,0)),
+                new PortInfo("new-nic-2","new-server-2",0,Medium.UTP,-1,-1,.2,-1,new(10,.2,0)),new PortInfo("new-tor-1","target",2,Medium.UTP,-1,-1,.2,-1,new(10,1,0)),new PortInfo("new-tor-2","target",3,Medium.UTP,-1,-1,.2,-1,new(10,1,0))}).ToArray(),
+            Wires=template.Wires.Append(new ExistingWire(44,"old-nic","old-tor",Medium.UTP,"#0000FF",.2,Array.Empty<string>(),true)).ToArray()
+        };
+        var copiedServers=Planner.FromRack(servers,new("r1","r2",new()));
+        Check(copiedServers.Count(r=>r.ReferenceCable==44)==2,"Server count and generation may change within the same hardware family");
+        Check(copiedServers.Where(r=>r.ReferenceCable==44).Select(r=>r.B).Distinct().Count()==2,"Every copied server reserves a distinct rack-switch port");
+        var wrongFamily=false;try{Planner.FromRack(servers with{Devices=servers.Devices.Select(d=>d.Id=="new-server-2"?d with{ServerType=2}:d).ToArray()},new("r1","r2",new()));}catch(ArgumentException){wrongFamily=true;}
+        Check(wrongFamily,"An unrelated server hardware family is not given a guessed wiring template");
+        var json=JsonSerializer.Serialize(world,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase,Converters={new System.Text.Json.Serialization.JsonStringEnumConverter()}});
+        if(Environment.GetEnvironmentVariable("CABLEFLOW_FIXTURE") is string fixture)File.WriteAllText(fixture,json);
+        Console.WriteLine($"{count} wiring planner checks passed.");
+    }
+}

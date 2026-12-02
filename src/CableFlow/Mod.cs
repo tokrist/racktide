@@ -8,7 +8,7 @@ using MelonLoader;
 using MelonLoader.Preferences;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "1.0.2", "tokrist")]
+[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "2.0.0", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace RackAutoCableFix;
@@ -24,6 +24,7 @@ public sealed class Mod : MelonMod
     static bool committing;
     static bool preparing;
     static Catalog? catalog;
+    static HarmonyLib.Harmony? legacyHarmony;
 
     sealed class Catalog
     {
@@ -43,6 +44,21 @@ public sealed class Mod : MelonMod
 
     public override void OnInitializeMelon()
     {
+        Wiring.WiringObserved.Install(HarmonyInstance);
+        Wiring.WiringService.Initialize();
+        // The independent planner does not require the legacy RackAutoCable.
+        // Its compatibility fix remains active if the owner kept that mod.
+        target = AccessTools.TypeByName("RackAutoCable.Main")!;
+        if (target == null) return;
+        legacyHarmony=new HarmonyLib.Harmony(HarmonyInstance.Id+".legacy");
+        var legacy = MelonPreferences.CreateCategory("RackTide.CableFlow").CreateEntry("EnableLegacyRackAutoCable", false,
+            "Keep the original J rack-cabling action alongside the new planner");
+        if (!legacy.Value)
+        {
+            legacyHarmony.Patch(AccessTools.Method(target,"OnUpdate"),new HarmonyMethod(AccessTools.Method(typeof(Mod),nameof(DisableLegacy))));
+            MelonLogger.Msg("Legacy RackAutoCable input is disabled. Use the independent CableFlow planner hotkey (default F9).");
+            return;
+        }
         try
         {
             target = AccessTools.TypeByName("RackAutoCable.Main") ?? throw new InvalidOperationException("RackAutoCable is not installed.");
@@ -67,7 +83,7 @@ public sealed class Mod : MelonMod
         }
         catch (Exception ex)
         {
-            HarmonyInstance.UnpatchSelf();
+            legacyHarmony.UnpatchSelf();
             MelonLogger.Error("RackAutoCable fix was not activated: " + ex.Message);
         }
     }
@@ -142,7 +158,7 @@ public sealed class Mod : MelonMod
     {
         var method = AccessTools.Method(target, name) ?? throw new MissingMethodException(target.FullName, name);
         HarmonyMethod? Hook(string? hook) => hook == null ? null : new HarmonyMethod(AccessTools.Method(typeof(Mod), hook));
-        HarmonyInstance.Patch(method, Hook(prefix), Hook(postfix), finalizer: Hook(name == "Prepare" ? nameof(FinalizePrepare) : name == "Commit" ? nameof(FinalizeCommit) : null));
+        legacyHarmony!.Patch(method, Hook(prefix), Hook(postfix), finalizer: Hook(name == "Prepare" ? nameof(FinalizePrepare) : name == "Commit" ? nameof(FinalizeCommit) : null));
     }
 
     static bool BeforeStep(object __instance, out long __state)
@@ -199,6 +215,7 @@ public sealed class Mod : MelonMod
     }
 
     static double Elapsed(long start) => (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency;
+    static bool DisableLegacy() => false;
     static void BeforeTimed(out long __state) => __state = Stopwatch.GetTimestamp();
     static void BeforePrepare(out long __state) { __state = Stopwatch.GetTimestamp();preparing = true;catalog = null; }
     static void AfterPrepare(bool __result, long __state) { preparing = false;catalog = null;MelonLogger.Msg($"RackAutoCable planning: {Elapsed(__state):0.0} ms; hold started: {__result}."); }
@@ -212,5 +229,7 @@ public sealed class Mod : MelonMod
     {
         if (!committing && (bool)holding.GetValue(__instance)!) MelonLogger.Msg("RackAutoCable hold cancelled before commit (key released, aim changed or game paused).");
     }
-    public override void OnSceneWasUnloaded(int buildIndex, string sceneName) { runs = new();catalog = null;preparing = committing = false; }
+    public override void OnUpdate() => Wiring.WiringService.Tick();
+    public override void OnDeinitializeMelon() { Wiring.WiringService.Stop();legacyHarmony?.UnpatchSelf(); }
+    public override void OnSceneWasUnloaded(int buildIndex, string sceneName) { runs = new();catalog = null;preparing = committing = false;Wiring.WiringService.Reset();Wiring.WiringObserved.Cables.Clear(); }
 }

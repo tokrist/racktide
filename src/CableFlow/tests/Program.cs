@@ -32,3 +32,4 @@ Check(type!.Fields.Single(f => f.Name == "_queue").FieldType.FullName.StartsWith
 Check(new[] { "Step", "Prepare", "Commit", "CancelHold", "OnUpdate", "SfpPrice", "PricePerMetre", "PickSfpType" }.All(n => type.Methods.Count(m => m.Name == n) == 1), "All patched methods have unique targets");
 } else Console.WriteLine("Native RackAutoCable signature checks skipped: supply the installed DLL path to run them.");
 Console.WriteLine($"{checks} checks passed.");
+WiringChecks.Run();

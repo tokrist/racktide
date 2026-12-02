@@ -21,13 +21,10 @@
     {
       "id": "cableflow",
       "name": "RackTide CableFlow",
-      "version": "1.0.2",
+      "version": "2.0.0",
       "project": "src/CableFlow/RackAutoCable.Fix.csproj",
       "assembly": "RackAutoCable.Fix.dll",
-      "workshopId": "3849340673",
-      "requiredWorkshopIds": [
-        "3842083995"
-      ]
+      "workshopId": "3849340673"
     }
   ]
 }

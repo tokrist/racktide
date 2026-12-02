@@ -1,0 +1,205 @@
+using System.Globalization;
+using Il2Cpp;
+using Il2CppInterop.Runtime.InteropTypes;
+using UnityEngine;
+using UObj=UnityEngine.Object;
+
+namespace RackAutoCableFix.Wiring;
+
+internal sealed class NativeWorld
+{
+    public readonly Dictionary<string,CableLink> Ports=new();
+    public readonly Dictionary<string,CableLink> Holders=new();
+    public WorldInfo World=null!;
+    static V3 Position(Component c){var p=c.transform.position;return new(p.x,p.y,p.z);}
+    static bool Placed(Component c)=>c!=null&&c.gameObject.scene.IsValid()&&c.gameObject.scene.isLoaded&&c.gameObject.activeInHierarchy;
+    static string Stable(string text)=>WorldInfo.Hash(text)[..24];
+    static string PointKey(Component c)=>string.Create(CultureInfo.InvariantCulture,$"{c.gameObject.scene.name}|{c.name}|{c.transform.position.x:F4}|{c.transform.position.y:F4}|{c.transform.position.z:F4}|{c.transform.eulerAngles.x:F3}|{c.transform.eulerAngles.y:F3}|{c.transform.eulerAngles.z:F3}");
+    static string Name(Component component,string fallback)
+    {
+        var interact=component.TryCast<Interact>();
+        if(!string.IsNullOrWhiteSpace(interact?.labelText))return interact.labelText;
+        return fallback.Replace("(Clone)","").Trim();
+    }
+    static string RackName(Rack r)
+    {
+        if(!string.IsNullOrWhiteSpace(r.rackMount?.labelText))return r.rackMount.labelText;
+        try
+        {
+            var type=AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a=>a.GetName().Name=="AutoLabels")?.GetType("AutoLabels.RackDevices");
+            var method=type?.GetMethod("RackLabel",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public);
+            if(method?.Invoke(null,new object[]{r}) is string label&&!string.IsNullOrWhiteSpace(label))return label;
+        }catch { }
+        return "Rack "+(r.rackMount?.uid??r.GetInstanceID());
+    }
+    public static void RequireWorld(bool write=false)
+    {
+        if(NetworkMap.instance==null||CablePositions.instance==null||WaypointInitializationSystem.Instance==null||
+            WaypointInitializationSystem.Instance.isLoading||!WaypointInitializationSystem.Instance.HasCompletedPostLoadEvaluation)
+            throw new InvalidOperationException("Load a saved game first.");
+        if(write&&(CoopSession.Instance?.IsActive==true||ComputerShop.designerRoomActive))
+            throw new InvalidOperationException("Automatic cabling is available in a single-player saved game.");
+    }
+    public IEnumerable<int> Capture()
+    {
+        RequireWorld();
+        var racks=new List<RackInfo>();var nodes=new List<DeviceInfo>();var ports=new List<PortInfo>();var holders=new List<HolderInfo>();
+        var sections=new Dictionary<string,SectionInfo>();var edges=new HashSet<(string,string)>();var wires=new List<ExistingWire>();
+        var rackBySlot=new Dictionary<int,string>();var rackByPointer=new Dictionary<int,string>();
+        var nativeRacks=UObj.FindObjectsOfType<Rack>();yield return 0;
+        foreach(var rack in nativeRacks)
+        {
+            if(!Placed(rack))continue;
+            var id="rack:"+(rack.rackMount?.uid??rack.GetInstanceID());
+            racks.Add(new(id,RackName(rack),Position(rack),rack.transform.eulerAngles.y));rackByPointer[rack.GetInstanceID()]=id;
+            if(rack.positions!=null)foreach(var slot in rack.positions)if(slot!=null)rackBySlot[slot.GetInstanceID()]=id;
+            yield return 0;
+        }
+        var holderByPointer=new Dictionary<nint,string>();var portByPointer=new Dictionary<nint,string>();
+        void AddNode(Component component,string id,string kind,string model,IEnumerable<CableLink> links,string? rackId=null,int serverType=-1,string? display=null)
+        {
+            if(nodes.Any(n=>n.Id==id))return;
+            nodes.Add(new(id,Name(component,display??model),kind,model,rackId,Position(component),serverType));
+            var index=0;
+            foreach(var link in links)
+            {
+                if(link==null||link.typeOfLink==CableLink.TypeOfLink.None){index++;continue;}
+                var portId=id+":"+index++;if(portByPointer.ContainsKey(link.Pointer))continue;
+                var cage=link.isSFPPort||link.isFibrePort||link.insertedSFP!=null||link.sfpTypeInserted>=0;
+                var family=cage?link.sfpTypeSupported:-1;
+                var module=link.insertedSFP;
+                var medium=module!=null?module.sfpType switch{3=>Medium.QFibre,2=>Medium.Fibre,_=>Medium.UTP}:
+                    cage?(family==1?Medium.QFibre:Medium.Fibre):Medium.UTP;
+                Ports[portId]=link;portByPointer[link.Pointer]=portId;
+                ports.Add(new(portId,id,index-1,medium,family,link.sfpTypeInserted,link.connectionSpeed,link.cableIDsOnLink,Position(link)));
+            }
+        }
+        var items=UObj.FindObjectsOfType<UsableObject>();yield return 0;
+        foreach(var item in items)
+        {
+            if(!Placed(item)||item.currentRackPosition==null)continue;
+            rackBySlot.TryGetValue(item.currentRackPosition.GetInstanceID(),out var rackId);
+            if(rackId==null)continue;
+            var model=item.shopItemSO?.itemName??item.name;
+            var server=item.TryCast<Server>();var sw=item.TryCast<NetworkSwitch>();var panel=item.TryCast<PatchPanel>();
+            if(server!=null&&!string.IsNullOrWhiteSpace(server.ServerID))AddNode(item,server.ServerID,"server",model,server.cablelinks,rackId,server.serverType);
+            else if(sw!=null&&!string.IsNullOrWhiteSpace(sw.switchId))AddNode(item,sw.switchId,sw.TryCast<Router>()!=null?"router":sw.TryCast<Firewall>()!=null?"firewall":"switch",model,sw.cableLinkSwitchPorts,rackId);
+            else if(panel!=null)AddNode(item,"panel:"+Stable(PointKey(item)),"patchpanel",model,item.GetComponentsInChildren<CableLink>(),rackId);
+            yield return 0;
+        }
+        var customers=UObj.FindObjectsOfType<CustomerBase>();yield return 0;
+        foreach(var customer in customers)
+        {
+            if(customer==null)continue;
+            if(customer.GetComponent<Internet>()!=null||customer.GetComponentInChildren<Internet>()!=null)continue;
+            if(Placed(customer)&&customer.customerID>=0)
+                AddNode(customer,"customer:"+customer.customerID+":"+Stable(PointKey(customer)),"customer","Customer panel",customer.cableLinks,display:customer.customerItem?.customerName??"Customer");
+            yield return 0;
+        }
+        var internet=UObj.FindObjectsOfType<Internet>();yield return 0;
+        foreach(var isp in internet)
+        {
+            if(Placed(isp))AddNode(isp,"internet:"+Stable(PointKey(isp)),"internet","Internet panel",isp.GetComponentsInChildren<CableLink>(),display:isp.name);
+            yield return 0;
+        }
+        var nativeHolders=UObj.FindObjectsOfType<CableLink>();yield return 0;
+        foreach(var holder in nativeHolders)
+        {
+            if(!Placed(holder)||holder.typeOfLink!=CableLink.TypeOfLink.None||portByPointer.ContainsKey(holder.Pointer))continue;
+            var rack=holder.GetComponentInParent<Rack>();string? rackId=null;
+            if(rack!=null)rackByPointer.TryGetValue(rack.GetInstanceID(),out rackId);
+            var owner=holder.transform.parent??holder.transform;
+            if(rackId==null)
+            {
+                var candidate=owner;
+                for(var depth=0;depth<8&&candidate!=null;depth++,candidate=candidate.parent)
+                {
+                    if(candidate.name.Contains("overhead",StringComparison.OrdinalIgnoreCase)||candidate.name.StartsWith("CableHolder_",StringComparison.OrdinalIgnoreCase)){owner=candidate;break;}
+                }
+            }
+            // A physical overhead piece owns its hooks. Do not group all room
+            // hooks under the scene root, or connect parallel overhead lanes.
+            var sectionId="section:"+Stable(PointKey(owner));
+            if(!sections.ContainsKey(sectionId))sections[sectionId]=new(sectionId,Name(owner,owner.name),Position(owner),rackId==null);
+            var id="holder:"+Stable(PointKey(holder)+"|"+sectionId);
+            // Some native prefabs expose coincident equivalent hook components.
+            // Alias equal position/orientation/section anchors rather than
+            // invalidating the entire placed network.
+            if(Holders.ContainsKey(id)){holderByPointer[holder.transform.Pointer]=id;continue;}
+            Holders[id]=holder;holderByPointer[holder.transform.Pointer]=id;
+            holders.Add(new(id,rackId,sectionId,Position(holder)));yield return 0;
+        }
+        var traces=new Dictionary<int,V3[]>();
+        var portsByCable=ports.Where(p=>p.CableId>=0).GroupBy(p=>p.CableId).ToArray();
+        var holderCells=holders.GroupBy(h=>(Math.Round(h.Position.X/.02),Math.Round(h.Position.Y/.02),Math.Round(h.Position.Z/.02))).ToDictionary(g=>g.Key,g=>g.ToArray());
+        foreach(var group in portsByCable)
+        {
+            var ends=group.ToArray();if(ends.Length!=2)continue;
+            var raw=CablePositions.instance.GetRawLinkTransforms(group.Key);var path=new List<string>();
+            if(raw!=null)foreach(var t in raw)if(t!=null&&holderByPointer.TryGetValue(t.Pointer,out var id))path.Add(id);
+            var rawPositions=CablePositions.instance.GetRawCablePositions(group.Key);
+            if(path.Count==0&&rawPositions!=null)foreach(var point in rawPositions)
+            {
+                var cell=(Math.Round(point.x/.02),Math.Round(point.y/.02),Math.Round(point.z/.02));
+                HolderInfo? match=null;var distance=.012;
+                for(var x=-1;x<=1;x++)for(var y=-1;y<=1;y++)for(var z=-1;z<=1;z++)
+                    if(holderCells.TryGetValue((cell.Item1+x,cell.Item2+y,cell.Item3+z),out var candidates))foreach(var h in candidates)
+                    {var d=h.Position.Distance(new(point.x,point.y,point.z));if(d<distance){match=h;distance=d;}}
+                if(match!=null&&(path.Count==0||path[^1]!=match.Id))path.Add(match.Id);
+            }
+            for(var i=1;i<path.Count;i++)if(path[i-1]!=path[i])edges.Add(string.CompareOrdinal(path[i-1],path[i])<0?(path[i-1],path[i]):(path[i],path[i-1]));
+            var material=CablePositions.instance.GetCableMaterial(group.Key);string color="";
+            if(material!=null)
+            {
+                var key=material.HasProperty("_BaseColor")?"_BaseColor":material.HasProperty("_Color")?"_Color":"";
+                if(key!="")color="#"+ColorUtility.ToHtmlStringRGB(material.GetColor(key));
+            }
+            if(WiringObserved.Cables.TryGetValue(group.Key,out var observed))
+            {
+                if(observed.Color!="")color=observed.Color;
+                if(path.Count==0&&observed.Points.Length>1)traces[group.Key]=observed.Points;
+            }
+            // Orient the captured holder order to the source port, regardless
+            // of dictionary enumeration or the player's original laying order.
+            if(path.Count>0&&holders.First(h=>h.Id==path[0]).Position.Distance(ends[1].Position)<holders.First(h=>h.Id==path[0]).Position.Distance(ends[0].Position))path.Reverse();
+            wires.Add(new(group.Key,ends[0].Id,ends[1].Id,ends[0].Medium,color,Math.Min(ends[0].Speed,ends[1].Speed),path.ToArray(),raw?.Count==2));yield return 0;
+        }
+        var modules=new List<ModuleChoice>();var cablePrices=new Dictionary<Medium,double>();var modulePrices=new Dictionary<int,double>();
+        var manager=MainGameManager.instance;
+        var availableXp=PlayerManager.instance?.playerClass?.xp??0;
+        var shop=Resources.FindObjectsOfTypeAll<ShopItemSO>();yield return 0;
+        foreach(var item in shop)
+        {
+            if(item==null)continue;
+            if(availableXp<item.xpToUnlock)continue;
+            var kind=(int)item.itemType;
+            if(kind==8&&item.price>=0)modulePrices[item.itemID]=Math.Min(modulePrices.GetValueOrDefault(item.itemID,double.PositiveInfinity),item.price);
+            if(kind==9)
+            {
+                var box=manager.GetSfpBoxPrefab(item.itemID)?.GetComponent<SFPBox>();
+                if(box!=null&&box.sfpPositions?.Length>0)modulePrices[box.sfpBoxType]=Math.Min(modulePrices.GetValueOrDefault(box.sfpBoxType,double.PositiveInfinity),(double)item.price/box.sfpPositions.Length);
+            }
+            if(kind==6)
+            {
+                var spool=manager.GetCableSpinnerPrefab(item.itemID)?.GetComponent<CableSpinner>();
+                if(spool!=null&&spool.cableLenght>0&&spool.cableType is >=0 and <=2&&item.price>=0)
+                {var medium=(Medium)spool.cableType;cablePrices[medium]=Math.Min(cablePrices.GetValueOrDefault(medium,double.PositiveInfinity),item.price/spool.cableLenght);}
+            }
+            yield return 0;
+        }
+        foreach(var pair in modulePrices.OrderBy(p=>p.Key))
+        {
+            if(pair.Key<0||pair.Key>=(manager.sfpPrefabs?.Length??0))continue;
+            var module=manager.GetSfpPrefab(pair.Key)?.GetComponent<SFPModule>();
+            if(module!=null)modules.Add(new(pair.Key,module.sfpType==3?1:0,module.sfpType switch{3=>Medium.QFibre,2=>Medium.Fibre,_=>Medium.UTP},module.speed,pair.Value));yield return 0;
+        }
+        World=new(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,racks.OrderBy(r=>r.Id).ToArray(),nodes.OrderBy(n=>n.Id).ToArray(),
+            ports.OrderBy(p=>p.Id).ToArray(),holders.OrderBy(h=>h.Id).ToArray(),sections.Values.OrderBy(s=>s.Id).ToArray(),
+            edges.OrderBy(e=>e.Item1).ThenBy(e=>e.Item2).Select(e=>new EdgeInfo(e.Item1,e.Item2)).ToArray(),wires.OrderBy(w=>w.Id).ToArray(),modules.ToArray(),cablePrices);
+        // Loaded polyline projection is pure geometry work. Keep it off the
+        // frame thread; native capture above only copies values.
+        var captured=World;var recovery=Task.Run(()=>TraceRecovery.Recover(captured,traces));
+        while(!recovery.IsCompleted)yield return 1;
+        World=recovery.GetAwaiter().GetResult();
+    }
+}

@@ -1,32 +1,56 @@
-# RackTide CableFlow 1.0.2
+# RackTide CableFlow 2.0.0
 
-Demo before/after cabling images are included in `Screenshots/`. They use fictional data rendered through Console; CableFlow has no dashboard of its own.
+Development build, not a published stable release. Initial native placement and save/reload validation passed on an isolated copy; see Verification below for scope.
 
-Local compatibility and performance patch for the installed RackAutoCable 1.5.3 in Data Center 1.1.12b. Requires the original RackAutoCable mod and MelonLoader; no AutoSfp, IPAM or gregCore dependency. The original RackAutoCable DLL is retained.
+CableFlow plans and builds physical game cables using existing wiring as a reference. It supports servers, rack switches, distribution switches, routers, firewalls, patch panels and customer/Internet panels. MelonLoader is required; the original RackAutoCable, Console, AutoSfp and IPAM are not required.
 
-## Install
+## Use
 
-Close the game and copy `RackAutoCable.Fix.dll` into `D:\Steam\steamapps\common\Data Center\Mods`. Start the game through Steam, load the latest save, aim at a server in the intended rack and hold J as usual. The existing two-second hold, cancellation, cable routing, color settings, purchasing and cable placement remain controlled by RackAutoCable.
+1. Load a single-player saved game and press **F9**, or open `http://127.0.0.1:8179/`. `RackTide.CableFlow.PlannerKey` changes the key; F8 remains available to Swap.
+2. Select a reference rack and target rack. Confirm the remote distribution peers before reviewing the copied wiring. Network equipment must have matching port layouts; server generations and counts may differ when the hardware family and server ports match.
+3. Alternatively, add any endpoint/port pairs. Choose a cable preset or explicit medium and color; a reference cable is optional. Its speed requirement and holder-side preference are retained when used. Empty SFP cages can receive compatible Fibre or copper modules.
+4. Review the cable routes, ports, new modules and maximum price. **Apply wiring** rechecks the physical inventory. Preview expires after 90 seconds; changed equipment or policies require a new preview.
+5. Save in the game to persist completed cabling.
 
-## Changes
+Existing wires are retained. A template reuses its explicit remote distribution peers, rather than silently selecting the closest switch. Parallel reference connections reserve distinct free ports. Unsupported layouts, occupied ports, missing modules, insufficient funds or unavailable overhead routes stop the operation.
 
-RackAutoCable normally searches all loaded shop items for every SFP prefab ID, including empty slots in sparse prefab arrays. The patch reads the shop once per plan, computes the same minimum unit prices for individual modules and boxes, and reuses the purchasable module choices. Speed requirements, compatible module families and the cheapest/fastest preference retain the original selection rules.
+## Map routes and cable presets
 
-The original mod inserts every planned SFP in one update. The patch inserts at most one module per frame and starts the original cable placement after preparation completes. Pausing the game defers pending insertions. An insertion failure stops the queue instead of retrying an operation that may already have charged money. A single native insertion or cable creation can still take longer than one frame's budget.
+Choose **Choose route** beside a draft connection, or **Edit route** in a preview. Drag the map to pan and use the wheel to zoom. Filter overhead or endpoint-rack hooks and height to distinguish stacked lanes. Mark actual holders in travel order; undo, remove or move the points earlier as needed. **Automatic between waypoints** finds permitted paths through all selected points. **Follow marked holders exactly** uses that complete holder sequence, including in an empty network without reference cables. It is an explicit manual route, not a fallback when automatic discovery fails. Review the final path and price before applying. Missing points or prohibited sections fail validation.
 
-Diagnostic entries in `MelonLoader/Latest.log` report planning time, hold cancellation/commit, insertion progress and slow native steps. These distinguish a cancelled hold from a failed cable operation. No telemetry leaves the machine.
+**Cable presets** stores named medium/color pairs in `UserData/RackTide/CableFlow/cable-presets.json`. Create, edit or remove presets there, then choose one when adding a connection. Initial defaults follow this scheme:
+
+| Preset | Medium | Color |
+| --- | --- | --- |
+| CAT6E Primary | UTP | `#FF0000` |
+| CAT6E Backup | UTP | `#0000FF` |
+| FIBER Primary | Fibre | `#00FF00` |
+| FIBER Backup | Fibre | `#00C2FF` |
+| QSFP Primary | QFibre | `#FF00D4` |
+| QSFP Backup | QFibre | `#FFC300` |
+
+Primary and Backup are style names, not claims that a link is logically redundant. Distribution peer, port, cable count and network configuration determine the physical and logical topology. Existing cables are not recolored by preset edits.
+
+## Overhead rules
+
+Select a physical overhead section from the map or searchable list. Enable the allowed **UTP**, **Fibre**, **QFibre**, **Customer** and **Internal** categories, then save. Unconfigured sections initially permit all categories; unchecking every medium or both classes blocks new planned cables on that section. Rules affect future plans and do not remove existing cables.
+
+**Customer** means a cable with a physical customer wall-panel endpoint. A server assignment or customer VLAN does not change an internal cable into a customer wall lead. Internet panel leads are internal for this classification.
+
+Rules persist in `UserData/RackTide/CableFlow/overhead-rules.json`. Section IDs are derived from scene, physical section name and position; moving or replacing a section may leave an unmatched rule. The UI lists unmatched saved rules for review. Automatic routes use actual holder anchors, same-section collinear neighbors, touching joins, proven cable paths and short demonstrated rack-to-rail transitions. A prohibited or disconnected automatic route fails rather than inventing a straight cable. The map can explicitly define a complete physical route for new layouts.
+
+## Execution and compatibility
+
+Unity reads and writes run on the game thread. Inventory capture is requested by the planner, sliced to a nominal 1 ms frame budget; there are no recurring scene-wide scans. Pure graph searches and hashing run on a worker. Applying inserts at most one module or cable per frame. A single native call can exceed that budget, which must be measured in live validation.
+
+The quote includes compatible modules and a 5% cable-length allowance. Completed cable length is charged at the captured game reel price, capped by the reviewed quote. Modules are charged after confirmed insertion. `wiring-*.jsonl` records operations locally. **Stop** cancels remaining work; completed wires and purchased modules remain. Failures are not retried automatically, because a native call may already have changed game state.
+
+The original DLL name `RackAutoCable.Fix.dll` is retained for upgrade compatibility. If original RackAutoCable is installed, its J handler is disabled by default to avoid two competing cable builders. Set `RackTide.CableFlow.EnableLegacyRackAutoCable=true` in MelonLoader preferences to keep it; the previous sliced insertion/performance fix then remains active. CableFlow itself does not need that mod.
+
+Co-op and the designer room are read-only for automatic placement. Firewall, router, VLAN and LACP configuration are not edited by this planner; installed game/native automation handles those separately. CableFlow copies physical cable count and layout, not arbitrary network configuration.
 
 ## Verification
 
-The build and 14 checks cover compatible module selection, sparse IDs, pricing preferences, one insertion per frame, completion without replay, cancellation, failed-operation replay prevention and the installed mod's target signatures. In the live test, six servers were connected to two switches: 12 cables, 15.3 m, 12 SFP modules and $682 charged by the original mod. Native switch ports received cable IDs 89–100. The user confirmed that cabling completed without freezing. Cold planning took 93.5 ms; the largest individual SFP insertion took 2.9 ms. Planning can still cause a short initial frame delay on this machine; native insertion work is spread across frames.
+Portable planner checks cover overhead restrictions, automatic and exact manual routes, saved-trace recovery, preset validation, reservations, compatible module pricing, fingerprints, distribution peers and parallel templates. Native Release compilation passes. The initial Data Center 1.1.12b live test captured 299 devices, 551 existing cables and 22,052 physical hooks, built 18 new cables and inserted four SFP modules. An isolated save/reload retained the first 17 cables, their exact colors and inserted modules. Blocking an overhead section prevented all four affected uplinks. Native preset create/edit/delete persisted correctly. All 133 original save-file hashes were unchanged. Browser tests verified waypoint editing, pan/zoom, preset editing and no console errors on fictional and real snapshots.
 
-## Remove / build
-
-Close the game and remove `RackAutoCable.Fix.dll` to restore the original RackAutoCable behavior.
-
-Build with .NET SDK 8 against the local MelonLoader / game interop assemblies:
-
-```powershell
-dotnet build RackAutoCable.Fix.csproj -c Release
-dotnet run --project tests/Checks.csproj -c Release -- 'D:/Steam/steamapps/common/Data Center/Mods/RackAutoCable.dll'
-```
+Automatic discovery can reject a physically disconnected or unobserved layout; use the explicit map mode to supply its real holders. Co-op placement, the designer room and every third-party prefab have not been validated; co-op/designer writes remain disabled. A single native call can still take time, so no fixed frame-time guarantee is made.

@@ -1,5 +1,16 @@
 # Changelog
 
+## CableFlow 2.0.0 — Unreleased
+
+- Adds an independent physical wiring planner at loopback port 8179 (default F9, configurable without conflicting with Swap's F8). Rack templates retain explicit distribution peers, cable colors, compatible media and parallel cable counts; individual connections can also be planned from a reference cable.
+- Copies server wiring by hardware family rather than requiring identical generations or server counts. Existing connections are retained.
+- Adds per-section overhead policies for UTP, Fibre, QFibre, customer wall leads and internal cables. Customer classification applies only to physical customer-panel endpoints. Routes use actual hooks and existing proven paths, with no free-space fallback through prohibited sections.
+- Adds a draggable, zoomable route dialog with holder-height filtering, ordered waypoints and exact manual routes for networks without reference cabling. Automatic routing fills paths between the required points; exact routing follows only the deliberately marked real holders. Both check overhead policies.
+- Adds editable, persistent cable presets: CAT6E Primary/Backup, FIBER Primary/Backup and QSFP Primary/Backup. Manual connections can select medium and color without a reference cable, including compatible copper modules in empty SFP cages.
+- Recovers saved cable geometry from native load events on a worker, recognizes physical overhead pieces, and learns short rack-to-rail transitions without recurring scene scans.
+- Previews ports, routes, module purchases and a maximum cost. Applying rechecks the captured wiring and policies, inserts at most one module or cable per frame, and journals completed and uncertain operations locally. Initial live validation built 18 cables and inserted four SFP modules on an isolated save; the first 17 cables and their modules/colors survived save/reload. Production save hashes remained unchanged.
+- No longer requires the original RackAutoCable mod. Its J input is disabled by default when present; an opt-in preference retains the previous compatibility patch.
+
 ## Console 0.2.12 — 2026-12-02
 
 - Makes the rack floor plan draggable, with wheel/button zoom and Fit view. A drag starting on a rack moves the view without activating the rack; stationary clicks still open its drawing.
