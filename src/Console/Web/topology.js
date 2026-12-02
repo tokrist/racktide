@@ -6,6 +6,52 @@ export function bundleRate(links){
   const sum=key=>links.every(l=>Number.isFinite(l[key])&&l[key]>=0)?links.reduce((total,l)=>total+l[key],0):NaN;
   return cableRate({currentGbps:sum('currentGbps'),speedGbps:sum('speedGbps')});
 }
+const segmentHits=(a,b,r)=>a.x===b.x
+  ?a.x>r.x+1e-7&&a.x<r.x+r.w-1e-7&&Math.max(a.y,b.y)>r.y+1e-7&&Math.min(a.y,b.y)<r.y+r.h-1e-7
+  :a.y>r.y+1e-7&&a.y<r.y+r.h-1e-7&&Math.max(a.x,b.x)>r.x+1e-7&&Math.min(a.x,b.x)<r.x+r.w-1e-7;
+
+export function routeOrthogonalCable(start,end,obstacles,{padding=10,maxVisits=30000}={}){
+  const boxes=obstacles.map(r=>({x:r.x-padding,y:r.y-padding,w:r.w+padding*2,h:r.h+padding*2}));
+  const first={x:start.x,y:start.y+(start.dy??1)*padding},last={x:end.x,y:end.y+(end.dy??-1)*padding};
+  const inside=p=>boxes.some(r=>p.x>r.x+1e-7&&p.x<r.x+r.w-1e-7&&p.y>r.y+1e-7&&p.y<r.y+r.h-1e-7);
+  if(inside(first)||inside(last))return null;
+  const xs=[...new Set([first.x,last.x,...boxes.flatMap(r=>[r.x,r.x+r.w])])].sort((a,b)=>a-b);
+  const ys=[...new Set([first.y,last.y,...boxes.flatMap(r=>[r.y,r.y+r.h])])].sort((a,b)=>a-b);
+  xs.unshift(xs[0]-20);xs.push(xs.at(-1)+20);ys.unshift(ys[0]-20);ys.push(ys.at(-1)+20);
+  const nx=xs.length,startVertex=ys.indexOf(first.y)*nx+xs.indexOf(first.x),endVertex=ys.indexOf(last.y)*nx+xs.indexOf(last.x);
+  const point=vertex=>({x:xs[vertex%nx],y:ys[Math.floor(vertex/nx)]});
+  const heap=[],cost=new Map([[startVertex*3,0]]),previous=new Map(),clear=new Map();let serial=0,visited=0;
+  const push=(id,g)=>{const p=point(Math.floor(id/3)),entry={id,g,f:g+Math.abs(p.x-last.x)+Math.abs(p.y-last.y),serial:serial++};let i=heap.length;heap.push(entry);while(i){const parent=(i-1)>>1;if(heap[parent].f<entry.f||heap[parent].f===entry.f&&heap[parent].serial<entry.serial)break;heap[i]=heap[parent];i=parent;}heap[i]=entry;};
+  const pop=()=>{const result=heap[0],tail=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let child=i*2+1;if(child+1<heap.length&&(heap[child+1].f<heap[child].f||heap[child+1].f===heap[child].f&&heap[child+1].serial<heap[child].serial))child++;if(tail.f<heap[child].f||tail.f===heap[child].f&&tail.serial<heap[child].serial)break;heap[i]=heap[child];i=child;}heap[i]=tail;}return result;};
+  push(startVertex*3,0);
+  while(heap.length&&visited++<maxVisits){
+    const current=pop();if(current.g!==cost.get(current.id))continue;
+    const vertex=Math.floor(current.id/3),direction=current.id%3,p=point(vertex);
+    if(vertex===endVertex){
+      const points=[];for(let id=current.id;id!==undefined;id=previous.get(id))points.push(point(Math.floor(id/3)));
+      points.reverse();points.unshift({x:start.x,y:start.y});points.push({x:end.x,y:end.y});
+      const compact=[];for(const p of points){if(compact.at(-1)?.x===p.x&&compact.at(-1)?.y===p.y)continue;while(compact.length>1){const a=compact.at(-2),b=compact.at(-1);if((a.x===b.x&&b.x===p.x)||(a.y===b.y&&b.y===p.y))compact.pop();else break;}compact.push(p);}return compact;
+    }
+    const x=vertex%nx,y=Math.floor(vertex/nx);
+    for(const [dx,dy]of [[-1,0],[1,0],[0,-1],[0,1]]){
+      const ix=x+dx,iy=y+dy;if(ix<0||ix>=nx||iy<0||iy>=ys.length)continue;
+      const next=iy*nx+ix,q=point(next),key=vertex<next?vertex+':'+next:next+':'+vertex;
+      if(!clear.has(key))clear.set(key,!boxes.some(r=>segmentHits(p,q,r)));
+      if(!clear.get(key))continue;
+      const nextDirection=dx?1:2,id=next*3+nextDirection,g=current.g+Math.abs(p.x-q.x)+Math.abs(p.y-q.y)+(direction&&direction!==nextDirection?24:0);
+      if(g>=(cost.get(id)??Infinity))continue;cost.set(id,g);previous.set(id,current.id);push(id,g);
+    }
+  }
+  return null;
+}
+
+function routeShape(points){
+  let d=`M${points[0].x} ${points[0].y}`,length=0;
+  for(let i=1;i<points.length;i++){d+=` L${points[i].x} ${points[i].y}`;length+=Math.abs(points[i].x-points[i-1].x)+Math.abs(points[i].y-points[i-1].y);}
+  let half=length/2,center=points[0];for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],span=Math.abs(b.x-a.x)+Math.abs(b.y-a.y);if(half<=span){center={x:a.x+(b.x-a.x)*half/(span||1),y:a.y+(b.y-a.y)*half/(span||1)};break;}half-=span;}
+  return {d,x:center.x,y:center.y,x1:points[0].x,y1:points[0].y,x2:points.at(-1).x,y2:points.at(-1).y,routed:true,points};
+}
+
 export function placeCableLabels(items,obstacles){
   const occupied=obstacles.slice(),gap=6;
   const overlaps=(a,b)=>a.x+a.w+gap>b.x&&b.x+b.w+gap>a.x&&a.y+a.h+gap>b.y&&b.y+b.h+gap>a.y;
@@ -44,7 +90,7 @@ const nodeDescription=n=>`${n.name} · ${locationOf(n)}${powerOf(n)?' · '+power
 const nodePower=n=>{const p=powerOf(n);return p?`<g class="node-power power-${p.value}" data-node-power="${p.value}" transform="translate(${n.w-62},44)" aria-label="${powerDescription(p)}"><path class="node-power-icon" d="M0 -11V-5 M-3.5 -8.5A5 5 0 1 0 3.5 -8.5"/><text x="9" y="0">${p.label}</text></g>`:'';};
 export function mountTopology(viewport,graph,{camera:initial}={}){
   const nodeMap=new Map(graph.nodes.map(n=>[n.id,n])),panel=viewport.closest('.panel');
-  let camera=initial?{...initial}:{x:0,y:0,scale:1},width=1,height=1,drag=null,frame=0,destroyed=false,suppressClickUntil=0,labelStamp='',labelBoxes=[];
+  let camera=initial?{...initial}:{x:0,y:0,scale:1},width=1,height=1,drag=null,frame=0,destroyed=false,suppressClickUntil=0,labelStamp='',labelBoxes=[],routingEpoch=0;
   const adjacent=new Map(graph.nodes.map(n=>[n.id,[]]));
   graph.edges.forEach((e,i)=>{adjacent.get(e.a).push({peer:e.b,index:i});adjacent.get(e.b).push({peer:e.a,index:i});});
   function curveFor(e,i,lane=0,expansion=0){
@@ -52,11 +98,32 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
     const attach=(id,index,side)=>{
       const node=nodeMap.get(id),peers=adjacent.get(id).filter(p=>(nodeMap.get(p.peer).y<node.y?'top':'bottom')===side).sort((p,q)=>nodeMap.get(p.peer).x-nodeMap.get(q.peer).x||p.index-q.index);
       const slotWidth=(node.w-28)/Math.max(1,peers.length),rank=Math.max(0,peers.findIndex(p=>p.index===index));
-      return {x:node.x+14+slotWidth*(rank+.5),y:side==='top'?node.y:node.y+node.h,slotWidth};
+      return {x:node.x+14+slotWidth*(rank+.5),y:side==='top'?node.y:node.y+node.h,dy:side==='top'?-1:1,slotWidth};
     };
     const source=attach(e.a,i,b.y<a.y?'top':'bottom'),target=attach(e.b,i,a.y>b.y||a.y===b.y?'bottom':'top');
     const spacing=Math.min(14,source.slotWidth*.85/Math.max(1,e.links.length-1),target.slotWidth*.85/Math.max(1,e.links.length-1));
-    return edgeCurve(a,b,lane*spacing*expansion,{sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y},expansion);
+    const ordinary=()=>edgeCurve(a,b,lane*spacing*expansion,{sourceX:source.x,sourceY:source.y,targetX:target.x,targetY:target.y},expansion);
+    // Keep dragging responsive. Replan against all settled obstacles on release.
+    if(drag?.node)return ordinary();
+    const stamp=JSON.stringify([routingEpoch,a.x,a.y,b.x,b.y]);
+    if(e.routingStamp!==stamp){
+      const unrelated=graph.rackGroups.filter(g=>![...g.members,...g.access].some(id=>id===e.a||id===e.b));
+      const obstacles=[...graph.nodes,...unrelated],others=obstacles.filter(n=>n.id!==e.a&&n.id!==e.b),spread=(e.links.length-1)/2*spacing;
+      const bounds={x:Math.min(source.x,target.x)-spread-10,y:Math.min(source.y,target.y)-10,w:Math.abs(target.x-source.x)+spread*2+20,h:Math.abs(target.y-source.y)+(a.y===b.y?115:20)};
+      e.routingStamp=stamp;e.routes=new Map();e.unroutable=false;e.routed=others.some(r=>bounds.x+bounds.w>r.x&&r.x+r.w>bounds.x&&bounds.y+bounds.h>r.y&&r.y+r.h>bounds.y);e.routingObstacles=obstacles;
+    }
+    if(!e.routed)return ordinary();
+    const key=expansion>0?lane:'center';
+    if(!e.routes.has(key)){
+      const offset=expansion>0?lane*spacing:0,start={...source,x:source.x+offset},end={...target,x:target.x+offset};
+      const points=routeOrthogonalCable(start,end,e.routingObstacles)||routeOrthogonalCable(start,end,e.routingObstacles,{padding:2});
+      e.routes.set(key,points?routeShape(points):null);
+    }
+    const route=e.routes.get(key);
+    if(route)return route;
+    // Overlapping manually dragged faces can make a connection unroutable.
+    // Show its endpoint stubs instead of inventing a path through equipment.
+    e.unroutable=true;return {d:`M${source.x} ${source.y}v${source.dy*8} M${target.x} ${target.y}v${target.dy*8}`,x:(source.x+target.x)/2,y:(source.y+target.y)/2,x1:source.x,y1:source.y,x2:target.x,y2:target.y,routed:true,points:[]};
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sceneMarkup=()=>{
@@ -71,6 +138,8 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
   };
   viewport.innerHTML=graph.nodes.length?`<svg class="topology-svg" aria-label="Physical cable connections between devices"><g class="graph-scene">${sceneMarkup()}</g></svg>`:'<div class="empty">No matching devices.</div>';
   const svg=viewport.querySelector('svg'),scene=viewport.querySelector('.graph-scene');
+  const routingNote=document.createElement('div');routingNote.className='routing-note';routingNote.setAttribute('role','status');routingNote.hidden=true;routingNote.textContent='Some connections need more space. Move overlapping devices apart.';viewport.append(routingNote);
+  const updateRoutingNote=()=>routingNote.hidden=!graph.edges.some(e=>e.unroutable);
   const overlay=scene?.querySelector('.graph-overlays');
   const summaries=scene?.querySelector('.graph-summaries');
   // Later cable paths must never paint over an earlier bandwidth label.
@@ -102,15 +171,17 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
     labelFor(i).setAttribute('transform',`translate(${box.x} ${box.y+27})`);
   }
   function draw(){if(!scene)return;scene.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);viewport.dataset.scale=camera.scale.toFixed(4);const readout=panel.querySelector('[data-graph-scale]');if(readout)readout.textContent=Math.round(camera.scale*100)+'%';}
-  function fit(){const boxes=[...graph.nodes,...labelBoxes],left=Math.min(0,...boxes.map(b=>b.x)),top=Math.min(0,...boxes.map(b=>b.y)),w=Math.max(graph.width,...boxes.map(b=>b.x+b.w))-left,h=Math.max(graph.height,...boxes.map(b=>b.y+b.h))-top;camera.scale=Math.max(.045,Math.min(1.15,(width-64)/w,(height-64)/h));camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();}
+  function fit(){const routePoints=graph.edges.flatMap(e=>[...(e.routes?.values()||[])].filter(Boolean).flatMap(r=>r.points||[])).map(p=>({...p,w:0,h:0})),boxes=[...graph.nodes,...labelBoxes,...routePoints],left=Math.min(0,...boxes.map(b=>b.x)),top=Math.min(0,...boxes.map(b=>b.y)),w=Math.max(graph.width,...boxes.map(b=>b.x+b.w))-left,h=Math.max(graph.height,...boxes.map(b=>b.y+b.h))-top;camera.scale=Math.max(.045,Math.min(1.15,(width-64)/w,(height-64)/h));camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();}
   function zoom(factor,x=width/2,y=height/2){const next=Math.max(.045,Math.min(2.5,camera.scale*factor)),ratio=next/camera.scale;camera.x=x-(x-camera.x)*ratio;camera.y=y-(y-camera.y)*ratio;camera.scale=next;draw();}
   function resize(){const box=viewport.getBoundingClientRect();const first=width===1;width=box.width;height=box.height;if(svg)svg.setAttribute('viewBox',`0 0 ${width} ${height}`);if(first&&!initial)fit();else draw();}
   function paintEdge(e,i){
     const root=scene.querySelector(`[data-edge="${i}"]`),center=curveFor(e,i),hit=curveFor(e,i,0,e.amount),half=(e.links.length-1)/2;
     root.querySelector('.bundle-hit').setAttribute('d',hit.d);root.querySelector('.bundle-path').setAttribute('d',center.d);
+    root.dataset.routed=String(!!center.routed);root.dataset.routingStatus=e.unroutable?'blocked':'clear';root.setAttribute('title',e.unroutable?'Move overlapping devices apart to route this connection.':'');
     const left=curveFor(e,i,-half,e.amount),right=curveFor(e,i,half,e.amount);
-    root.querySelector('.bundle-area').setAttribute('d',`M${left.x1-5} ${left.y1} L${right.x1+5} ${right.y1} L${right.x2+5} ${right.y2} L${left.x2-5} ${left.y2} Z`);
-    root.querySelectorAll('.cable-line').forEach((line,j)=>{const c=curveFor(e,i,j-half,e.amount);line.querySelectorAll('path').forEach(p=>p.setAttribute('d',c.d));if(e.activeCable===e.links[j].id)positionTooltip(i,c);});
+    root.querySelector('.bundle-area').setAttribute('d',center.routed?'':`M${left.x1-5} ${left.y1} L${right.x1+5} ${right.y1} L${right.x2+5} ${right.y2} L${left.x2-5} ${left.y2} Z`);
+    root.querySelector('.bundle-path').style.opacity=center.routed?String(.85*(1-e.amount)):'';
+    root.querySelectorAll('.cable-line').forEach((line,j)=>{const c=curveFor(e,i,j-half,e.amount);line.querySelectorAll('path').forEach(p=>p.setAttribute('d',c.d));line.querySelector('.cable-path').style.opacity=center.routed?String(e.amount*(e.activeCable===e.links[j].id?1:.85)):'';if(e.activeCable===e.links[j].id)positionTooltip(i,c);});
   }
   function selectCable(e,i){
     const root=scene.querySelector(`[data-edge="${i}"]`),line=root.querySelector('.cable-line:hover')||root.querySelector('.cable-line:focus-within'),label=labelFor(i);
@@ -129,10 +200,10 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
   }
   const edgeListeners=[];
   graph.edges.forEach((e,i)=>{const root=scene?.querySelector(`[data-edge="${i}"]`);if(!root)return;const select=()=>selectCable(e,i),enter=()=>{expand(e,i,true);select();},leave=()=>{select();e.closeTimer=setTimeout(()=>{if(!root.matches(':focus-within,:hover')){expand(e,i,false);labelFor(i).classList.remove('visible');}},170);};root.addEventListener('pointerenter',enter);root.addEventListener('pointerleave',leave);root.addEventListener('focusin',enter);root.addEventListener('focusout',leave);root.addEventListener('pointerover',select);root.addEventListener('pointerout',select);edgeListeners.push([root,enter,leave,select]);});
-  function updateEdges(){graph.edges.forEach(paintEdge);layoutBundleLabels();}
+  function updateEdges(){graph.edges.forEach(paintEdge);layoutBundleLabels();updateRoutingNote();}
   function onDown(event){if(event.button!==0||!svg)return;const node=event.target.closest('.graph-node');drag={id:event.pointerId,x:event.clientX,y:event.clientY,camera:{...camera},node:node?nodeMap.get(node.dataset.id):null,moved:false};if(drag.node)drag.origin={x:drag.node.x,y:drag.node.y};}
   function onMove(event){if(!drag||drag.id!==event.pointerId)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;if(!viewport.hasPointerCapture(event.pointerId))viewport.setPointerCapture(event.pointerId);viewport.classList.add('dragging');if(drag.node){drag.node.x=drag.origin.x+dx/camera.scale;drag.node.y=drag.origin.y+dy/camera.scale;const node=scene.querySelector(`[data-id="${CSS.escape(drag.node.id)}"].graph-node`);node.setAttribute('transform',`translate(${drag.node.x},${drag.node.y})`);if(!frame)frame=requestAnimationFrame(()=>{frame=0;updateEdges();});}else{camera.x=drag.camera.x+dx;camera.y=drag.camera.y+dy;draw();}}
-  function onUp(event){if(!drag||drag.id!==event.pointerId)return;if(drag.moved)suppressClickUntil=performance.now()+250;drag=null;viewport.classList.remove('dragging');if(viewport.hasPointerCapture(event.pointerId))viewport.releasePointerCapture(event.pointerId);}
+  function onUp(event){if(!drag||drag.id!==event.pointerId)return;const replan=drag.moved&&drag.node;if(drag.moved)suppressClickUntil=performance.now()+250;drag=null;if(replan){routingEpoch++;labelStamp='';graph.edges.forEach(e=>e.unroutable=false);updateEdges();}viewport.classList.remove('dragging');if(viewport.hasPointerCapture(event.pointerId))viewport.releasePointerCapture(event.pointerId);}
   function onClick(event){if(performance.now()<suppressClickUntil){event.preventDefault();event.stopPropagation();}}
   function onWheel(event){event.preventDefault();const box=viewport.getBoundingClientRect();zoom(Math.exp(-Math.max(-120,Math.min(120,event.deltaY))*.0025),event.clientX-box.left,event.clientY-box.top);}
   function onKey(event){if(event.target!==viewport)return;const delta=70;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();camera.x+=event.key==='ArrowLeft'?delta:event.key==='ArrowRight'?-delta:0;camera.y+=event.key==='ArrowUp'?delta:event.key==='ArrowDown'?-delta:0;draw();}else if(['+','=','-','Home','0'].includes(event.key)){event.preventDefault();if(['Home','0'].includes(event.key))fit();else zoom(event.key==='-'?.8:1.25);}}
@@ -151,10 +222,10 @@ export function mountTopology(viewport,graph,{camera:initial}={}){
       const indicator=element.querySelector('[data-node-power]'),p=powerOf(n);
       if(p&&indicator?.dataset.nodePower!==p.value){indicator?.remove();element.insertAdjacentHTML('beforeend',nodePower(n));}
     }
-    const fresh=new Map(links.map(l=>[l.id,l]));for(const [i,e]of graph.edges.entries()){e.links=e.links.map(l=>fresh.get(l.id)||l);const root=scene.querySelector(`[data-edge="${i}"]`);root.querySelector(".bundle-path").setAttribute("stroke",color(e.links[0]));for(const line of root.querySelectorAll(".cable-line")){const link=fresh.get(Number(line.dataset.id));if(link)line.querySelector(".cable-path").setAttribute("stroke",color(link));}const active=e.links.find(l=>l.id===e.activeCable);if(active)labelFor(i).querySelector("[data-cable-medium]").textContent=`#${active.id} · ${mediumLabel(active)}`;}viewport.querySelectorAll('[data-cable-rate]').forEach(n=>{const l=fresh.get(Number(n.dataset.cableRate));if(l)n.textContent=cableRate(l);});viewport.querySelectorAll('[data-bundle-rate]').forEach(n=>n.textContent=bundleRate(graph.edges[Number(n.dataset.bundleRate)].links));layoutBundleLabels();
+    const fresh=new Map(links.map(l=>[l.id,l]));for(const [i,e]of graph.edges.entries()){e.links=e.links.map(l=>fresh.get(l.id)||l);const root=scene.querySelector(`[data-edge="${i}"]`);root.querySelector(".bundle-path").setAttribute("stroke",color(e.links[0]));for(const line of root.querySelectorAll(".cable-line")){const link=fresh.get(Number(line.dataset.id));if(link)line.querySelector(".cable-path").setAttribute("stroke",color(link));}const active=e.links.find(l=>l.id===e.activeCable);if(active)labelFor(i).querySelector("[data-cable-medium]").textContent=`#${active.id} · ${mediumLabel(active)}`;}viewport.querySelectorAll('[data-cable-rate]').forEach(n=>{const l=fresh.get(Number(n.dataset.cableRate));if(l)n.textContent=cableRate(l);});viewport.querySelectorAll('[data-bundle-rate]').forEach(n=>n.textContent=bundleRate(graph.edges[Number(n.dataset.bundleRate)].links));layoutBundleLabels();updateRoutingNote();
   }
 
-  update(graph.edges.flatMap(e=>e.links));
+  updateEdges();update(graph.edges.flatMap(e=>e.links));
   if(!initial)fit();
   return {update,camera:()=>({...camera}),destroy(){destroyed=true;observer.disconnect();cancelAnimationFrame(frame);graph.edges.forEach(e=>{clearTimeout(e.closeTimer);cancelAnimationFrame(e.animation);});for(const [root,enter,leave,select]of edgeListeners){root.removeEventListener('pointerenter',enter);root.removeEventListener('pointerleave',leave);root.removeEventListener('focusin',enter);root.removeEventListener('focusout',leave);root.removeEventListener('pointerover',select);root.removeEventListener('pointerout',select);}viewport.removeEventListener('pointerdown',onDown);viewport.removeEventListener('pointermove',onMove);viewport.removeEventListener('pointerup',onUp);viewport.removeEventListener('pointercancel',onUp);viewport.removeEventListener('click',onClick,true);viewport.removeEventListener('wheel',onWheel);viewport.removeEventListener('keydown',onKey);panel.removeEventListener('click',onControl);}};
 }

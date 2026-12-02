@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,compatibleSnapshotVersion,lifeState,powerState,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses} from '../Web/ui.js';
-import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels} from '../Web/topology.js';
+import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable} from '../Web/topology.js';
 import {denseTopology} from './topology-fixtures.js';
 import {topologyStructure} from '../Web/layout.js';
 test('patch releases retain snapshot compatibility',()=>{for(const v of ['0.2.0','0.2.1','0.2.99'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.3.0',null,'0.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
@@ -244,4 +244,32 @@ test('ToR grouping works across uneven branches, meshes and switches without rac
   for(let i=0;i<g.nodes.length;i++)for(const p of g.nodes.slice(i+1)){const n=g.nodes[i];assert.ok(n.x+n.w<=p.x||p.x+p.w<=n.x||n.y+n.h<=p.y||p.y+p.h<=n.y);}
   const mesh=topology(devices.filter(d=>d.kind==='switch'),links.filter(l=>!['wall','server1','server2'].includes(l.source)&&!['wall','server1','server2'].includes(l.target)));
   assert.equal(mesh.rackGroups.length,0);assert.equal(mesh.nodes.length,5);
+});
+
+const crossesInterior=(a,b,r)=>a.x===b.x
+  ?a.x>r.x+1e-6&&a.x<r.x+r.w-1e-6&&Math.max(a.y,b.y)>r.y+1e-6&&Math.min(a.y,b.y)<r.y+r.h-1e-6
+  :a.y>r.y+1e-6&&a.y<r.y+r.h-1e-6&&Math.max(a.x,b.x)>r.x+1e-6&&Math.min(a.x,b.x)<r.x+r.w-1e-6;
+function assertSafeRoute(points,start,end,obstacles){
+  assert.ok(points,'A clear route must exist');assert.deepEqual(points[0],{x:start.x,y:start.y});assert.deepEqual(points.at(-1),{x:end.x,y:end.y});
+  for(let i=1;i<points.length;i++){assert.ok(points[i].x===points[i-1].x||points[i].y===points[i-1].y);assert.ok(obstacles.every(r=>!crossesInterior(points[i-1],points[i],r)),`Segment ${i} crosses equipment or a foreign rack`);}
+}
+test('cable routing goes around an unrelated tall rack instead of cutting through its servers',()=>{
+  const obstacles=[{x:500,y:0,w:214,h:60},{x:0,y:900,w:214,h:60},{x:0,y:200,w:600,h:500}],start={x:607,y:60,dy:1},end={x:107,y:900,dy:-1},before=JSON.stringify(obstacles);
+  const route=routeOrthogonalCable(start,end,obstacles);assertSafeRoute(route,start,end,obstacles);assert.ok(route.some(p=>p.x>=610));assert.equal(JSON.stringify(obstacles),before);
+  assert.deepEqual(routeOrthogonalCable(start,end,obstacles.slice().reverse()),route);
+});
+test('each expanded cable retains its own physical endpoint without crossing other device faces',()=>{
+  const obstacles=[{x:0,y:0,w:214,h:60},{x:0,y:300,w:214,h:60},{x:0,y:140,w:214,h:60}];
+  for(let lane=0;lane<12;lane++){const offset=(lane-5.5)*14,start={x:107+offset,y:60,dy:1},end={x:107+offset,y:300,dy:-1};assertSafeRoute(routeOrthogonalCable(start,end,obstacles),start,end,obstacles);}
+  assert.equal(routeOrthogonalCable({x:20,y:10},{x:200,y:300},[{x:0,y:0,w:100,h:100}]),null);
+});
+test('generated redundant networks can route every cable bundle around foreign rack and device interiors',()=>{
+  for(const seed of [3,7,9]){
+    const data=denseTopology(seed,5),g=topology(data.devices,data.links),m=new Map(g.nodes.map(n=>[n.id,n]));
+    for(const edge of g.edges){
+      const a=m.get(edge.a),b=m.get(edge.b),start={x:a.x+a.w/2,y:b.y<a.y?a.y:a.y+a.h,dy:b.y<a.y?-1:1},end={x:b.x+b.w/2,y:a.y>=b.y?b.y+b.h:b.y,dy:a.y>=b.y?1:-1};
+      const foreign=g.rackGroups.filter(r=>![...r.members,...r.access].some(id=>id===a.id||id===b.id)),obstacles=[...g.nodes,...foreign];
+      assertSafeRoute(routeOrthogonalCable(start,end,obstacles),start,end,obstacles);
+    }
+  }
 });
