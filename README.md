@@ -12,7 +12,7 @@ Three independent quality-of-life mods for Waseku's **Data Center**. Windows, Da
 | **RackTide Swap** | Replace a rack-mounted switch using an owned spare or a paid same-model replacement, keeping its cables, modules and configuration. Default hotkey: **F8**. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340577) |
 | **RackTide CableFlow** | Independent physical wiring, rack templates, map routes, cable presets and overhead medium/customer policies. **F9** opens its planner. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673) |
 
-[Downloads](https://github.com/tokrist/racktide/releases) · [Installation](docs/INSTALLATION.md) · [Report a bug](https://github.com/tokrist/racktide/issues/new/choose) · [Changelog](CHANGELOG.md)
+[Website & guides](https://tokrist.github.io/racktide/) · [Wiki](https://github.com/tokrist/racktide/wiki) · [Downloads](https://github.com/tokrist/racktide/releases) · [Installation](docs/INSTALLATION.md) · [Report a bug](https://github.com/tokrist/racktide/issues/new/choose) · [Changelog](CHANGELOG.md)
 
 The mods do not depend on each other, IPAM or gregCore. CableFlow 2.0.0 is a standalone planner; it no longer requires the original RackAutoCable. Live placement and save/reload checks passed on an isolated copy. Install only the components you want.
 
@@ -37,6 +37,7 @@ Console also needs the .NET 8 Windows runtime and Chrome or Edge. It is local-on
 - [Automatic Workshop updates from GitHub releases](docs/WORKSHOP_SYNC.md)
 - [Compatibility and validation](docs/VALIDATION.md)
 - [Security reports](SECURITY.md)
+- [Maintaining the website and Wiki](docs/DOCUMENTATION.md)
 
 ## Build
 

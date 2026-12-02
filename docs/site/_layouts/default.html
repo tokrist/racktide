@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title != 'Home' %}{{ page.title | escape }} · {% endif %}RackTide</title>
+  <meta name="description" content="{{ site.description | escape }}">
+  <link rel="canonical" href="{{ page.url | absolute_url }}">
+  <link rel="icon" href="{{ '/assets/racktide.ico' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+  <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/racktide.png' | relative_url }}" width="40" height="40" alt="">RackTide</a>
+  <nav aria-label="Project"><a href="https://github.com/tokrist/racktide/releases">Downloads</a><a href="https://github.com/tokrist/racktide/wiki">Wiki</a><a href="https://github.com/tokrist/racktide">GitHub ↗</a></nav>
+</header>
+<div class="shell">
+<aside><p class="eyebrow">DATA CENTER MODS</p><nav aria-label="Documentation">
+{% assign guides = 'Home,Installation,Console,Swap,CableFlow,Troubleshooting,Development,Releasing' | split: ',' %}
+{% for guide in guides %}{% assign target = guide | prepend: '/' | append: '/' %}{% if guide == 'Home' %}{% assign target = '/' %}{% endif %}
+<a href="{{ target | relative_url }}" {% if guide == page.title %}aria-current="page"{% endif %}>{{ guide }}</a>
+{% endfor %}</nav><a class="support" href="https://github.com/tokrist/racktide/issues/new/choose">Report an issue ↗</a></aside>
+<main id="content">
+{% if page.title == 'Home' %}
+<p class="eyebrow">TOOLS FOR YOUR DATA CENTER</p>
+{% endif %}
+<article>{{ content }}</article>
+{% if page.title == 'Home' %}
+<section class="versions" aria-label="Current versions">{% for mod in site.data.mods.mods %}<a href="https://steamcommunity.com/sharedfiles/filedetails/?id={{ mod.workshopId }}"><span>{{ mod.name | remove: 'RackTide ' }}</span><strong>{{ mod.version }}</strong><small>Steam Workshop ↗</small></a>{% endfor %}</section>
+<figure><img src="{{ '/assets/02-console-topology.jpg' | relative_url }}" alt="Console physical topology with customer connections and redundant network paths" loading="lazy"><figcaption>Console interface with fictional demo data. See the repository for screenshot provenance.</figcaption></figure>
+{% endif %}
+<footer><span>RackTide · Community mods for Data Center</span><a href="https://github.com/tokrist/racktide/edit/main/{% if page.title == 'Home' or page.title == 'Troubleshooting' %}docs/wiki/{{ page.title }}.md{% elsif page.title == 'Installation' %}docs/INSTALLATION.md{% elsif page.title == 'Development' %}CONTRIBUTING.md{% elsif page.title == 'Releasing' %}docs/RELEASING.md{% else %}src/{{ page.title }}/README.md{% endif %}">Edit this guide ↗</a></footer>
+</main></div>
+</body></html>
