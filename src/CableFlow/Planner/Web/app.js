@@ -94,4 +94,3 @@ document.addEventListener('click',guard(async e=>{const b=e.target.closest('butt
 $('#preset-form').addEventListener('submit',guard(async e=>{e.preventDefault();const f=e.target;await post('preset-save',{id:f.elements.id.value,name:f.elements.name.value,medium:f.medium.value,color:f.hex.value});}));
 $('#overhead-map').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const s=e.target.closest('[data-section]');if(s){e.preventDefault();selectSection(s.dataset.section);}}});
 (async()=>{try{const r=await fetch('/api/session');token=(await r.json()).token;await post('capture');await poll();}catch(error){showError(error.message);}})();
-
