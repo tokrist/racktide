@@ -1,25 +1,16 @@
 [h1]RackTide Swap[/h1]
-Replace a rack-mounted switch without rebuilding its cabling. Formerly QuickSwap.
-
-Aim at a switch or its rack and press [b]F8[/b]. Select an owned, uncabled same-model spare or buy a replacement. Review the unit, wear and price, then apply. Escape cancels.
+Replace rack-mounted switches without reconnecting their cables.
 
 [list]
-[*]Preserves network ID, rack position, label, cable anchors, SFP modules, per-port VLAN policies and LACP membership.
-[*]Uses the game's native replacement operation; charges the real catalog price or consumes the verified spare.
-[*]Transfers the owned spare's remaining life. Choose whether the replacement should be on or off.
-[*]Rechecks before apply, journals operations and restores state/refunds a failed purchase.
-[*]No background topology scan, automatic purchase or timer reset.
+[*]Use an owned same-model spare or buy a replacement.
+[*]Keep cables, SFP modules, labels, VLAN policies and LACP.
+[*]Review the price, remaining life and power state before replacing.
 [/list]
 
+[h2]Use[/h2]
+Aim at a switch or rack and press [b]F8[/b]. Choose the replacement, review it and click Replace switch. Save in the game afterwards. Owned spares must be loose, uncabled and without installed modules. Single-player switches only.
+
 [h2]Install[/h2]
-Windows x64, MelonLoader 0.7.3. Tested with Data Center 1.1.12b. No Console or gregCore dependency.
-Close the game and merge this item's Mods directory into the folder containing Data Center.exe, or use your existing compatible Workshop sync tool. The compatibility filename is QuickSwap.dll; replace the old copy, do not add a second renamed DLL.
+Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.1.12b. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool. Keep one QuickSwap.dll.
 
-Save in the game after replacing equipment. This release replaces switches; routers, firewalls, technician-assigned units and co-op writes are excluded. An owned spare must be loose, uncabled and without installed modules.
-
-[url=https://github.com/tokrist/racktide]Source, installation and changelog[/url]
-[url=https://github.com/tokrist/racktide/issues/new/choose]Report a bug or request a feature[/url]
-Independent community mod. MIT-licensed own code and assets.
-
-[h2]Demo gallery[/h2]
-These illustrative views reproduce the native Swap window layout in HTML with fictional devices, prices and inventory. Matching images are included in the release package under Screenshots/.
+[url=https://tokrist.github.io/racktide/Swap/]Guide and screenshots[/url] · [url=https://github.com/tokrist/racktide]Source[/url] · [url=https://github.com/tokrist/racktide/issues/new/choose]Report a problem[/url]

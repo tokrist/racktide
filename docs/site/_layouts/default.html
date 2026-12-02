@@ -22,14 +22,19 @@
 <a href="{{ target | relative_url }}" {% if guide == page.title %}aria-current="page"{% endif %}>{{ guide }}</a>
 {% endfor %}</nav><a class="support" href="https://github.com/tokrist/racktide/issues/new/choose">Report an issue ↗</a></aside>
 <main id="content">
-{% if page.title == 'Home' %}
-<p class="eyebrow">TOOLS FOR YOUR DATA CENTER</p>
-{% endif %}
 <article>{{ content }}</article>
 {% if page.title == 'Home' %}
-<section class="versions" aria-label="Current versions">{% for mod in site.data.mods.mods %}<a href="https://steamcommunity.com/sharedfiles/filedetails/?id={{ mod.workshopId }}"><span>{{ mod.name | remove: 'RackTide ' }}</span><strong>{{ mod.version }}</strong><small>Steam Workshop ↗</small></a>{% endfor %}</section>
-<figure><img src="{{ '/assets/02-console-topology.jpg' | relative_url }}" alt="Console physical topology with customer connections and redundant network paths" loading="lazy"><figcaption>Console interface with fictional demo data. See the repository for screenshot provenance.</figcaption></figure>
+<section class="products" aria-label="Mods">
+{% for mod in site.data.mods.mods %}
+{% case mod.id %}
+{% when 'console' %}{% assign guide = 'Console' %}{% assign shot = 'console/01-console-racks.jpg' %}{% assign summary = 'Racks, live topology, IP assignments and network rules.' %}
+{% when 'swap' %}{% assign guide = 'Swap' %}{% assign shot = 'swap/15-swap-owned-spare-demo.jpg' %}{% assign summary = 'Replace switches while keeping cables and configuration. F8.' %}
+{% when 'cableflow' %}{% assign guide = 'CableFlow' %}{% assign shot = 'cableflow/19-cableflow-after.jpg' %}{% assign summary = 'Plan cables, map routes, colors and overhead policies. F9.' %}
+{% endcase %}
+<section class="product"><a href="{{ guide | prepend: '/' | append: '/' | relative_url }}"><img src="{{ shot | prepend: '/assets/screenshots/' | relative_url }}" alt="{{ guide }}" loading="lazy"></a><div><h2>{{ guide }} <small>{{ mod.version }}</small></h2><p>{{ summary }}</p><nav aria-label="{{ guide }} links"><a href="{{ guide | prepend: '/' | append: '/' | relative_url }}">Guide</a><a href="https://steamcommunity.com/sharedfiles/filedetails/?id={{ mod.workshopId }}">Steam Workshop ↗</a></nav></div></section>
+{% endfor %}
+</section>
 {% endif %}
-<footer><span>RackTide · Community mods for Data Center</span><a href="https://github.com/tokrist/racktide/edit/{{ site.source_ref | default: 'main' }}/{% if page.title == 'Home' or page.title == 'Troubleshooting' %}docs/wiki/{{ page.title }}.md{% elsif page.title == 'Installation' %}docs/INSTALLATION.md{% elsif page.title == 'Development' %}CONTRIBUTING.md{% elsif page.title == 'Releasing' %}docs/RELEASING.md{% else %}src/{{ page.title }}/README.md{% endif %}">Edit this guide ↗</a></footer>
+<footer><span>RackTide · Community mods for Data Center</span><a href="https://github.com/tokrist/racktide/edit/{{ site.source_ref | default: 'main' }}/{% if page.title == 'Home' or page.title == 'Troubleshooting' %}docs/wiki/{{ page.title }}.md{% elsif page.title == 'Installation' %}docs/INSTALLATION.md{% elsif page.title == 'Development' %}CONTRIBUTING.md{% elsif page.title == 'Releasing' %}docs/RELEASING.md{% else %}docs/wiki/{{ page.title }}.md{% endif %}">Edit this guide ↗</a></footer>
 </main></div>
 </body></html>

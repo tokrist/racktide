@@ -5,8 +5,8 @@ if(!$OutputRoot){$OutputRoot=Join-Path $repoRoot 'artifacts/docs'}
 $OutputRoot=[IO.Path]::GetFullPath($OutputRoot)
 if(Test-Path -LiteralPath $OutputRoot){throw 'Use a new documentation output directory.'}
 $pages=[ordered]@{
- Home='docs/wiki/Home.md';Installation='docs/INSTALLATION.md';Console='src/Console/README.md'
- Swap='src/Swap/README.md';CableFlow='src/CableFlow/README.md';Troubleshooting='docs/wiki/Troubleshooting.md'
+ Home='docs/wiki/Home.md';Installation='docs/INSTALLATION.md';Console='docs/wiki/Console.md'
+ Swap='docs/wiki/Swap.md';CableFlow='docs/wiki/CableFlow.md';Troubleshooting='docs/wiki/Troubleshooting.md'
  Development='CONTRIBUTING.md';Releasing='docs/RELEASING.md'
 }
 $site=Join-Path $OutputRoot 'site';$wiki=Join-Path $OutputRoot 'wiki'
@@ -32,6 +32,7 @@ foreach($name in $pages.Keys){
  $wikiText=[regex]::Replace($text,'\]\(([A-Za-z]+)\.md([#][^)]*)?\)',{param($m) ']('+$m.Groups[1].Value+$m.Groups[2].Value+')'})
  Set-Content -LiteralPath (Join-Path $wiki ($name+'.md')) -Value $wikiText -Encoding utf8
  $siteText=[regex]::Replace($text,'\]\(([A-Za-z]+)\.md([#][^)]*)?\)',{param($m) $slug=if($m.Groups[1].Value -eq 'Home'){''}else{$m.Groups[1].Value+'/'}; '](/racktide/'+$slug+$m.Groups[2].Value+')'})
+ $siteText=$siteText.Replace('https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/','/racktide/assets/screenshots/')
  $permalink=if($name -eq 'Home'){'/'}else{'/'+$name+'/'}
  $front="---`nlayout: default`ntitle: $name`npermalink: $permalink`n---`n"
  Set-Content -LiteralPath (Join-Path $site ($name+'.md')) -Value ($front+$siteText) -Encoding utf8
@@ -46,6 +47,11 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/site/style.css') -Destination 
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets/brand/racktide.png') -Destination $assets
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets/brand/racktide.ico') -Destination $assets
 Copy-Item -LiteralPath (Join-Path $repoRoot 'assets/screenshots/console/02-console-topology.jpg') -Destination $assets
+$shots=Join-Path $assets 'screenshots';New-Item -ItemType Directory $shots | Out-Null
+foreach($mod in @('console','swap','cableflow')){
+ $target=Join-Path $shots $mod;New-Item -ItemType Directory $target | Out-Null
+ Get-ChildItem -LiteralPath (Join-Path $repoRoot ('assets/screenshots/'+$mod)) -File -Filter '*.jpg' | ForEach-Object {Copy-Item -LiteralPath $_.FullName -Destination $target}
+}
 New-Item -ItemType Directory (Join-Path $site '_data') | Out-Null
 $catalog | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $site '_data/mods.json') -Encoding utf8
 Write-Output "Built $($pages.Count) Pages articles and Wiki pages in $OutputRoot"

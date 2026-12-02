@@ -1,27 +1,18 @@
 [h1]RackTide Console[/h1]
-Live rack and network management for Data Center. Formerly RackPilot.
+Manage your Data Center from a local web window.
 
-[h2]Features[/h2]
 [list]
-[*]Rack floor plan and physical U-by-U equipment drawings using the game's names, colors and positions.
-[*]Physical customer, switch, firewall, router and server connections, including redundant and powered-off equipment. Drag to pan/rearrange and zoom the topology.
-[*]Cable medium and current/maximum bandwidth; automatically includes newly completed cables.
-[*]EOL countdowns and warning/expired/broken indicators for servers and network equipment.
-[*]Native power controls, searchable customer assignment, automatic first-free IP or explicit manual IP, and assignment removal.
-[*]Reviewed VLAN, router translation and firewall edits. Automatic server access-port VLAN following is enabled by default.
-[*]Local-only English web window, automatic refresh and a saved light/dark switch that follows Windows until overridden. Opens and closes with the game; no cloud service or telemetry.
+[*]Rack floor plan and equipment positions.
+[*]Draggable topology with cable types and bandwidth.
+[*]Power controls and EOL countdowns.
+[*]Customer assignment, free or manual IP addresses.
+[*]Firewall, router and VLAN port editing.
 [/list]
 
+[h2]Use[/h2]
+Start the game through Steam and load a save. The window opens automatically at http://127.0.0.1:8178/. Save in the game to keep changes.
+
 [h2]Install[/h2]
-Windows x64. Requires MelonLoader 0.7.3, .NET 8 and Chrome or Edge. Tested with Data Center 1.1.12b.
-After subscribing, merge this item's Mods directory into the folder containing Data Center.exe, or use a compatible Workshop sync tool already installed. No gregCore or IPAM dependency.
-The optional Install.ps1 asks for the game path and updates backed-up web overrides as well. Start the game through Steam and load a save.
+Windows x64, MelonLoader 0.7.3, .NET 8 and Chrome or Edge. Tested with Data Center 1.1.12b. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool. Keep one RackPilot.dll and the helper under Mods/RackPilot. Co-op writes are disabled.
 
-The compatibility filename is RackPilot.dll; keep one copy. Keep the helper files together under Mods/RackPilot. Save in the game to persist configuration changes. Co-op writes and unattended DHCP are not supported.
-
-[url=https://github.com/tokrist/racktide]Source, installation and changelog[/url]
-[url=https://github.com/tokrist/racktide/issues/new/choose]Report a bug or request a feature[/url]
-Independent community mod; not an official Waseku or Valve release. MIT-licensed own code and assets.
-
-[h2]Demo gallery[/h2]
-The images show the actual Console web interface with fictional data, frozen traffic and lifetimes. Matching images are included in the release package under Screenshots/.
+[url=https://tokrist.github.io/racktide/Console/]Guide and screenshots[/url] · [url=https://github.com/tokrist/racktide]Source[/url] · [url=https://github.com/tokrist/racktide/issues/new/choose]Report a problem[/url]

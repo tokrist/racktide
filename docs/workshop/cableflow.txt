@@ -1,29 +1,20 @@
 [h1]RackTide CableFlow 2.0[/h1]
-An independent physical cable planner and builder for Data Center. Build individual connections or copy a rack's wiring while retaining explicit distribution peers, parallel cable counts and observed cable colors.
+Plan and build physical cables across your Data Center.
 
 [list]
-[*]Connect captured endpoint/port pairs: servers, rack and distribution switches, firewalls, routers, patch panels and customer/Internet panels.
-[*]Plan on a draggable, zoomable map. Select ordered holder waypoints or mark the complete route, including in a network without reference cables.
-[*]Save and edit named cable presets. Includes CAT6E, FIBER and QSFP Primary/Backup medium/color presets.
-[*]Control UTP, Fibre, QFibre, Customer and Internal cables on each physical overhead section. Customer means only a physical lead from a customer wall panel.
-[*]Review ports, paths, compatible module purchases and the maximum price before applying. Existing wires remain in place.
-[*]Uses sliced explicit inventory capture and background path searches. Inserts at most one module or cable per frame; Stop cancels remaining work and retains completed operations.
+[*]Copy rack wiring or select endpoint/port pairs.
+[*]Choose distribution switches and preserve parallel connections.
+[*]Mark cable routes on a draggable, zoomable map.
+[*]Save UTP, Fibre and QFibre color presets.
+[*]Set allowed cable media and Customer/Internal leads on each overhead.
 [/list]
 
 [h2]Use[/h2]
-Start the game through Steam, load a single-player save and press [b]F9[/b], or open http://127.0.0.1:8179/ in your browser. Review and apply a plan, then save in the game to persist it. The hotkey can be changed in MelonLoader preferences; F8 remains available to RackTide Swap.
+Load a single-player save and press [b]F9[/b], or open http://127.0.0.1:8179/. Review the routes, modules and maximum price, then apply. Stop cancels remaining work and keeps completed cables. Save in the game to persist them. The planner changes physical cabling; co-op and designer-room placement are disabled.
 
 [h2]Install and upgrade[/h2]
-Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.1.12b. Close the game and merge this item's Mods directory into the folder containing Data Center.exe, or use a compatible Workshop sync tool.
+Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.1.12b. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool.
 
-[b]RackAutoCable, AutoSfp, Console, IPAM and gregCore are not required.[/b] When upgrading from CableFlow 1.x, unsubscribe from the original RackAutoCable item and remove RackAutoCable.dll. Keep RackAutoCable.Fix.dll: that remains CableFlow's compatibility filename. Remove a temporary RackAutoCable.Fix.dll.nosync marker after installing the stable package.
+Version 2.0 works independently. Unsubscribe from the original RackAutoCable and remove RackAutoCable.dll. Keep RackAutoCable.Fix.dll, which is CableFlow's filename. Remove any temporary .nosync marker after installing the stable package.
 
-Automatic placement is single-player only; co-op and designer-room writes are disabled. The planner changes physical cabling, not firewall/router/VLAN/LACP configuration. A single native call can still take time; no fixed frame-rate guarantee is made. Failures are not retried automatically because an operation may already have changed game state.
-
-Legacy CableFlow 1.x was a separate performance/compatibility patch for GreenBlack's RackAutoCable; 2.0 supplies the independent planner and builder.
-[url=https://github.com/tokrist/racktide]Source, installation and changelog[/url]
-[url=https://github.com/tokrist/racktide/issues/new/choose]Report a bug or request a feature[/url]
-MIT-licensed own code and assets.
-
-[h2]Demo gallery[/h2]
-The existing before/after images use fictional data rendered through RackTide Console. Matching images and provenance are included under Screenshots/ in the package.
+[url=https://tokrist.github.io/racktide/CableFlow/]Guide and screenshots[/url] · [url=https://github.com/tokrist/racktide]Source[/url] · [url=https://github.com/tokrist/racktide/issues/new/choose]Report a problem[/url]

@@ -1,0 +1,29 @@
+# Console
+
+Racks, topology and network management in a local web window. Opens with the game at `http://127.0.0.1:8178/`.
+
+## Racks and topology
+
+See rack positions, equipment, IP addresses, power and remaining life. Drag the topology to pan; hover over a cable to inspect its type and bandwidth.
+
+![Rack overview](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/01-console-racks.jpg)
+
+![Physical topology](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/02-console-topology.jpg)
+
+## Devices and IP addresses
+
+Filter and sort columns, switch equipment on or off, and open a device for details. Choose a customer and leave the IP field empty for the first free eligible address, or enter an address yourself. Review before applying; save in the game to keep changes.
+
+![Device list](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/03-console-devices.jpg)
+
+![IP assignment](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/07-console-ip-assignment.jpg)
+
+## Network rules and VLANs
+
+Review firewall rules, router translations and switch port policies. Automatic server access ports follow the assigned server's VLAN; manual policies take precedence.
+
+![Network rules](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/10-console-network-rules.jpg)
+
+![VLAN ports](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/12-console-vlan-port-selection.jpg)
+
+[Install](Installation.md) · [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077) · [Technical reference](https://github.com/tokrist/racktide/blob/main/src/Console/README.md)

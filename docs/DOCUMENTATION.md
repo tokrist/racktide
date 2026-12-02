@@ -1,6 +1,6 @@
 # Maintaining the documentation
 
-The website and Wiki are projections of the same versioned sources. Edit `src/<Mod>/README.md` for mod behavior, `docs/INSTALLATION.md` for setup, `docs/wiki/` for the landing page and troubleshooting, and the existing contributor/release guides for maintainer instructions. Versions come from `mods.json`.
+The website and Wiki are projections of the same versioned sources. Edit `docs/wiki/<Mod>.md` for concise illustrated guides and `src/<Mod>/README.md` for technical references, `docs/INSTALLATION.md` for setup, `docs/wiki/` for the landing page and troubleshooting, and the existing contributor/release guides for maintainer instructions. Versions come from `mods.json`.
 
 `scripts/Build-Docs.ps1` produces eight Jekyll articles and matching Wiki pages under a new `artifacts/docs` directory. It rewrites internal guide links for each destination and sends other repository references to GitHub. `docs/site/` contains the shared website layout and stylesheet. No game data, credentials, analytics, external fonts or runtime service are involved.
 
