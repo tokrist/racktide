@@ -8,7 +8,7 @@ using MelonLoader;
 using MelonLoader.Preferences;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "1.0.1", "tokrist")]
+[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "1.0.2", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace RackAutoCableFix;

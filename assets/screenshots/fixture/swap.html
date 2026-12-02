@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RackTide Swap — demo</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0b0f14;font:15px Arial,sans-serif;color:white;display:grid;place-items:center}.demo{position:fixed;top:18px;right:24px;color:#85909e;font-size:13px}.window{width:740px;height:595px;position:relative;background:#1a2430}.window>*{position:absolute;margin:0}h1{font-size:23px;line-height:34px}.label{line-height:21px}.muted{color:#b0bfd1}button{font:15px Arial,sans-serif;color:#eee;background:linear-gradient(#52565c,#3a3e45);border:1px solid #676b73;border-radius:4px;text-align:center;padding:5px 12px;cursor:pointer}button:hover{filter:brightness(1.15)}button:focus-visible{outline:2px solid #9aafca;outline-offset:2px}.close{background:transparent;border:0;font-size:22px}.option{width:338px;height:42px}.footer{top:540px;height:35px}.right{left:515px;width:201px}.secondary{left:24px;width:130px}.spare{left:24px;width:692px;height:46px}.message{left:24px;width:692px}.hide{display:none!important}</style>
+<span class="demo">Demo</span><main class="window" aria-label="RackTide Swap demo">
+<h1 style="left:24px;top:18px;width:640px">RackTide Swap</h1><button class="close" aria-label="Close" style="left:675px;top:18px;width:40px;height:30px">×</button>
+<p class="label" style="left:24px;top:62px;width:692px">R101-U47-SW #01</p>
+<p class="label muted" style="left:24px;top:93px;width:692px">N9K-C9336C-FX2 · 36 ports · On · EOL 9m 0s</p>
+<button id="owned" class="option" style="left:24px;top:145px">✓  Use owned spare (2)</button><button id="buy" class="option" style="left:378px;top:145px">Buy replacement · $8,400</button>
+<button class="spare spare-option" style="top:200px">✓  Spare-A01 · EOL 3h 42m</button><button class="spare spare-option" style="top:254px">Spare-A02 · EOL 2h 18m</button>
+<p class="label message hide" id="purchase" style="top:210px;height:80px">Buy the same model from the game catalog. The price is deducted only when you confirm the replacement.</p>
+<p class="label message muted hide" id="rated" style="top:302px;height:35px">Replacement service life: 5h 0m</p>
+<button id="power" style="left:24px;top:399px;width:692px;height:35px">Power after replacement: On</button>
+<button class="footer secondary" id="cancel">Cancel</button><button class="footer right" id="review">Review replacement</button>
+<p class="label message hide" id="source" style="top:160px;height:50px">Owned spare · Spare-A01</p>
+<p class="label message hide" id="life" style="top:223px;height:45px">Replacement EOL: 3h 42m · Power: On</p>
+<p class="label message muted hide" id="retained" style="top:291px;height:115px">The old unit is retired. Its rack position, name, cables, SFP modules, VLAN policies and LACP groups stay in place.<br><br><span id="spare-life">The selected spare is consumed; its remaining service life is preserved.</span></p>
+<button class="footer secondary hide" id="back">Back</button><button class="footer right hide" id="replace">Replace switch</button></main>
+<script>
+let buy=false,review=false,power=true;
+const get=id=>document.getElementById(id);
+function paint(){get('owned').textContent=(buy?'':'✓  ')+'Use owned spare (2)';get('buy').textContent=(buy?'✓  ':'')+'Buy replacement · $8,400';for(const id of['owned','buy','power','cancel','review'])get(id).classList.toggle('hide',review);document.querySelectorAll('.spare-option').forEach(e=>e.classList.toggle('hide',buy||review));for(const id of['purchase','rated'])get(id).classList.toggle('hide',!buy||review);for(const id of['source','life','retained','back','replace'])get(id).classList.toggle('hide',!review);get('source').textContent=buy?'Buy new · $8,400':'Owned spare · Spare-A01';get('life').textContent='Replacement EOL: '+(buy?'5h 0m':'3h 42m')+' · Power: '+(power?'On':'Off');get('spare-life').hidden=buy;get('power').textContent='Power after replacement: '+(power?'On':'Off');}
+get('owned').onclick=()=>{buy=false;paint()};get('buy').onclick=()=>{buy=true;paint()};get('review').onclick=()=>{review=true;paint()};get('back').onclick=()=>{review=false;paint()};get('power').onclick=()=>{power=!power;paint()};
+paint();
+</script></html>

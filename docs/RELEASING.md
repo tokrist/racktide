@@ -10,6 +10,10 @@
 
 The same generated logo/ICO is used by Console's web page, helper EXE and owned browser window. `scripts/BrandAssets` converts the source PNG to ICO without changing the design. Run it only when the brand source changes and commit the exported assets.
 
+## Demo galleries
+
+Source images and their provenance live in `assets/screenshots/`. After reviewing the gallery and ensuring the desktop Steam client is logged on, build `scripts/WorkshopPublisher/WorkshopPublisher.csproj` and run `WorkshopPublisher gallery <game-root> <repo-root> <console|swap|cableflow>` for each existing item. It matches original filenames before replacing/adding previews and verifies the result. It never removes unrelated images or replaces the main logo. SteamCMD updates package contents; this native command manages additional gallery images separately. The `check` command reports actual Steam login state without writing.
+
 ## CI scope
 
 Public CI runs portable C#/JavaScript checks and compiles the Windows helper with its icon. It cannot compile the game-dependent mods without licensed local interop assemblies. Native release checks remain a separate local gate; never upload those assemblies as CI artifacts or run untrusted pull-request code on a game workstation.

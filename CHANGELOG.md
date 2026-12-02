@@ -1,5 +1,12 @@
 # Changelog
 
+## Demo gallery — 2026-12-02
+
+- Adds 17 fictional demo images, reproducible loopback-only fixtures and image provenance notes. The matching images are bundled under `Screenshots/` in each mod package and covered by its manifest hashes.
+- Adds a Workshop gallery command that replaces images by original filename, preserving unrelated previews, the main logo and item metadata. It requires a logged-on Steam client and verifies the submitted gallery.
+- Swap 1.0.2 and CableFlow 1.0.2 package their respective demo images; runtime behavior is unchanged.
+- Preserves validation of older packages without screenshots while restricting new media to the reviewed filename catalog.
+
 ## Console update — 2026-12-02
 
 ### Console 0.2.10

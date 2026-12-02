@@ -35,15 +35,17 @@ $null=New-Item -ItemType Directory -Path $temp
 function Make-Zip([string]$Name,[string]$Fault='') {
  $zip=Join-Path $temp ($Name+'.zip');$archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
  try {
-  $files=@();foreach($name in (Get-WorkshopAllowedFiles $mod)){
+  $fixtureFiles=@(Get-WorkshopAllowedFiles $mod)
+  if($Fault -eq 'screenshots'){$fixtureFiles+=@(Get-WorkshopScreenshotFiles $mod)}
+  $files=@();foreach($name in $fixtureFiles){
    $bytes=[Text.Encoding]::UTF8.GetBytes('fixture '+$name);$digest=Get-WorkshopTextHash ('fixture '+$name)
    $files+=@{path=$name;sha256=$(if($Fault -eq 'hash' -and $name -eq 'Mods/QuickSwap.dll'){$hash}else{$digest})}
    if($Fault -eq 'missing' -and $name -eq 'preview.png'){continue}
    $entry=$archive.CreateEntry($name);if($Fault -eq 'symlink' -and $name -eq 'Mods/QuickSwap.dll'){$entry.ExternalAttributes=-1577058304}
    $stream=$entry.Open();try{$stream.Write($bytes,0,$bytes.Length)}finally{$stream.Dispose()}
   }
-  if($Fault -in @('extra','traversal','duplicate')){
-   $entry=$archive.CreateEntry($(switch($Fault){extra{'Mods/Foreign.dll'}traversal{'../outside.dll'}duplicate{'mods/quickswap.dll'}}))
+  if($Fault -in @('extra','traversal','duplicate','unlisted-image')){
+   $entry=$archive.CreateEntry($(switch($Fault){extra{'Mods/Foreign.dll'}traversal{'../outside.dll'}duplicate{'mods/quickswap.dll'}unlisted-image{'Screenshots/not-reviewed.jpg'}}))
   }
   $manifest=@{name=$mod.name;version=$(if($Fault -eq 'version'){'9.9.9'}else{'1.2.3'});files=$files} | ConvertTo-Json -Depth 5
   $stream=[IO.StreamWriter]::new($archive.CreateEntry('manifest.json').Open());try{$stream.Write($manifest)}finally{$stream.Dispose()}
@@ -52,8 +54,11 @@ function Make-Zip([string]$Name,[string]$Fault='') {
 try {
  $valid=Make-Zip 'valid';$destination=Join-Path $temp 'expanded';$result=Expand-WorkshopPackage $valid $destination $mod '1.2.3'
  Check ($result.version -eq '1.2.3' -and (Test-Path -LiteralPath (Join-Path $destination 'Mods/QuickSwap.dll'))) 'valid package extraction'
+ $media=Make-Zip 'with-media' 'screenshots';$mediaDestination=Join-Path $temp 'media-expanded'
+ $null=Expand-WorkshopPackage $media $mediaDestination $mod '1.2.3'
+ Check (@(Get-ChildItem -LiteralPath (Join-Path $mediaDestination 'Screenshots') -Filter '*.jpg').Count -eq 3) 'reviewed screenshot assets are accepted and extracted'
  Reject {Expand-WorkshopPackage $valid $destination $mod '1.2.3'} 'existing destination'
- foreach($fault in @('hash','missing','extra','traversal','duplicate','symlink','version')){
+ foreach($fault in @('hash','missing','extra','traversal','duplicate','symlink','version','unlisted-image')){
   $zip=Make-Zip $fault $fault
   Reject {Expand-WorkshopPackage $zip (Join-Path $temp ($fault+'-expanded')) $mod '1.2.3'} $fault
  }

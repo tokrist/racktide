@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using InputManager = Il2Cpp.InputManager;
 
-[assembly: MelonInfo(typeof(QuickSwap.Mod), "RackTide Swap", "1.0.1", "tokrist")]
+[assembly: MelonInfo(typeof(QuickSwap.Mod), "RackTide Swap", "1.0.2", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace QuickSwap;

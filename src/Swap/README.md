@@ -1,4 +1,6 @@
-# RackTide Swap 1.0.1
+# RackTide Swap 1.0.2
+
+Demo window images are included in `Screenshots/`. They reconstruct the native window from its source layout using fictional data; see the included README for provenance.
 
 Standalone MelonLoader mod for Data Center 1.1.12b. No RackPilot or gregCore dependency. The game interface is English.
 

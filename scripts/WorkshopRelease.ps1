@@ -39,16 +39,31 @@ function Get-WorkshopAllowedFiles($Mod) {
  return $files
 }
 
+function Get-WorkshopScreenshotFiles($Mod) {
+ $catalog=Get-Content -LiteralPath (Join-Path $PSScriptRoot '../assets/screenshots/gallery.json') -Raw | ConvertFrom-Json
+ $gallery=@($catalog.mods | Where-Object {$_.id -ceq $Mod.id})
+ if($gallery.Count -ne 1){throw 'Screenshot catalog must contain exactly one entry per mod.'}
+ $files=@('Screenshots/README.txt')
+ foreach($name in $gallery[0].files){
+  if($name -cnotmatch '^[0-9]{2}-[a-z0-9-]+\.jpg$' -or $files -contains ('Screenshots/'+$name)){throw 'Invalid or duplicate screenshot filename.'}
+  $files+=('Screenshots/'+$name)
+ }
+ return $files
+}
+
 function Expand-WorkshopPackage([string]$Zip,[string]$Destination,$Mod,[string]$Version) {
  $archive=[IO.Compression.ZipFile]::OpenRead($Zip)
  try {
   $entries=@{};$total=0L
-  $allowed=@('manifest.json')+@(Get-WorkshopAllowedFiles $Mod)
+  $required=@('manifest.json')+@(Get-WorkshopAllowedFiles $Mod)
+  # Older releases remain valid; new media is restricted to the reviewed catalog.
+  $allowed=$required+@(Get-WorkshopScreenshotFiles $Mod)
   foreach($entry in $archive.Entries){
    $name=$entry.FullName.Replace('\','/')
    if($name -cne $entry.FullName -or $name -match '(^/|:|(^|/)\.\.?(/|$))' -or (($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw 'Unsafe ZIP path or symbolic link.'}
    if($name.EndsWith('/')){if(!@($allowed | Where-Object {$_.StartsWith($name,[StringComparison]::Ordinal)}).Count){throw 'Unexpected ZIP directory.'};continue}
    if($allowed -cnotcontains $name -or $entries.ContainsKey($name)){throw "Unexpected or duplicate ZIP entry: $name"}
+   if($name.StartsWith('Screenshots/') -and $entry.Length -ge 1MB){throw 'Screenshot files must be smaller than one MiB.'}
    $total+=$entry.Length;if($entry.Length -gt 100MB -or $total -gt 200MB){throw 'Expanded package is too large.'}
    $entries[$name]=$entry
   }
@@ -61,11 +76,13 @@ function Expand-WorkshopPackage([string]$Zip,[string]$Destination,$Mod,[string]$
    if($allowed -cnotcontains $file.path -or $file.path -eq 'manifest.json' -or $expected.ContainsKey($file.path) -or $file.sha256 -notmatch '^[a-fA-F0-9]{64}$'){throw 'Invalid package manifest record.'}
    $expected[$file.path]=$file.sha256
   }
-  if($expected.Count -ne $allowed.Count-1 -or $entries.Count -ne $allowed.Count){throw 'Package file list is incomplete.'}
-  foreach($name in $allowed){if(!$entries.ContainsKey($name) -or ($name -ne 'manifest.json' -and !$expected.ContainsKey($name))){throw "Missing package file: $name"}}
+  if($expected.Count -ne $entries.Count-1){throw 'Package file list is incomplete.'}
+  foreach($name in $required){if(!$entries.ContainsKey($name)){throw "Missing package file: $name"}}
+  foreach($name in $expected.Keys){if(!$entries.ContainsKey($name)){throw "Missing package file: $name"}}
+  foreach($name in $entries.Keys){if($name -ne 'manifest.json' -and !$expected.ContainsKey($name)){throw "Unmanifested package file: $name"}}
   if(Test-Path -LiteralPath $Destination){throw 'Extraction destination must be new.'}
   $null=New-Item -ItemType Directory -Path $Destination
-  foreach($name in $allowed){
+  foreach($name in $entries.Keys){
    $target=Join-Path $Destination $name;$null=New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent)
    $inputStream=$entries[$name].Open();$outputStream=[IO.File]::Open($target,[IO.FileMode]::CreateNew)
    try {$inputStream.CopyTo($outputStream)}finally{$inputStream.Dispose();$outputStream.Dispose()}

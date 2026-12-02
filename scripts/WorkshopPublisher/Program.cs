@@ -2,8 +2,9 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Security.Cryptography;
+using System.Text;
 
-if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish|update GAME_ROOT REPO_ROOT [MOD [CONTENT CHANGE_NOTE]]");
+if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish|update|gallery GAME_ROOT REPO_ROOT [MOD [CONTENT CHANGE_NOTE]]");
 var command=args[0];var game=Path.GetFullPath(args[1]);var root=Path.GetFullPath(args[2]);
 var library=NativeLibrary.Load(Path.Combine(game,"Data Center_Data/Plugins/x86_64/steam_api64.dll"));
 NativeLibrary.SetDllImportResolver(typeof(Steam).Assembly,(name,_,_)=>name=="steam_api64"?library:0);
@@ -13,14 +14,44 @@ try { Marshal.WriteByte(steamError,0);if(Steam.Init(steamError)!=0)throw new Inv
 finally { Marshal.FreeHGlobal(steamError); }
 try {
  nint Interface(params string[] versions){foreach(var version in versions)if(NativeLibrary.TryGetExport(library,"SteamAPI_"+version,out var pointer)){var value=Marshal.GetDelegateForFunctionPointer<GetInterface>(pointer)();if(value!=0)return value;}throw new InvalidOperationException("Required Steam interface is unavailable.");}
- var ugc=Interface("SteamUGC_v021","SteamUGC_v020","SteamUGC_v019");var utils=Interface("SteamUtils_v010");
+ var ugc=Interface("SteamUGC_v021","SteamUGC_v020","SteamUGC_v019");var utils=Interface("SteamUtils_v010");var user=Interface("SteamUser_v023","SteamUser_v022","SteamUser_v021");
  if(Steam.GetAppID(utils)!=4170200)throw new InvalidOperationException("Steam app identity does not match Data Center.");
- Console.WriteLine("Connected to the existing Steam client for Data Center (4170200).");
+ var loginDeadline=DateTime.UtcNow.AddSeconds(20);
+ while(!Steam.BLoggedOn(user)&&DateTime.UtcNow<loginDeadline){Steam.RunCallbacks();Thread.Sleep(100);}
+ var loggedOn=Steam.BLoggedOn(user);
+ Console.WriteLine(JsonSerializer.Serialize(new{appId=4170200,loggedOn}));
  if(command=="check")return;
- if(!((command=="publish"&&args.Length==4)||(command=="update"&&args.Length==6)))throw new ArgumentException("Choose publish MOD, or update MOD CONTENT CHANGE_NOTE.");
+ if(!loggedOn)throw new InvalidOperationException("The desktop Steam client is not logged on. No Workshop changes were attempted.");
+ if(!((command is "publish" or "gallery"&&args.Length==4)||(command=="update"&&args.Length==6)))throw new ArgumentException("Choose publish MOD, gallery MOD, or update MOD CONTENT CHANGE_NOTE.");
  var catalogPath=Path.Combine(root,"mods.json");var catalog=JsonNode.Parse(File.ReadAllText(catalogPath))!;
  var mod=catalog["mods"]!.AsArray().Single(m=>m!["id"]!.GetValue<string>()==args[3])!;
  var id=ulong.Parse(mod["workshopId"]!.GetValue<string>());var version=mod["version"]!.GetValue<string>();var name=mod["name"]!.GetValue<string>();
+ if(command=="gallery"){
+  if(id==0)throw new InvalidOperationException("Gallery upload requires an existing Workshop item.");
+  var galleries=JsonNode.Parse(File.ReadAllText(Path.Combine(root,"assets/screenshots/gallery.json")))!["mods"]!.AsArray();
+  var gallery=galleries.Single(g=>g!["id"]!.GetValue<string>()==args[3])!;
+  var images=gallery["files"]!.AsArray().Select(n=>n!.GetValue<string>()).ToArray();
+  foreach(var image in images){
+   if(!System.Text.RegularExpressions.Regex.IsMatch(image,@"^[0-9]{2}-[a-z0-9-]+\.jpg$"))throw new InvalidOperationException("Invalid gallery filename.");
+   var file=Path.Combine(root,"assets/screenshots",args[3],image);var info=new FileInfo(file);
+   if(!info.Exists||info.Length<3||info.Length>=1024*1024)throw new InvalidOperationException("Gallery JPEG is missing or oversized.");
+   using var stream=File.OpenRead(file);if(stream.ReadByte()!=255||stream.ReadByte()!=216||stream.ReadByte()!=255)throw new InvalidOperationException("Gallery image is not a JPEG.");
+  }
+  if(images.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=images.Length)throw new InvalidOperationException("Duplicate gallery filename.");
+  var existing=ReadPreviews(ugc,utils,id);
+  var update=Steam.StartItemUpdate(ugc,4170200,id);if(update==0||update==ulong.MaxValue)throw new InvalidOperationException("Invalid gallery update handle.");
+  foreach(var image in images){
+   var file=Path.GetFullPath(Path.Combine(root,"assets/screenshots",args[3],image));
+   if(existing.TryGetValue(image,out var index))Check(Steam.UpdateItemPreviewFile(ugc,update,index,file),"gallery replacement");
+   else Check(Steam.AddItemPreviewFile(ugc,update,file,0),"gallery addition");
+  }
+  var result=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,update,"Add fictional demo screenshots; image provenance and source on GitHub."),3404,utils);
+  Success(result.Result,"Submit gallery");
+  if(result.Legal!=0)throw new InvalidOperationException("Workshop agreement requires owner review; inspect the item before retrying.");
+  var verified=ReadPreviews(ugc,utils,id);
+  if(images.Any(image=>!verified.ContainsKey(image)))throw new InvalidOperationException("Gallery submission succeeded but verification is incomplete. Inspect the existing item; do not recreate it.");
+  Console.WriteLine(JsonSerializer.Serialize(new{mod=args[3],id,galleryUploaded=true,verifiedImages=images.Length}));return;
+ }
  if(command=="update"&&id==0)throw new InvalidOperationException("Automatic updates require an existing Workshop ID; they never create items.");
  var content=command=="update"?Path.GetFullPath(args[4]):Path.Combine(root,"artifacts/packages",args[3],version);var preview=Path.Combine(content,"preview.png");
  if(!File.Exists(Path.Combine(content,"manifest.json"))||!Directory.Exists(Path.Combine(content,"Mods")))throw new InvalidOperationException("Build and review the explicit package before publishing.");
@@ -48,6 +79,22 @@ try {
 }finally{Steam.Shutdown();}
 
 static void Check(bool success,string field){if(!success)throw new InvalidOperationException("Steam rejected item "+field);}
+static Dictionary<string,uint> ReadPreviews(nint ugc,nint utils,ulong id){
+ var query=Steam.CreateQueryUGCDetailsRequest(ugc,new[]{id},1);if(query==0||query==ulong.MaxValue)throw new InvalidOperationException("Invalid preview query.");
+ try{
+  Check(Steam.SetReturnAdditionalPreviews(ugc,query,true),"preview query");
+  Check(Steam.SetAllowCachedResponse(ugc,query,0),"fresh preview query");
+  var response=Wait<QueryResult>(Steam.SendQueryUGCRequest(ugc,query),3401,utils);Success(response.Result,"Query gallery");
+  if(response.Returned!=1)throw new InvalidOperationException("Workshop item was not returned by the preview query.");
+  var previews=new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
+  for(uint i=0;i<Steam.GetQueryUGCNumAdditionalPreviews(ugc,query,0);i++){
+   var url=new StringBuilder(2048);var filename=new StringBuilder(1024);
+   Check(Steam.GetQueryUGCAdditionalPreview(ugc,query,0,i,url,2048,filename,1024,out var type),"preview details");
+   if(type==0&&!previews.TryAdd(Path.GetFileName(filename.ToString()),i))throw new InvalidOperationException("Existing gallery has duplicate filenames; inspect it before updating.");
+  }
+  return previews;
+ }finally{Steam.ReleaseQueryUGCRequest(ugc,query);}
+}
 static void Success(int result,string operation){if(result!=1)throw new InvalidOperationException($"{operation} failed with Steam EResult {result}. Do not recreate the item; inspect its saved ID first.");}
 static T Wait<T>(ulong call,int callback,nint utils)where T:struct{
  if(call==0)throw new InvalidOperationException("Steam returned an invalid asynchronous call.");var deadline=DateTime.UtcNow.AddMinutes(3);var next=DateTime.UtcNow.AddSeconds(10);
@@ -58,11 +105,22 @@ static T Wait<T>(ulong call,int callback,nint utils)where T:struct{
 [StructLayout(LayoutKind.Explicit,Size=24)]struct CreateResult{[FieldOffset(0)]public int Result;[FieldOffset(8)]public ulong Id;[FieldOffset(16)]public byte Legal;}
 [StructLayout(LayoutKind.Explicit,Size=16)]struct SubmitResult{[FieldOffset(0)]public int Result;[FieldOffset(4)]public byte Legal;[FieldOffset(8)]public ulong Id;}
 [StructLayout(LayoutKind.Explicit,Size=24)]struct DependencyResult{[FieldOffset(0)]public int Result;[FieldOffset(8)]public ulong Id;[FieldOffset(16)]public ulong Child;}
+[StructLayout(LayoutKind.Explicit,Size=280)]struct QueryResult{[FieldOffset(0)]public ulong Handle;[FieldOffset(8)]public int Result;[FieldOffset(12)]public uint Returned;}
 static class Steam {
  const string Dll="steam_api64";
  [DllImport(Dll,EntryPoint="SteamAPI_InitFlat",CallingConvention=CallingConvention.Cdecl)]public static extern int Init(nint error);
  [DllImport(Dll,EntryPoint="SteamAPI_Shutdown",CallingConvention=CallingConvention.Cdecl)]public static extern void Shutdown();
  [DllImport(Dll,EntryPoint="SteamAPI_RunCallbacks",CallingConvention=CallingConvention.Cdecl)]public static extern void RunCallbacks();
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUser_BLoggedOn",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool BLoggedOn(nint self);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest",CallingConvention=CallingConvention.Cdecl)]public static extern ulong CreateQueryUGCDetailsRequest(nint self,[In]ulong[] ids,uint count);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_SetReturnAdditionalPreviews",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool SetReturnAdditionalPreviews(nint self,ulong query,[MarshalAs(UnmanagedType.I1)]bool enabled);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_SetAllowCachedResponse",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool SetAllowCachedResponse(nint self,ulong query,uint age);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_SendQueryUGCRequest",CallingConvention=CallingConvention.Cdecl)]public static extern ulong SendQueryUGCRequest(nint self,ulong query);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_ReleaseQueryUGCRequest",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool ReleaseQueryUGCRequest(nint self,ulong query);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews",CallingConvention=CallingConvention.Cdecl)]public static extern uint GetQueryUGCNumAdditionalPreviews(nint self,ulong query,uint index);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool GetQueryUGCAdditionalPreview(nint self,ulong query,uint index,uint previewIndex,StringBuilder url,uint urlSize,StringBuilder filename,uint filenameSize,out int type);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_AddItemPreviewFile",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool AddItemPreviewFile(nint self,ulong update,[MarshalAs(UnmanagedType.LPUTF8Str)]string filename,int type);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_UpdateItemPreviewFile",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool UpdateItemPreviewFile(nint self,ulong update,uint index,[MarshalAs(UnmanagedType.LPUTF8Str)]string filename);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUtils_GetAppID",CallingConvention=CallingConvention.Cdecl)]public static extern uint GetAppID(nint self);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUtils_IsAPICallCompleted",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool IsAPICallCompleted(nint self,ulong call,[MarshalAs(UnmanagedType.I1)]out bool failed);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUtils_GetAPICallResult",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool GetAPICallResult(nint self,ulong call,nint result,int size,int callback,[MarshalAs(UnmanagedType.I1)]out bool failed);

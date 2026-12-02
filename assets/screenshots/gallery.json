@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "mods": [
+    {
+      "id": "console",
+      "files": [
+        "01-console-racks.jpg",
+        "02-console-topology.jpg",
+        "03-console-devices.jpg",
+        "04-console-server-filter.jpg",
+        "05-console-server-details.jpg",
+        "07-console-ip-assignment.jpg",
+        "08-console-assignment-review.jpg",
+        "09-console-customers.jpg",
+        "10-console-network-rules.jpg",
+        "11-console-vlan-translation.jpg",
+        "12-console-vlan-port-selection.jpg",
+        "14-console-lifetime.jpg"
+      ]
+    },
+    {
+      "id": "swap",
+      "files": [
+        "15-swap-owned-spare-demo.jpg",
+        "16-swap-purchase-demo.jpg",
+        "17-swap-review-demo.jpg"
+      ]
+    },
+    {
+      "id": "cableflow",
+      "files": [
+        "18-cableflow-before.jpg",
+        "19-cableflow-after.jpg"
+      ]
+    }
+  ]
+}

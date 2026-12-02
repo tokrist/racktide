@@ -1,4 +1,6 @@
-# RackTide CableFlow 1.0.1
+# RackTide CableFlow 1.0.2
+
+Demo before/after cabling images are included in `Screenshots/`. They use fictional data rendered through Console; CableFlow has no dashboard of its own.
 
 Local compatibility and performance patch for the installed RackAutoCable 1.5.3 in Data Center 1.1.12b. Requires the original RackAutoCable mod and MelonLoader; no AutoSfp, IPAM or gregCore dependency. The original RackAutoCable DLL is retained.
 

@@ -50,6 +50,11 @@ foreach($rackTideMod in $rackTideCatalog.mods){
  Copy-Item -LiteralPath (Join-Path $rackTideRoot 'THIRD_PARTY_NOTICES.md') -Destination $rackTidePackage
  Copy-Item -LiteralPath (Join-Path $rackTideRoot 'assets/brand/racktide.png') -Destination (Join-Path $rackTidePackage 'preview.png')
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-Mod.ps1') -Destination (Join-Path $rackTidePackage 'Install.ps1')
+ foreach($rackTideMedia in (Get-WorkshopScreenshotFiles $rackTideMod)){
+  $rackTideMediaTarget=Join-Path $rackTidePackage $rackTideMedia
+  New-Item -ItemType Directory -Force (Split-Path $rackTideMediaTarget -Parent) | Out-Null
+  Copy-Item -LiteralPath (Join-Path $rackTideRoot ('assets/screenshots/'+$rackTideMod.id+'/'+[IO.Path]::GetFileName($rackTideMedia))) -Destination $rackTideMediaTarget
+ }
  $rackTideFiles=@(Get-ChildItem -LiteralPath $rackTidePackage -Recurse -File | ForEach-Object {@{path=[IO.Path]::GetRelativePath($rackTidePackage,$_.FullName).Replace('\','/');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})
  @{name=$rackTideMod.name;version=$rackTideMod.version;files=$rackTideFiles} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $rackTidePackage 'manifest.json') -Encoding utf8
  Compress-Archive -Path (Join-Path $rackTidePackage '*') -DestinationPath $rackTideZip -Force
