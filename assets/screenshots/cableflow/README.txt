@@ -1,7 +1,7 @@
-RackTide cableflow demo screenshots
+RackTide CableFlow screenshots
 
-These images use Console to illustrate a fictional rack before and after cabling. CableFlow has no dashboard of its own. This is an explanatory demo, not a measured game run.
+Images 20–24 capture the original CableFlow 2.0 web interface with fictional data: wiring controls, review, map route editor, overhead policies and cable presets. No game save, account information or real customer data is used.
 
-No player save, account information or real customer data is included.
-Images are distributed under the repository MIT license.
-Source and reproduction instructions: https://github.com/tokrist/racktide/tree/main/assets/screenshots
+Images 18–19 are archived Console-based cabling illustrations from before 2.0. They are retained for existing package compatibility and are not the current Workshop gallery.
+
+MIT license. Source and reproduction: https://github.com/tokrist/racktide/tree/main/assets/screenshots

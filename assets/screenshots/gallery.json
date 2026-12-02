@@ -30,6 +30,22 @@
       "id": "cableflow",
       "files": [
         "18-cableflow-before.jpg",
+        "19-cableflow-after.jpg",
+        "20-cableflow-planner.jpg",
+        "21-cableflow-wiring-preview.jpg",
+        "22-cableflow-route-editor.jpg",
+        "23-cableflow-overhead.jpg",
+        "24-cableflow-presets.jpg"
+      ],
+      "galleryFiles": [
+        "20-cableflow-planner.jpg",
+        "21-cableflow-wiring-preview.jpg",
+        "22-cableflow-route-editor.jpg",
+        "23-cableflow-overhead.jpg",
+        "24-cableflow-presets.jpg"
+      ],
+      "retiredGalleryFiles": [
+        "18-cableflow-before.jpg",
         "19-cableflow-after.jpg"
       ]
     }

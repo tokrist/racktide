@@ -29,7 +29,7 @@
 {% case mod.id %}
 {% when 'console' %}{% assign guide = 'Console' %}{% assign shot = 'console/01-console-racks.jpg' %}{% assign summary = 'Racks, live topology, IP assignments and network rules.' %}
 {% when 'swap' %}{% assign guide = 'Swap' %}{% assign shot = 'swap/15-swap-owned-spare-demo.jpg' %}{% assign summary = 'Replace switches while keeping cables and configuration. F8.' %}
-{% when 'cableflow' %}{% assign guide = 'CableFlow' %}{% assign shot = 'cableflow/19-cableflow-after.jpg' %}{% assign summary = 'Plan cables, map routes, colors and overhead policies. F9.' %}
+{% when 'cableflow' %}{% assign guide = 'CableFlow' %}{% assign shot = 'cableflow/20-cableflow-planner.jpg' %}{% assign summary = 'Plan cables, map routes, colors and overhead policies. F9.' %}
 {% endcase %}
 <section class="product"><a href="{{ guide | prepend: '/' | append: '/' | relative_url }}"><img src="{{ shot | prepend: '/assets/screenshots/' | relative_url }}" alt="{{ guide }}" loading="lazy"></a><div><h2>{{ guide }} <small>{{ mod.version }}</small></h2><p>{{ summary }}</p><nav aria-label="{{ guide }} links"><a href="{{ guide | prepend: '/' | append: '/' | relative_url }}">Guide</a><a href="https://steamcommunity.com/sharedfiles/filedetails/?id={{ mod.workshopId }}">Steam Workshop ↗</a></nav></div></section>
 {% endfor %}

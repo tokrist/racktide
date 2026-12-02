@@ -6,23 +6,27 @@ Plan physical cables, choose their route and colors, then build the reviewed con
 
 Copy a rack's wiring or choose endpoint/port pairs. Confirm the distribution switches, cable count and free ports. Existing wires stay in place.
 
+![CableFlow wiring planner](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/20-cableflow-planner.jpg)
+
 ## Choose the route
 
 Drag and zoom the map. Mark ordered holder waypoints for automatic routing, or use **Follow marked holders exactly** to supply the complete path.
+
+![Map route editor with ordered waypoints](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/22-cableflow-route-editor.jpg)
 
 ## Colors and overheads
 
 Save named UTP, Fibre and QFibre color presets. Each overhead section can allow or block cable media and Customer/Internal leads. Customer means a physical cable from a customer wall panel.
 
+![Cable color presets](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/24-cableflow-presets.jpg)
+
+![Overhead cable permissions](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/23-cableflow-overhead.jpg)
+
 ## Review and build
 
 Check paths, modules and maximum price, then choose **Apply wiring**. **Stop** cancels the remaining work. Save in the game to keep completed cables. Placement is single-player only.
 
-## Before and after
-
-![Network before cabling](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/18-cableflow-before.jpg)
-
-![Network after cabling](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/19-cableflow-after.jpg)
+![Wiring preview with ports, media, colors and cost](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/21-cableflow-wiring-preview.jpg)
 
 ## Upgrading from 1.x
 

@@ -30,7 +30,10 @@ try {
   if(id==0)throw new InvalidOperationException("Gallery upload requires an existing Workshop item.");
   var galleries=JsonNode.Parse(File.ReadAllText(Path.Combine(root,"assets/screenshots/gallery.json")))!["mods"]!.AsArray();
   var gallery=galleries.Single(g=>g!["id"]!.GetValue<string>()==args[3])!;
-  var images=gallery["files"]!.AsArray().Select(n=>n!.GetValue<string>()).ToArray();
+  var packaged=gallery["files"]!.AsArray().Select(n=>n!.GetValue<string>()).ToArray();
+  var images=(gallery["galleryFiles"]??gallery["files"])!.AsArray().Select(n=>n!.GetValue<string>()).ToArray();
+  var retired=gallery["retiredGalleryFiles"]?.AsArray().Select(n=>n!.GetValue<string>()).ToArray()??Array.Empty<string>();
+  if(images.Length==0||images.Any(n=>!packaged.Contains(n))||retired.Any(n=>!packaged.Contains(n)||images.Contains(n)))throw new InvalidOperationException("Gallery selection must use cataloged, non-retired files.");
   foreach(var image in images){
    if(!System.Text.RegularExpressions.Regex.IsMatch(image,@"^[0-9]{2}-[a-z0-9-]+\.jpg$"))throw new InvalidOperationException("Invalid gallery filename.");
    var file=Path.Combine(root,"assets/screenshots",args[3],image);var info=new FileInfo(file);
@@ -39,18 +42,29 @@ try {
   }
   if(images.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=images.Length)throw new InvalidOperationException("Duplicate gallery filename.");
   var existing=ReadPreviews(ugc,utils,id);
+  var removals=retired.Where(existing.ContainsKey).Select(n=>existing[n]).Distinct().OrderByDescending(i=>i).ToArray();
+  if(removals.Length>0){
+   var cleanup=Steam.StartItemUpdate(ugc,4170200,id);if(cleanup==0||cleanup==ulong.MaxValue)throw new InvalidOperationException("Invalid gallery cleanup handle.");
+   foreach(var index in removals)Check(Steam.RemoveItemPreview(ugc,cleanup,index),"retired preview removal");
+   var cleaned=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,cleanup,"Replace outdated CableFlow screenshots."),3404,utils);
+   Success(cleaned.Result,"Retire gallery images");
+   if(cleaned.Legal!=0)throw new InvalidOperationException("Workshop agreement requires owner review.");
+   // Removing previews changes their indices. Re-query before updating files.
+   existing=ReadPreviews(ugc,utils,id);
+   if(retired.Any(existing.ContainsKey))throw new InvalidOperationException("Retired previews remain; inspect the item before retrying.");
+  }
   var update=Steam.StartItemUpdate(ugc,4170200,id);if(update==0||update==ulong.MaxValue)throw new InvalidOperationException("Invalid gallery update handle.");
   foreach(var image in images){
    var file=Path.GetFullPath(Path.Combine(root,"assets/screenshots",args[3],image));
    if(existing.TryGetValue(image,out var index))Check(Steam.UpdateItemPreviewFile(ugc,update,index,file),"gallery replacement");
    else Check(Steam.AddItemPreviewFile(ugc,update,file,0),"gallery addition");
   }
-  var result=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,update,"Add fictional demo screenshots; image provenance and source on GitHub."),3404,utils);
+  var result=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,update,"Update planner screenshots."),3404,utils);
   Success(result.Result,"Submit gallery");
   if(result.Legal!=0)throw new InvalidOperationException("Workshop agreement requires owner review; inspect the item before retrying.");
   var verified=ReadPreviews(ugc,utils,id);
   if(images.Any(image=>!verified.ContainsKey(image)))throw new InvalidOperationException("Gallery submission succeeded but verification is incomplete. Inspect the existing item; do not recreate it.");
-  Console.WriteLine(JsonSerializer.Serialize(new{mod=args[3],id,galleryUploaded=true,verifiedImages=images.Length}));return;
+  Console.WriteLine(JsonSerializer.Serialize(new{mod=args[3],id,galleryUploaded=true,verifiedImages=images.Length,retiredImages=removals.Length}));return;
  }
  if(command=="update"&&id==0)throw new InvalidOperationException("Automatic updates require an existing Workshop ID; they never create items.");
  var content=command=="update"?Path.GetFullPath(args[4]):Path.Combine(root,"artifacts/packages",args[3],version);var preview=Path.Combine(content,"preview.png");
@@ -120,6 +134,7 @@ static class Steam {
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews",CallingConvention=CallingConvention.Cdecl)]public static extern uint GetQueryUGCNumAdditionalPreviews(nint self,ulong query,uint index);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool GetQueryUGCAdditionalPreview(nint self,ulong query,uint index,uint previewIndex,StringBuilder url,uint urlSize,StringBuilder filename,uint filenameSize,out int type);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_AddItemPreviewFile",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool AddItemPreviewFile(nint self,ulong update,[MarshalAs(UnmanagedType.LPUTF8Str)]string filename,int type);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_RemoveItemPreview",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool RemoveItemPreview(nint self,ulong update,uint index);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_UpdateItemPreviewFile",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool UpdateItemPreviewFile(nint self,ulong update,uint index,[MarshalAs(UnmanagedType.LPUTF8Str)]string filename);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUtils_GetAppID",CallingConvention=CallingConvention.Cdecl)]public static extern uint GetAppID(nint self);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUtils_IsAPICallCompleted",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool IsAPICallCompleted(nint self,ulong call,[MarshalAs(UnmanagedType.I1)]out bool failed);

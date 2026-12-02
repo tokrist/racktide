@@ -1,15 +1,21 @@
-# Demo screenshots
+# Screenshots
 
-The gallery contains 17 images: 12 Console views, 3 Swap window reconstructions and 2 CableFlow before/after illustrations. Names, IP addresses, customers, traffic, prices and inventory are fictional. No player saves or workstation captures are included. Images use the repository MIT license.
+Console images render the actual web application with fictional fixture data. Swap images reconstruct the native IMGUI window in HTML from src/Swap/Mod.cs. CableFlow images 20–24 capture its unchanged 2.0 web application: wiring setup, preview, route editor, overhead rules and color presets. All names, devices, prices and cabling in these fixtures are fictional. No player saves or workstation inventory are included. Images use the repository MIT license.
 
-Console images render the actual web application with frozen fixture data. The topology canvas is enlarged for readable full-page capture. Swap images reconstruct the native IMGUI window in HTML from `src/Swap/Mod.cs`; they are not native game captures. CableFlow has no UI, so its cabling example is shown through Console. These are demonstrations, not performance or integration-test evidence.
+## CableFlow 2.0
 
-## Reproduce
+Run `node assets/screenshots/fixture/cableflow-server.mjs`, then open `http://127.0.0.1:8193/stage`. The screenshot stage embeds the original files from `src/CableFlow/Planner/Web` at 1440 × 1100. The loopback server supplies only fictional data and rejects game-write endpoints. It never connects to a running game. Close it with Ctrl+C.
 
-With Node.js 24, run `node assets/screenshots/fixture/prepare.mjs`, then `node assets/screenshots/fixture/server.mjs`. Open http://127.0.0.1:8191. The server binds to loopback and rejects all apply/write endpoints. Screenshots use a 1280-pixel-wide viewport and dark mode. Open `/swap.html` for the Swap reconstruction.
+Set reference R101, target R105, source R105-U47-SW #01, destination R001-U43-SW #01 and QSFP Primary. Capture the wiring controls. Review rack wiring and scroll to the preview. Open the first route editor, clear waypoints, then select holders (0, 3.60), (9.60, 3.60), (9.60, 2.57), all at Y=2.80. Select North overhead · Primary for permissions, and FIBER Primary for presets.
 
-For cabling examples set `DEMO_SNAPSHOT=cabling-before.json` or `cabling-after.json` before starting the server; optionally choose another `DEMO_PORT`. Stop with Ctrl+C. The source fixture keeps real game APIs disconnected.
+Captures are JPEGs, clipped to their complete UI panels: 1440×710, 1440×602, route dialog 1200×900, 1440×650 and 1440×570. The optional `/export` form saves only the five cataloged JPEG filenames under ignored `artifacts/cableflow-captures`; it accepts no arbitrary path. The pictures are UI demonstrations, not native integration-test evidence.
+
+Images 18–19 are archived Console-based cabling illustrations from before CableFlow 2.0. They remain in the package filename allowlist so existing release ZIPs stay valid, but are retired from the current website and Workshop gallery.
+
+## Console and Swap
+
+Run `node assets/screenshots/fixture/prepare.mjs`, then `node assets/screenshots/fixture/server.mjs`. Open `http://127.0.0.1:8191`; `/swap.html` shows the Swap reconstruction. The original fixture uses a 1280-pixel viewport and dark mode. `DEMO_SNAPSHOT` selects a frozen fixture, and `DEMO_PORT` changes its loopback port.
 
 ## Packaging and Workshop
 
-`gallery.json` is the explicit per-mod filename allowlist. Build.ps1 includes only the selected mod's images and README under `Screenshots/`, covered by the package manifest hashes. Existing packages without screenshots remain valid. The Workshop gallery publisher updates matching original filenames and preserves unrelated gallery assets and the main logo.
+`gallery.json` lists package-allowed files. Optional `galleryFiles` selects the currently published previews, while `retiredGalleryFiles` names only previously cataloged images to remove. The publisher removes those named previews, re-queries their changed indices, then uploads and verifies the selected images. It preserves unrelated previews and the main logo. Existing release ZIPs are never replaced when gallery media changes.
