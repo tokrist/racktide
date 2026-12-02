@@ -9,7 +9,7 @@ Live rack and network management for Data Center. Formerly RackPilot.
 [*]EOL countdowns and warning/expired/broken indicators for servers and network equipment.
 [*]Native power controls, searchable customer assignment, automatic first-free IP or explicit manual IP, and assignment removal.
 [*]Reviewed VLAN, router translation and firewall edits. Automatic server access-port VLAN following is enabled by default.
-[*]Local-only English web window, dark by default, automatic refresh. Opens and closes with the game; no cloud service or telemetry.
+[*]Local-only English web window, automatic refresh and a saved light/dark switch that follows Windows until overridden. Opens and closes with the game; no cloud service or telemetry.
 [/list]
 
 [h2]Install[/h2]

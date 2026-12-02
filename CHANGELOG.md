@@ -6,6 +6,13 @@
 - Adds a Workshop gallery command that replaces images by original filename, preserving unrelated previews, the main logo and item metadata. It requires a logged-on Steam client and verifies the submitted gallery.
 - Swap 1.0.2 and CableFlow 1.0.2 package their respective demo images; runtime behavior is unchanged.
 - Preserves validation of older packages without screenshots while restricting new media to the reviewed filename catalog.
+## Console interface — 2026-12-02
+
+- Makes the rack On/Off badges operate native power controls without opening device details. The remaining card text opens its details; controls use separate native buttons.
+- Replaces the theme dropdown with a slide switch. A new profile follows the Windows color scheme; manual light/dark choices keep the existing saved preference across restarts.
+- Removes Export JSON from the interface and shortens the rack lifetime legend. Physical network route nodes without a single VLAN show Trunk; explicit VLAN translations remain visible.
+- Reworks Network rules and VLAN ports into device selection and focused detail panes. Router subnet/translation tabs, searchable device lists, inline port selection and staged VLAN policy editing reduce repeated panels while retaining table filters and preview-before-apply.
+
 ## Security — 2026-12-02
 
 - Console 0.2.11 restricts navigation hashes to known pages and dispatches renderers explicitly, preventing inherited object property names from selecting a function.

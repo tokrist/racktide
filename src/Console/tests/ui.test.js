@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,compatibleSnapshotVersion,lifeState,powerState,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses} from '../Web/ui.js';
+import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,compatibleSnapshotVersion,lifeState,powerState,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,routeVlanLabel} from '../Web/ui.js';
 import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable,placeCableTooltip} from '../Web/topology.js';
 import {denseTopology} from './topology-fixtures.js';
 import {topologyStructure} from '../Web/layout.js';
@@ -290,4 +290,10 @@ test('generated redundant networks can route every cable bundle around foreign r
       assertSafeRoute(routeOrthogonalCable(start,end,obstacles),start,end,obstacles);
     }
   }
+});
+test('route labels show trunks without inventing a verified VLAN translation',()=>{
+  for(const kind of ['switch','router','firewall'])assert.equal(routeVlanLabel({kind,incomingVlan:null,outgoingVlan:null}),'Trunk');
+  assert.equal(routeVlanLabel({kind:'server'}),'—');
+  assert.equal(routeVlanLabel({kind:'router',incomingVlan:238,outgoingVlan:100}),'VLAN 238 → 100');
+  assert.equal(routeVlanLabel({kind:'switch',incomingVlan:238}),'VLAN 238');
 });

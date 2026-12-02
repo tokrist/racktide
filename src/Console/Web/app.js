@@ -1,4 +1,4 @@
-import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage} from './ui.js';
+import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel} from './ui.js';
 import {mountTopology,mediumLabel,cableRate,bundleRate,placeCableLabels} from './topology.js';
 import {topologyStructure} from './layout.js';
 import {enhanceColumnTables} from './columns.js';
@@ -7,6 +7,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pages={racks:'Racks',topology:'Topology',devices:'Devices',ipam:'Customers & IPAM',rules:'Network rules',ports:'VLAN ports',lifetime:'Lifetime'};
 let state,session,pollBusy=false,sessionAt=0,lastError='',mainStamp='',query='',expanded=false,preview,graph,portEditor;
 let modalDevice=null,modalTab='general',toastTimer,graphView;
+let ruleDeviceId=null,rulesTab='subnets',portDeviceId=null;
+const settingsSearch={rules:'',ports:''};
 const powerBusy=new Set();
 const page=()=>navigationPage(location.hash);
 const actual=()=>state?.devices.filter(d=>d.handle)??[];
@@ -53,8 +55,10 @@ function render(){
   $('#mode-banner').hidden=!messages.length;$('#mode-banner').textContent=messages.join(' ');
   if(!state?.ready){$('#stats').innerHTML='';$('#content').innerHTML='<div class="empty panel">Load your saved game. RackTide Console connects automatically.</div>';mainStamp='';return;}
   metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded]);
-  if(stamp!==mainStamp){const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});}
-  updateLive();enhanceColumnTables($('#content'),p);
+  let rebuilt=false;
+  const editingSettings=document.activeElement?.matches('[data-settings-filter]')||p==='ports'&&document.activeElement?.closest('#port-workspace');
+  if(stamp!==mainStamp&&!editingSettings){rebuilt=true;const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology')graphView=mountTopology($('#graph-viewport'),graph,{camera});}
+  updateLive();enhanceColumnTables($('#content'),p);if(rebuilt&&p==='ports'&&portEditor?.inline&&!$('#modal').open)paintVlanLists();
 }
 function renderPage(p){
   switch(p){
@@ -91,10 +95,10 @@ function renderRacks(){
   const cards=state.racks.filter(matches).map(r=>{
     const units=r.slots.length,items=actual().filter(d=>d.rackId===r.id),verified=items.filter(d=>!d.placementConflict&&!d.placementIssue),issues=items.filter(d=>d.placementConflict||d.placementIssue),used=r.slots.filter(s=>s.used).length;
     const cells=r.slots.map((s,i)=>`<span class="u-cell" style="grid-row:${i+1}">${units-i}</span><span class="slot-cell" style="grid-row:${i+1}"></span>`).join('');
-    const hardware=verified.map(d=>`<button class="rack-device ${esc(d.kind)}" data-action="device" data-id="${esc(d.id)}" style="grid-row:${d.row+1}/span ${d.height};--device-color:${/^#[0-9a-f]{6}$/i.test(d.color)?d.color:'#d8dee5'}" title="${esc(d.name)} · ${esc(place(d))}">${life(d)}<span class="rack-title">${status(d)}<span class="rack-name">${esc(d.name)}</span></span>${d.kind==='server'?`<span class="rack-customer">${esc(customer(d.customerId)?.name||'-')}</span><span class="rack-ip">${esc(ipText(d))}</span>`:''}</button>`).join('');
+    const hardware=verified.map(d=>`<div class="rack-device ${esc(d.kind)}" data-action="device" data-id="${esc(d.id)}" style="grid-row:${d.row+1}/span ${d.height};--device-color:${/^#[0-9a-f]{6}$/i.test(d.color)?d.color:'#d8dee5'}" title="${esc(d.name)} · ${esc(place(d))}">${life(d)}<span class="rack-title">${powerControl(d)}<button type="button" class="rack-name rack-open" data-action="device" data-id="${esc(d.id)}">${esc(d.name)}</button></span>${d.kind==='server'?`<span class="rack-customer">${esc(customer(d.customerId)?.name||'-')}</span><span class="rack-ip">${esc(ipText(d))}</span>`:''}</div>`).join('');
     return `<article class="rack-card" id="rack-${r.id}"><header><div><h2>${esc(r.name)}</h2><small>${esc(r.scene)} · ${units} U</small>${items.length?`<small class="rack-power-summary">${items.filter(d=>d.status==='on').length} On · ${items.filter(d=>d.status==='off').length} Off${items.some(d=>d.status==='broken')?' · '+items.filter(d=>d.status==='broken').length+' Broken':''}</small>`:''}</div><span>${Math.round(used/Math.max(1,units)*100)}%</span></header><div class="rack-rail" style="grid-template-rows:repeat(${units},22px)">${cells}${hardware}</div>${issues.length?`<div class="placement-issues"><strong>Placement needs verification</strong>${issues.map(d=>btn(esc(d.name),'device',`data-id="${esc(d.id)}"`,'text-button')).join('')}</div>`:''}<footer><span>${items.length} devices · ${units-used} free U</span><span>X ${r.x} / Z ${r.z}</span></footer></article>`;
   }).join('');
-  return panel('Rack overview',overview,`<input type="search" class="search rack-search" id="rack-search" value="${esc(query)}" placeholder="Search racks…" aria-label="Search racks" autocomplete="off">`)+`<div class="legend"><span>Healthy: game colors</span><span class="warning"><span class="warning-symbol">⚠️</span> ≤15% lifetime</span><span class="critical">🚨 Expired</span><span>💥 Broken: black</span></div><div class="rack-grid">${cards||'<div class="empty panel">No matching racks.</div>'}</div>`;
+  return panel('Rack overview',overview,`<input type="search" class="search rack-search" id="rack-search" value="${esc(query)}" placeholder="Search racks…" aria-label="Search racks" autocomplete="off">`)+`<div class="legend"><span class="warning"><span class="warning-symbol">⚠️</span> ≤15% lifetime</span><span class="critical">🚨 Expired</span><span>💥 Broken</span></div><div class="rack-grid">${cards||'<div class="empty panel">No matching racks.</div>'}</div>`;
 }
 const deviceHead=(withLife=false)=>['Device','Type','Size','Customer','IP address','Location',withLife?'EOL countdown':'Status'];
 function deviceRows(items,withLife=false){const duplicates=duplicateAddresses(state.devices);return items.map(d=>row('device',`data-id="${esc(d.id)}"`,`<td data-filter-value="${esc(d.name+' '+kindName(d.kind)+' '+(d.model||''))}"><strong>${esc(d.name)}</strong><small>${esc(d.model||kindName(d.kind))}</small></td><td>${esc(d.kind==='server'?family(d.serverType):kindName(d.kind))}</td><td data-sort-value="${esc(d.height||'')}">${d.height>0?esc(d.height+' U'):'—'}</td><td data-column-value="${esc(customer(d.customerId)?.name||'-')}">${esc(customer(d.customerId)?.name||'-')}</td><td class="mono" data-column-value="${esc(assigned(d.ip)?d.ip:'')}">${esc(assigned(d.ip)?d.ip:'—')}${duplicates.has((d.ip||'').split('.').map(Number).join('.'))?'<small class="critical" title="This address is assigned to multiple servers">Duplicate IP</small>':''}</td><td>${esc(place(d))}</td><td data-column-value="${esc(withLife?(d.status==='broken'?'Broken':duration(d.remainingSeconds)):powerState(d).label)}" data-sort-value="${esc(withLife?d.remainingSeconds:powerState(d).label)}">${withLife?life(d):powerControl(d)}</td>`)).join('');}
@@ -112,13 +116,35 @@ function renderIpam(){
   return panel('Customers',table(['Customer','Servers','Assigned IPs','Contract networks'],rows))+panel('VLAN translations',table(['Router','Source','Target'],routes));
 }
 function portSummary(p){return p.mode==='allow'?`Allow ${p.vlans.length?p.vlans.join(', '):'none'}`:p.vlans.length?`Block ${p.vlans.join(', ')}`:'Allow all VLANs';}
+function deviceChooser(items,selected,section){
+  const search=settingsSearch[section].trim().toLowerCase();
+  return `<aside class="settings-nav panel" aria-label="${section==='rules'?'Network rule':'VLAN port'} devices"><div class="settings-nav-search"><input type="search" class="search" data-settings-filter="${section}" value="${esc(settingsSearch[section])}" placeholder="Find device…" aria-label="Find ${section==='rules'?'network rule':'VLAN port'} device"></div><div class="settings-device-list">${items.map(d=>`<button type="button" class="device-choice ${d.id===selected?'active':''}" data-action="${section}-device" data-id="${esc(d.id)}" data-search="${esc((d.name+' '+kindName(d.kind)+' '+place(d)).toLowerCase())}" aria-pressed="${d.id===selected}" ${search&&!(d.name+' '+kindName(d.kind)+' '+place(d)).toLowerCase().includes(search)?'hidden':''}><strong>${esc(d.name)}</strong><small>${kindName(d.kind)} · ${esc(place(d))}</small></button>`).join('')}</div></aside>`;
+}
 function renderPorts(){
   const items=actual().filter(d=>state.ports.some(p=>p.deviceId===d.id));
-  return panel('Switch port policies',table(['Device','Type','Ports','Automatic server ports'],items.map(d=>row('ports',`data-id="${esc(d.id)}"`,`<td><strong>${esc(d.name)}</strong></td><td>${kindName(d.kind)}</td><td>${state.ports.filter(p=>p.deviceId===d.id).length}</td><td>${state.ports.filter(p=>p.deviceId===d.id&&p.automatic&&p.expectedVlan).length}</td>`)).join('')))+`<p class="muted">Server access ports follow the assigned server VLAN by default. Uplinks retain their current trunk policy. Ctrl / Shift click selects multiple ports.</p>`;
+  const d=items.find(d=>d.id===portDeviceId)||items[0];if(!d)return '<div class="empty panel">No configurable ports.</div>';
+  portDeviceId=d.id;if(!portEditor?.inline||portEditor.id!==d.id)initPortEditor(d.id,0,true);
+  const ports=state.ports.filter(p=>p.deviceId===d.id),editor=portEditorMarkup();
+  return `<div class="settings-layout">${deviceChooser(items,d.id,'ports')}<section class="panel settings-detail"><div class="panel-head"><div><h2>${esc(d.name)}</h2><p class="muted">${ports.length} ports · ${ports.filter(p=>p.peerId).length} connected · ${ports.filter(p=>p.role==='access').length} server · ${ports.filter(p=>p.role==='uplink').length} trunk</p></div></div><div id="port-workspace" class="settings-body">${editor.body}<div class="editor-actions">${editor.actions}</div></div></section></div>`;
 }
 function renderRules(){
-  return state.routers.map(r=>panel(esc(r.name),`<div class="section-title">Subnets · ASN ${r.asn}</div>`+table(['VLAN','Network'],r.subnets.map(s=>row('rule-info',`data-type="subnet" data-id="${esc(r.id)}" data-vlan="${s.vlan}"`,`<td>${s.vlan}</td><td class="mono">${esc(s.cidr)}</td>`)).join(''))+`<div class="section-title">VLAN / IP translations</div>`+table(['Source','Target'],r.routes.map(x=>row('rule-info',`data-type="route" data-id="${esc(r.id)}" data-index="${x.id}"`,`<td>VLAN ${x.sourceVlan}<small>${esc(x.sourceIp||'Entire VLAN')}</small></td><td>VLAN ${x.targetVlan}<small>${esc(x.targetIp||'Entire VLAN')}</small></td>`)).join('')),btn('Add subnet','subnet-form',`data-id="${esc(r.id)}"`)+btn('Add translation','route-form',`data-id="${esc(r.id)}"`)))
-    .join('')+state.firewalls.map(f=>panel(esc(f.name),table(['Action','Source','Destination','Protocol / port','Direction'],f.rules.map(x=>row('rule-info',`data-type="firewall" data-id="${esc(f.id)}" data-index="${x.index}"`,`<td>${badge(x.allow?'ALLOW':'DENY',x.allow?'healthy':'critical')}<small>${x.port<0?'All physical ports':'Physical port '+(x.port+1)}</small></td><td>${esc(x.source||'Any address')}</td><td>${esc(x.destination||'Any address')}</td><td>${esc(x.protocol)} / ${x.networkPort||'any'}</td><td>${x.bidirectional?'Bidirectional':'One way'}</td>`)).join('')),btn('Add rule','firewall-form',`data-id="${esc(f.id)}"`))).join('')||'<div class="empty panel">No routers or firewalls in this saved game.</div>';
+  const items=actual().filter(d=>state.routers.some(r=>r.id===d.id)||state.firewalls.some(f=>f.id===d.id));
+  const d=items.find(d=>d.id===ruleDeviceId)||items[0];if(!d)return '<div class="empty panel">No routers or firewalls in this saved game.</div>';ruleDeviceId=d.id;
+  const r=state.routers.find(r=>r.id===d.id),f=state.firewalls.find(f=>f.id===d.id);let body,actions,tabs='';
+  if(r){
+    tabs=`<div class="settings-tabs" role="group" aria-label="Router rule type">${btn('Subnets · '+r.subnets.length,'rules-tab','data-tab="subnets"',rulesTab==='subnets'?'active':'')}${btn('VLAN translations · '+r.routes.length,'rules-tab','data-tab="translations"',rulesTab==='translations'?'active':'')}</div>`;
+    if(rulesTab==='translations'){
+      body=table(['Source VLAN / network','Target VLAN / network'],r.routes.map(x=>row('rule-info',`data-type="route" data-id="${esc(r.id)}" data-index="${x.id}"`,`<td>VLAN ${x.sourceVlan}<small>${esc(x.sourceIp||'Entire VLAN')}</small></td><td>VLAN ${x.targetVlan}<small>${esc(x.targetIp||'Entire VLAN')}</small></td>`)).join(''));
+      actions=btn('Add translation','route-form',`data-id="${esc(r.id)}"`,'primary');
+    }else{
+      body=table(['VLAN','Network'],r.subnets.map(s=>row('rule-info',`data-type="subnet" data-id="${esc(r.id)}" data-vlan="${s.vlan}"`,`<td>${s.vlan}</td><td class="mono">${esc(s.cidr)}</td>`)).join(''));
+      actions=btn('Add subnet','subnet-form',`data-id="${esc(r.id)}"`,'primary');
+    }
+  }else{
+    body=table(['Action','Source','Destination','Protocol / port','Direction'],f.rules.map(x=>row('rule-info',`data-type="firewall" data-id="${esc(f.id)}" data-index="${x.index}"`,`<td>${badge(x.allow?'ALLOW':'DENY',x.allow?'healthy':'critical')}<small>${x.port<0?'All ports':'Port '+(x.port+1)}</small></td><td>${esc(x.source||'Any address')}</td><td>${esc(x.destination||'Any address')}</td><td>${esc(x.protocol)} / ${x.networkPort||'any'}</td><td>${x.bidirectional?'Both ways':'One way'}</td>`)).join(''));
+    actions=btn('Add firewall rule','firewall-form',`data-id="${esc(f.id)}"`,'primary');
+  }
+  return `<div class="settings-layout">${deviceChooser(items,d.id,'rules')}<section class="panel settings-detail"><div class="panel-head"><div><h2>${esc(d.name)}</h2><p class="muted">${kindName(d.kind)}${r?' · ASN '+r.asn:''} · ${esc(place(d))}</p></div>${actions}</div>${tabs}${body}</section></div>`;
 }
 function renderTopology(){
   graph=topology(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,{query});
@@ -194,7 +220,7 @@ function paintAllocationRoute(){
     return `<g class="route-connection"><title>${esc(byId.get(edge.source).name+' → '+byId.get(edge.target).name+' · '+label+' · '+capacity)}</title><path d="${position.d}" stroke="${color}" class="route-cable"/>${position.arrow?`<polygon points="${position.arrow}" fill="${color}"/>`:''}<g class="route-edge-label"><text y="0" class="route-cable-type">${esc(label)}</text><text y="19" class="route-cable-speed">${esc(capacity)}</text></g></g>`;
   }).join('');
   const nodes=route.nodes.map((node,i)=>{
-    const p=layout.positions[i],vlan=node.incomingVlan==null?(node.outgoingVlan==null?'VLAN unknown':'VLAN '+node.outgoingVlan):`VLAN ${node.incomingVlan}${node.outgoingVlan==null?' → Unknown':node.incomingVlan!==node.outgoingVlan?' → '+node.outgoingVlan:''}`;
+    const p=layout.positions[i],vlan=routeVlanLabel(node);
     const attrs=node.kind==='customer'?`data-action="customer" data-id="${node.customerId}"`:device(node.id)?`data-action="device" data-id="${esc(node.id)}"`:'';
     return `<li style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px"><${attrs?'button':'div'} ${attrs} class="route-node" data-route-index="${i}" title="${esc(node.name)}"><strong class="route-node-name">${esc(node.name)}</strong><span class="route-node-meta">${kindName(node.kind)} · ${esc(vlan)}</span><span class="route-node-state">${status({id:node.id,kind:node.kind,status:node.power.value})}${hasLife(node)||node.status==='broken'?`<span class="route-node-eol">EOL ${life(node)}</span>`:''}</span></${attrs?'button':'div'}></li>`;
   }).join('');
@@ -217,20 +243,26 @@ function showPreview(data){
   modal(s.type==='allocation'?'Review assignment':s.title||'Review change',s.type==='allocation'?titleOf(s.allocation.serverId)+' · Pending change':s.device||'Apply to the running game',body+'<p class="muted">This preview expires after 60 seconds. Configuration is checked again before applying.</p>',btn('Cancel','close')+btn(s.type==='unassignment'?'Remove assignment':'Apply change','apply','',s.type==='unassignment'?'power-stop':'primary'));
   paintAllocationRoute();
 }
-function openPorts(id,selected=0){
+function initPortEditor(id,selected=0,inline=false){
   const ports=state.ports.filter(p=>p.deviceId===id);if(!ports.length)return;
-  const p=ports.find(p=>p.port===Number(selected))||ports[0];portEditor={id,selected:new Set([p.port]),anchor:p.port,draft:{mode:p.mode,vlans:[...p.vlans],automatic:p.automatic&&p.role==='access'},search:''};
-  paintPorts();
+  const p=ports.find(p=>p.port===Number(selected))||ports[0];portEditor={id,inline,selected:new Set([p.port]),anchor:p.port,draft:{mode:p.mode,vlans:[...p.vlans],automatic:p.automatic&&p.role==='access'},search:''};
 }
-function paintPorts(){
+function openPorts(id,selected=0){initPortEditor(id,selected);paintPorts();}
+function portEditorMarkup(){return paintPorts(true);}
+function portHost(){return portEditor?.inline?$('#port-workspace'):$('#modal-content');}
+function paintPorts(markupOnly=false){
   const e=portEditor,ports=state.ports.filter(p=>p.deviceId===e.id),selected=ports.filter(p=>e.selected.has(p.port)),expected=[...new Set(selected.map(p=>p.expectedVlan))];
   const canAuto=selected.length>0&&selected.every(p=>p.role==='access')&&expected.length===1&&!!expected[0];
   if(!canAuto)e.draft.automatic=false;
   if(e.draft.automatic){e.draft.mode='allow';e.draft.vlans=[expected[0]];}
-  const grid=ports.map(p=>`<button class="port-cell ${e.selected.has(p.port)?'selected':''} ${p.role}" data-action="select-port" data-port="${p.port}" title="Port ${p.port+1} · ${esc(titleOf(p.peerId))} · ${esc(p.media)} · ${rate(p.speedGbps)}"><strong>${p.port+1}</strong><small>${p.role==='access'?'Server':p.role==='uplink'?'Uplink':'Free'}</small></button>`).join('');
+  const grid=ports.map(p=>`<button class="port-cell ${e.selected.has(p.port)?'selected':''} ${p.role}" data-action="select-port" data-port="${p.port}" title="Port ${p.port+1} · ${esc(titleOf(p.peerId))} · ${esc(p.media)} · ${rate(p.speedGbps)}"><strong>${p.port+1}</strong><small>${p.role==='access'?'Server':p.role==='uplink'?'Trunk':'Free'}</small></button>`).join('');
   const selectedRows=table(['Port','Connected device','Media / capacity','Current policy'],selected.map(p=>row('device',`data-id="${esc(p.peerId||e.id)}"`,`<td>${p.port+1}</td><td>${esc(titleOf(p.peerId))}</td><td>${esc(p.media)} · ${rate(p.speedGbps)}</td><td>${esc(portSummary(p))}</td>`)).join(''));
-  modal('VLAN ports',titleOf(e.id),`<div class="port-grid">${grid}</div><p class="muted">Ctrl / Shift click selects multiple ports. Changes below are staged until applied.</p>${selectedRows}<div class="port-editor"><div class="toolbar"><label class="check"><input id="automatic-policy" type="checkbox" ${e.draft.automatic?'checked':''} ${canAuto?'':'disabled'}>Follow assigned server VLAN${canAuto?' '+expected[0]:''}</label><select id="policy-mode" aria-label="Policy mode" ${e.draft.automatic?'disabled':''}>${options([['allow','Allow selected; block all other VLANs'],['deny','Block selected; allow all other VLANs']],e.draft.mode)}</select></div><div id="vlan-editor"></div></div><div id="form-error" role="alert"></div>`,btn('Close','close')+btn('Review policy','review-policy',state.readOnly||!selected.length?'disabled':'','primary'));
-  paintVlanLists();
+  const body=`<div class="port-grid">${grid}</div><p class="muted">Select ports · Ctrl adds ports · Shift selects a range</p>${selectedRows}<div class="port-editor"><div class="toolbar">${canAuto?`<label class="check"><input id="automatic-policy" type="checkbox" ${e.draft.automatic?'checked':''}>Follow server VLAN ${expected[0]}</label>`:''}<select id="policy-mode" aria-label="Policy mode" ${e.draft.automatic?'disabled':''}>${options([['allow','Allow selected VLANs only'],['deny','Block selected VLANs only']],e.draft.mode)}</select></div><div id="vlan-editor"></div></div><div id="form-error" role="alert"></div>`;
+  const actions=btn('Review policy','review-policy',state.readOnly||!selected.length?'disabled':'','primary');
+  if(markupOnly)return {body,actions};
+  if(e.inline&&$('#port-workspace'))$('#port-workspace').innerHTML=body+`<div class="editor-actions">${actions}</div>`;
+  else modal('VLAN ports',titleOf(e.id),body,btn('Close','close')+actions);
+  paintVlanLists();enhanceColumnTables(portHost(),'port-editor');
 }
 function vlanUniverse(){
   const e=portEditor,values=new Map((state.vlans||[]).map(v=>[v.id,v.name]));for(const v of e.draft.vlans)if(!values.has(v))values.set(v,'');
@@ -238,10 +270,10 @@ function vlanUniverse(){
   return [...values].filter(([id,name])=>!search||`${id} ${name}`.toLowerCase().includes(search)).sort((a,b)=>a[0]-b[0]);
 }
 function paintVlanLists(){
-  const e=portEditor;if(!$('#vlan-editor'))return;
+  const e=portEditor,editor=portHost()?.querySelector('#vlan-editor');if(!editor)return;
   const values=vlanUniverse(),chips=allow=>values.filter(([id])=>allows(e.draft,id)===allow).map(([id,name])=>`<button class="vlan-chip" draggable="${!e.draft.automatic}" data-action="move-vlan" data-vlan="${id}" data-allow="${!allow}" ${e.draft.automatic?'disabled':''}><strong>VLAN ${id}</strong><small>${esc(name||'Unnamed VLAN')}</small></button>`).join('');
   const denied=e.draft.mode==='allow'?4094-e.draft.vlans.length:e.draft.vlans.length;
-  $('#vlan-editor').innerHTML=`<input id="vlan-search" class="search" value="${esc(e.search)}" placeholder="Search VLAN / customer, or enter VLAN 1–4094" aria-label="VLAN search"><p class="muted">${4094-denied} VLANs allowed · ${denied} blocked. Showing known VLANs and the ID you search for. Click or drag a VLAN to move it.</p><div class="vlan-lists"><div class="vlan-list" data-drop-allow="true"><h3>Allowed</h3><div>${chips(true)||'<p class="muted">No matching VLANs.</p>'}</div></div><div class="vlan-list" data-drop-allow="false"><h3>Blocked</h3><div>${chips(false)||'<p class="muted">No matching VLANs.</p>'}</div></div></div>`;
+  editor.innerHTML=`<input id="vlan-search" class="search" value="${esc(e.search)}" placeholder="Find VLAN or customer…" aria-label="VLAN search"><p class="muted">${4094-denied} allowed · ${denied} blocked · Click or drag to move</p><div class="vlan-lists"><div class="vlan-list" data-drop-allow="true"><h3>Allowed</h3><div>${chips(true)||'<p class="muted">No matching VLANs.</p>'}</div></div><div class="vlan-list" data-drop-allow="false"><h3>Blocked</h3><div>${chips(false)||'<p class="muted">No matching VLANs.</p>'}</div></div></div>`;
 }
 async function requestPreview(path,body){try{showPreview(await api(path,body));}catch(e){if($('#form-error'))$('#form-error').textContent=e.message;else toast(e.message,true);}}
 function jumpRack(id){if(page()!=='racks'){query='';location.hash='racks';render();}else if(!document.getElementById('rack-'+id)){query='';render();}$('#modal').close();const el=document.getElementById('rack-'+id);el?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});el?.classList.add('highlight');setTimeout(()=>el?.classList.remove('highlight'),2500);}
@@ -253,6 +285,9 @@ document.addEventListener('click',async event=>{
     else if(action==='navigate'){location.hash=el.dataset.page;}
     else if(action==='rack')jumpRack(id);
     else if(action==='device')openDevice(id);
+    else if(action==='rules-device'){ruleDeviceId=id;mainStamp='';render();}
+    else if(action==='rules-tab'){rulesTab=el.dataset.tab;mainStamp='';render();}
+    else if(action==='ports-device'){portDeviceId=id;initPortEditor(id,0,true);mainStamp='';render();}
     else if(action==='choose-customer')chooseCustomer(id);
     else if(action==='device-power'){
       if(powerBusy.has(id))return;powerBusy.add(id);el.disabled=true;updateLive();
@@ -300,7 +335,7 @@ document.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&!list.hidden){event.preventDefault();const item=list.querySelector('[aria-selected="true"]');if(item)chooseCustomer(item.dataset.id);return;}
     if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();list.hidden=true;input.setAttribute('aria-expanded','false');return;}
   }
-  if(event.target.id==='rack-search'&&event.key==='Enter'){event.preventDefault();const q=query.trim().toLowerCase(),found=state.racks.find(r=>r.name.toLowerCase()===q)||state.racks.find(r=>r.name.toLowerCase().includes(q));if(found)jumpRack(found.id);return;}const el=event.target.closest('tr[data-action],g[data-action]');if(el&&event.target===el&&['Enter',' '].includes(event.key)){event.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}));}
+  if(event.target.id==='rack-search'&&event.key==='Enter'){event.preventDefault();const q=query.trim().toLowerCase(),found=state.racks.find(r=>r.name.toLowerCase()===q)||state.racks.find(r=>r.name.toLowerCase().includes(q));if(found)jumpRack(found.id);return;}const el=event.target.closest('tr[data-action],g[data-action],.rack-device[data-action]');if(el&&event.target===el&&['Enter',' '].includes(event.key)){event.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}));}
 });
 document.addEventListener('submit',async event=>{
   const form=event.target;if(!['allocate-form','rule-form','cable-media-form'].includes(form.id))return;event.preventDefault();
@@ -322,8 +357,9 @@ document.addEventListener('submit',async event=>{
 });
 document.addEventListener('input',event=>{
   const el=event.target;
-  if(el.id==='search'||el.id==='rack-search'){const pos=el.selectionStart,id=el.id;query=el.value;render();const next=document.getElementById(id);next?.focus({preventScroll:true});next?.setSelectionRange(pos,pos);}
-  else if(el.id==='vlan-search'){const pos=el.selectionStart;portEditor.search=el.value;paintVlanLists();$('#vlan-search').focus();$('#vlan-search').setSelectionRange(pos,pos);}
+  if(el.dataset.settingsFilter){settingsSearch[el.dataset.settingsFilter]=el.value;const q=el.value.trim().toLowerCase();el.closest('.settings-nav').querySelectorAll('.device-choice').forEach(button=>button.hidden=!button.dataset.search.includes(q));}
+  else if(el.id==='search'||el.id==='rack-search'){const pos=el.selectionStart,id=el.id;query=el.value;render();const next=document.getElementById(id);next?.focus({preventScroll:true});next?.setSelectionRange(pos,pos);}
+  else if(el.id==='vlan-search'){const pos=el.selectionStart;portEditor.search=el.value;paintVlanLists();const input=portHost().querySelector('#vlan-search');input.focus();input.setSelectionRange(pos,pos);}
   else if(el.id==='customer-search'){const matches=state.customers.filter(c=>c.name.toLowerCase()===el.value.trim().toLowerCase());$('#customer-choice-value').value=matches.length===1?matches[0].id:'';el.setCustomValidity(matches.length===1?'':'Choose a customer from the list.');paintCustomerChoices();}
 });
 document.addEventListener('change',event=>{
@@ -336,7 +372,6 @@ document.addEventListener('change',event=>{
 document.addEventListener('dragstart',event=>{const el=event.target.closest('[data-vlan]');if(!el||portEditor?.draft.automatic){event.preventDefault();return;}event.dataTransfer.setData('text/plain',el.dataset.vlan);event.dataTransfer.effectAllowed='move';});
 document.addEventListener('dragover',event=>{if(event.target.closest('[data-drop-allow]')&&!portEditor?.draft.automatic){event.preventDefault();event.dataTransfer.dropEffect='move';}});
 document.addEventListener('drop',event=>{const target=event.target.closest('[data-drop-allow]');if(!target||portEditor?.draft.automatic)return;event.preventDefault();const vlan=Number(event.dataTransfer.getData('text/plain'));if(Number.isInteger(vlan)&&vlan>=1&&vlan<=4094){portEditor.draft=moveVlan(portEditor.draft,vlan,target.dataset.dropAllow==='true');paintVlanLists();}});
-$('#export').addEventListener('click',()=>{if(!state?.ready)return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rackpilot-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);});
 window.addEventListener('hashchange',()=>{query='';mainStamp='';render();});
 window.addEventListener('focus',poll);
 window.addEventListener('resize',paintAllocationRoute);
