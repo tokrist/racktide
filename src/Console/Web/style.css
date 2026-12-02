@@ -134,3 +134,4 @@ html{scrollbar-gutter:stable}
 
 .brand{display:flex;align-items:center;gap:8px}.brand img{object-fit:contain;flex:none}.brand span{line-height:1.1}.brand small{display:block;font-size:.73rem;font-weight:450;letter-spacing:.04em;margin-top:5px;color:#a8b8cd}
 .bundle-annotation{pointer-events:none}.bundle-annotation.expanded{opacity:0}.bundle-leader{fill:none;stroke:#8b9db2;stroke-width:1;opacity:.65;pointer-events:none;vector-effect:non-scaling-stroke}
+.graph-connection[data-routed=true] :is(.bundle-path,.cable-path){stroke-linejoin:round;stroke-linecap:round}.graph-connection[data-routing-status=blocked] .bundle-path{stroke:var(--warning);stroke-dasharray:3 4}.routing-note{position:absolute;left:12px;top:12px;max-width:420px;padding:8px 12px;border:1px solid var(--warning);background:var(--surface,#fff);color:var(--warning);border-radius:4px;font-size:.8rem;pointer-events:none}

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Console 0.2.11
+
+- Routes obstructed physical cable connections around device faces and unrelated rack outlines using cached orthogonal paths. Both physical endpoints and redundant cables are retained.
+- Expanding an obstructed bundle uses individually routed cable lanes; unobstructed connections retain their straight-line expansion. Dragging remains responsive and routes are recalculated when a device is released.
+- Fit view includes routed detours. When manually overlapping devices leave no clear route, endpoint stubs and a message identify the need for more space.
+- Prevents stale logical network records from recreating removed or replaced equipment as phantom Unknown switches. Physical inventory remains authoritative, including powered-off devices; referenced external and patch-panel endpoints retain their fallback records.
+
 ## Console update — 2026-12-02
 
 ### Console 0.2.10

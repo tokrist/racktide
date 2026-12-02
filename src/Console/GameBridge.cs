@@ -85,7 +85,7 @@ public static partial class GameBridge
     public sealed record State(bool Ready, string Stamp, string Scene, List<RackRow> Racks, List<DeviceRow> Devices,
         List<CustomerRow> Customers, List<RouterRow> Routers, List<FirewallRow> Firewalls, List<PortRow> Ports, List<LinkRow> Links)
     {
-        public string Version { get; init; } = "0.2.10";
+        public string Version { get; init; } = "0.2.11";
         public long CapturedAt { get; init; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         public bool Paused { get; init; }
         public bool ReadOnly { get; init; }

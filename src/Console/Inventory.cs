@@ -335,13 +335,17 @@ public static partial class GameBridge
         var ids = devices.Select(x => x.Id).ToHashSet();
         foreach (var customerPort in physicalCustomers.Values)
         { if (ids.Add(customerPort.Id)) devices.Add(customerPort); yield return 0; }
+        var referencedIds = links.SelectMany(x => new[] { x.Source, x.Target }).ToHashSet(StringComparer.Ordinal);
         if (map.devices != null) foreach (var entry in map.devices)
         {
-            if (string.IsNullOrWhiteSpace(entry.Key) || !ids.Add(entry.Key)) continue;
+            if (string.IsNullOrWhiteSpace(entry.Key) || ids.Contains(entry.Key)) continue;
             var kind = map.IsInternetDevice(entry.Key) ? "internet" : entry.Value.Type == CableLink.TypeOfLink.Base ? "customer" : entry.Value.Type == CableLink.TypeOfLink.PatchPanel ? "patchpanel" : entry.Value.Type.ToString().ToLowerInvariant();
+            if (!Domain.IncludeNetworkFallback(kind, referencedIds.Contains(entry.Key))) { yield return 0; continue; }
+            ids.Add(entry.Key);
             var name = kind == "customer" ? customers.FirstOrDefault(x => x.Id == entry.Value.CustomerID)?.Name : null;
             devices.Add(new DeviceRow { Id = entry.Key, Name = name ?? Name(entry.Key), Kind = kind, CustomerId = entry.Value.CustomerID }); yield return 0;
         }
+        links.RemoveAll(x => !ids.Contains(x.Source) || !ids.Contains(x.Target));
         captureStage = "port policies";
         foreach (var sw in nativeSwitches) for (var index = 0; index < sw.PortCount; index++)
         {
