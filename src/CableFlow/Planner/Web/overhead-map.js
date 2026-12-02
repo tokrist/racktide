@@ -1,4 +1,27 @@
-(() => {
+const CableFlowMapGeometry=(() => {
+  const project=p=>({x:p.x*20,y:-p.z*20});
+  function spine(box){
+    const c={x:box.x+box.w/2,y:box.y+box.h/2};
+    if(box.w<.01&&box.h<.01)return [{x:c.x-.3,y:c.y},{x:c.x+.3,y:c.y}];
+    return box.w>=box.h?[{x:box.x,y:c.y},{x:box.x+box.w,y:c.y}]:[{x:c.x,y:box.y},{x:c.x,y:box.y+box.h}];
+  }
+  function lanePoints(lane){
+    const pts=lane.points.map(project);
+    if(pts.length&&pts.every(p=>Math.hypot(p.x-pts[0].x,p.y-pts[0].y)<.01))return [{x:pts[0].x-.3,y:pts[0].y},{x:pts[0].x+.3,y:pts[0].y}];
+    return pts;
+  }
+  function distance(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));return (p.x-a.x-t*dx)**2+(p.y-a.y-t*dy)**2;}
+  function hit(items,p,tolerance,points){
+    let best=null,closest=tolerance*tolerance;
+    for(const item of items){const line=points(item);for(let i=1;i<line.length;i++){const d=distance(p,line[i-1],line[i]);if(d<=closest){closest=d;best=item;}}}
+    return best;
+  }
+  // The overview height is a section filter. Inspection must retain every
+  // real lane of the selected piece, including lower outside anchor rows.
+  const lanes=(world,section)=>(world?.lanes||[]).filter(l=>l.sectionId===section);
+  return {project,spine,lanePoints,hit,lanes};
+})();
+if(typeof document!=='undefined')(() => {
   'use strict';
   const svg=$('#wiring-canvas'),panel=svg.closest('.canvas-surface');
   const toolbar=document.createElement('div');toolbar.className='overhead-controls';
@@ -6,7 +29,7 @@
   document.querySelector('.canvas-toolbar .canvas-controls').before(toolbar);
   const tip=document.createElement('div');tip.className='overhead-tooltip';tip.hidden=true;panel.append(tip);
   let captured,models=[],heights=[],height=null,allModels=[],camera={x:0,y:0,s:1},size={w:1,h:1},home,drag,returnCamera=null,hovered='',sectionRows=new Map();
-  const point=p=>({x:p.x*20,y:-p.z*20});
+  const point=CableFlowMapGeometry.project;
   const bounds=points=>({x:Math.min(...points.map(p=>p.x)),y:Math.min(...points.map(p=>p.y)),w:Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x)),h:Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y))});
   function prepare(){
     if(captured===world)return false;captured=world;
@@ -20,11 +43,12 @@
   }
   function updateHeights(){
     const values=[...heights];if(height!=='all'&&!values.some(([h])=>h===height))values.push([height,0]);
-    $('#overhead-height').innerHTML=options([['all','All heights'],...values.map(([h])=>[h,h+' m'])],height);
+    $('#overhead-height').innerHTML=options([...(selectedSection?[['piece','All piece lanes']]:[]),['all','All heights'],...values.map(([h])=>[h,h+' m'])],selectedSection?'piece':height);
+    $('#overhead-height').disabled=!!selectedSection;
   }
   function filter(){
     const allowed=p=>height==='all'||Math.abs(p.y-Number(height))<=.08;
-    models=allModels.flatMap(s=>{const holders=s.holders.filter(allowed),segments=s.segments.filter(([a,b])=>allowed(a)&&allowed(b)).map(pair=>pair.map(point));if(!holders.length)return [];const points=holders.map(point);return [{...s,points,segments,box:bounds(points)}];});
+    models=allModels.flatMap(s=>{const visible=p=>s.id===selectedSection||allowed(p),holders=s.holders.filter(visible),segments=s.segments.filter(([a,b])=>visible(a)&&visible(b)).map(pair=>pair.map(point));if(!holders.length)return [];const points=holders.map(point);return [{...s,points,segments,box:bounds(points)}];});
     sectionRows=new Map(models.map(s=>[s.id,s]));
     const points=[...models.flatMap(s=>s.points),...world.racks.map(r=>point(r.position)),...world.devices.filter(d=>!d.rackId).map(d=>point(d.position))];home=points.length?bounds(points):world.racks.length?bounds(world.racks.map(r=>point(r.position))):{x:0,y:0,w:100,h:100};
     $('#overhead-count').textContent=`${models.length} physical sections`;
@@ -34,14 +58,13 @@
   // Detailed geometry remains available for the selected section on zoom-in;
   // this representation never changes the planner's physical routing graph.
   function paths(s,detail=false){
-    const b=s.box,c={x:b.x+b.w/2,y:b.y+b.h/2};
-    const segments=detail?s.segments:b.w>=b.h?[[{x:b.x,y:c.y},{x:b.x+b.w,y:c.y}]]:[[{x:c.x,y:b.y},{x:c.x,y:b.y+b.h}]];
+    const segments=detail?s.segments:[CableFlowMapGeometry.spine(s.box)];
     return segments.map(([a,b])=>`M${a.x} ${a.y}L${b.x} ${b.y}`).join(' ');
   }
-  function lanePath(lane){const pts=lane.points.map(point);if(pts.every(p=>Math.hypot(p.x-pts[0].x,p.y-pts[0].y)<.01))return `M${pts[0].x-.3} ${pts[0].y}h.6`;return pts.map((p,i)=>`${i?'L':'M'}${p.x} ${p.y}`).join(' ');}
-  function detailedLanes(){return (world?.lanes||[]).filter(l=>l.sectionId===selectedSection&&(height==='all'||l.points.some(p=>Math.abs(p.y-Number(height))<=.08)));}
+  function lanePath(lane){return CableFlowMapGeometry.lanePoints(lane).map((p,i)=>`${i?'L':'M'}${p.x} ${p.y}`).join(' ');}
+  function detailedLanes(){return CableFlowMapGeometry.lanes(world,selectedSection);}
   function render(){
-    if(!world)return;const changed=prepare();filter();
+    if(!world)return;const changed=prepare();filter();updateHeights();
     const ui=window.CableFlowWorkspace?.selection()||{entities:[]},source=ports().get(ui.a)?.deviceId,destination=ports().get(ui.b)?.deviceId;
     const rackMarkup=ui.entities.map(r=>{
       const p=point(r.position),dev=world.devices.filter(d=>d.rackId===r.id||'@'+d.id===r.id),match=!ui.search||(r.name+' '+dev.map(d=>d.name+' '+d.model).join(' ')).toLowerCase().includes(ui.search);
@@ -51,15 +74,15 @@
     const pp=ports(),hh=new Map(world.holders.map(h=>[h.id,h]));
     const wires=draft.length?draft:state.plan?.wires||[];
     const wireMarkup=wires.map(w=>{const a=pp.get(w.a),b=pp.get(w.b);if(!a||!b)return '';const path=[a.position,...(w.holders||w.via||[]).map(id=>hh.get(id)?.position).filter(Boolean),b.position].map(point);return `<path class="map-planned-wire ${draft.length?'draft':''}" stroke="${esc(/^#[0-9a-f]{6}$/i.test(w.color)?w.color:'#8ab9f2')}" d="${path.map((p,i)=>`${i?'L':'M'}${p.x} ${p.y}`).join(' ')}"/>`;}).join('');
-    const pieceMarkup=models.map(piece=>{const b=piece.box,match=!ui.search||(piece.name+' '+piece.position.x.toFixed(2)+' '+piece.position.z.toFixed(2)).toLowerCase().includes(ui.search);return `<g class="physical-overhead ${piece.id===selectedSection?'selected':''} ${match?'':'dim'}" data-physical-section="${esc(piece.id)}" role="button" tabindex="0" aria-label="Inspect overhead ${esc(piece.name)}"><rect class="tray-outline" x="${b.x-1}" y="${b.y-1}" width="${Math.max(2,b.w+2)}" height="${Math.max(2,b.h+2)}" rx=".5"/><path d="${paths(piece)}"/><title>${esc(piece.name)}</title></g>`;}).join('');
-    svg.innerHTML=`<g class="overhead-world">${pieceMarkup}${wireMarkup}<g class="overhead-lanes">${detailedLanes().map(l=>`<g class="physical-lane ${l.id===selectedLane?'selected':''}" data-lane-role="${esc(state.rules?.[l.id]?.role||state.rules?.[l.sectionId]?.role||'Any')}" data-physical-lane="${esc(l.id)}" role="button" tabindex="0" aria-label="Select ${esc(l.name)}"><path d="${lanePath(l)}"/><text x="${point(l.points.at(-1)).x}" y="${point(l.points.at(-1)).y}" dy="-0.8em">${esc(l.name.replace('Lane ',''))}</text><title>${esc(l.name)}</title></g>`).join('')}</g>${rackMarkup}</g>`;
+    const pieceMarkup=models.map(piece=>{const match=!ui.search||(piece.name+' '+piece.position.x.toFixed(2)+' '+piece.position.z.toFixed(2)).toLowerCase().includes(ui.search),d=paths(piece);return `<g class="physical-overhead ${piece.id===selectedSection?'selected':''} ${match?'':'dim'}" data-physical-section="${esc(piece.id)}" role="button" tabindex="0" aria-label="Inspect overhead ${esc(piece.name)}"><path class="overhead-hit" d="${d}"/><path class="overhead-spine" d="${d}"/><title>${esc(piece.name)}</title></g>`;}).join('');
+    svg.innerHTML=`<g class="overhead-world">${pieceMarkup}${wireMarkup}${rackMarkup}<g class="overhead-lanes">${detailedLanes().map(l=>{const d=lanePath(l);return `<g class="physical-lane ${l.id===selectedLane?'selected':''}" data-lane-role="${esc(state.rules?.[l.id]?.role||state.rules?.[l.sectionId]?.role||'Any')}" data-physical-lane="${esc(l.id)}" role="button" tabindex="0" aria-label="Select ${esc(l.name)}"><path class="lane-hit" d="${d}"/><path class="lane-line" d="${d}"/><text x="${point(l.points.at(-1)).x}" y="${point(l.points.at(-1)).y}" dy="-0.8em">${esc(l.name.replace('Lane ',''))}</text><title>${esc(l.name)}</title></g>`;}).join('')}</g></g>`;
     $('#canvas-wire-count').textContent=wires.length?`${wires.length} ${draft.length?'draft':'previewed'} cable${wires.length===1?'':'s'}`:'';
     window.CableFlowWorkspace?.showOverhead(!!selectedSection);
     if(changed)fit();else draw();
   }
   function draw(){
     svg.querySelector('.overhead-world')?.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.s})`);
-    svg.querySelectorAll('.physical-overhead').forEach(g=>{g.classList.toggle('hovered',g.dataset.physicalSection===hovered);const s=sectionRows.get(g.dataset.physicalSection);if(s)g.querySelector('path').setAttribute('d',paths(s));});
+    svg.querySelectorAll('.physical-overhead').forEach(g=>g.classList.toggle('hovered',g.dataset.physicalSection===hovered));
     svg.querySelectorAll('.physical-lane text').forEach(t=>t.style.fontSize=(12/camera.s)+'px');
     $('#canvas-scale').textContent=Math.round(camera.s*100)+'%';svg.querySelectorAll('.map-rack text').forEach(t=>{t.style.fontSize=(Math.min(12,Math.max(7,camera.s*5))/camera.s)+'px';t.style.visibility=camera.s<.9?'hidden':'';});
     const laneGroup=svg.querySelector('.overhead-lanes');if(laneGroup)laneGroup.style.display=selectedSection?'':'none';
@@ -68,33 +91,25 @@
   function fit(){if(home)frame(home);}
   function zoom(factor,x=size.w/2,y=size.h/2){const next=Math.max(.15,Math.min(40,camera.s*factor)),r=next/camera.s;camera.x=x-(x-camera.x)*r;camera.y=y-(y-camera.y)*r;camera.s=next;draw();}
   function focus(id){
-    if(!returnCamera)returnCamera={...camera,height};prepare();const lane=world.lanes?.find(l=>l.id===selectedLane);if(lane&&height!=='all'&&!lane.points.some(p=>Math.abs(p.y-Number(height))<=.08)){height=(Math.round(lane.points[0].y*10)/10).toFixed(1);updateHeights();render();}let model=sectionRows.get(id);
+    if(!returnCamera)returnCamera={...camera,height};prepare();let model=sectionRows.get(id);
     if(!model){const original=allModels.find(s=>s.id===id);if(!original?.holders.length)return;const bins=new Map();for(const p of original.holders){const h=(Math.round(p.y*10)/10).toFixed(1);bins.set(h,(bins.get(h)||0)+1);}height=[...bins].sort((a,b)=>b[1]-a[1])[0][0];updateHeights();render();model=sectionRows.get(id);}
     if(model)frame(model.box,32,8,1);
   }
   function clear(restore=true){const saved=returnCamera;returnCamera=null;selectedSection='';selectedLane='';hovered='';tip.hidden=true;$('#section-title').textContent='Select an overhead piece';$('#section-editor').replaceChildren();window.CableFlowWorkspace?.showOverhead(false);if(restore&&saved){height=saved.height;updateHeights();}render();if(restore){if(saved){camera={x:saved.x,y:saved.y,s:saved.s};draw();}else fit();}}
   function nearest(x,y){
-    const p={x:(x-camera.x)/camera.s,y:(y-camera.y)/camera.s},tolerance=8/camera.s;let best=null,distance=tolerance*tolerance;
-    for(const s of models){if(p.x<s.box.x-tolerance||p.x>s.box.x+s.box.w+tolerance||p.y<s.box.y-tolerance||p.y>s.box.y+s.box.h+tolerance)continue;
-      const box=s.box,centre={x:box.x+box.w/2,y:box.y+box.h/2},inside=p.x>=box.x&&p.x<=box.x+box.w&&p.y>=box.y&&p.y<=box.y+box.h;
-      if(inside){const d=((p.x-centre.x)**2+(p.y-centre.y)**2)*.001;if(d<distance){distance=d;best=s;}}
-      for(const [a,b]of s.segments){const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1))),d=(p.x-a.x-t*dx)**2+(p.y-a.y-t*dy)**2;if(d<distance){distance=d;best=s;}}
-    }return best;
+    return CableFlowMapGeometry.hit(models,{x:(x-camera.x)/camera.s,y:(y-camera.y)/camera.s},7/camera.s,s=>CableFlowMapGeometry.spine(s.box));
   }
   function nearestLane(x,y){
-    if(!selectedSection)return null;
-    const p={x:(x-camera.x)/camera.s,y:(y-camera.y)/camera.s};let best=null,distance=(7/camera.s)**2;
-    for(const lane of detailedLanes())for(let i=1;i<lane.points.length;i++){const a=point(lane.points[i-1]),b=point(lane.points[i]),dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1))),d=(p.x-a.x-t*dx)**2+(p.y-a.y-t*dy)**2;if(d<distance){distance=d;best=lane;}}
-    return best;
+    return CableFlowMapGeometry.hit(detailedLanes(),{x:(x-camera.x)/camera.s,y:(y-camera.y)/camera.s},7/camera.s,CableFlowMapGeometry.lanePoints);
   }
-  svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,camera:{...camera},moved:false,rack:e.target.closest('[data-canvas-rack]')?.dataset.canvasRack};tip.hidden=true;svg.setPointerCapture(e.pointerId);});
+  svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,camera:{...camera},moved:false,lane:e.target.closest('[data-physical-lane]')?.dataset.physicalLane,rack:e.target.closest('[data-canvas-rack]')?.dataset.canvasRack};tip.hidden=true;svg.setPointerCapture(e.pointerId);});
   svg.addEventListener('pointermove',e=>{
     const r=svg.getBoundingClientRect();if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>4)drag.moved=true;if(drag.moved){camera={...drag.camera,x:drag.camera.x+dx,y:drag.camera.y+dy};draw();}return;}
     const lane=nearestLane(e.clientX-r.left,e.clientY-r.top),row=lane||nearest(e.clientX-r.left,e.clientY-r.top),id=lane?.sectionId||row?.id||'';if(hovered!==id){hovered=id;draw();}tip.hidden=!row;
     if(row){const rule=state.rules?.[row.id]||state.rules?.[row.sectionId];tip.textContent=row.name+' · '+(rule?rule.media.join(' / ')||'Blocked':'All cable media')+(lane?' · '+(rule?[rule.customer?'Customer':'',rule.internal?'Non-customer':''].filter(Boolean).join(' / '):'All cables'):'');tip.style.left=Math.max(8,Math.min(panel.clientWidth-300,e.clientX-panel.getBoundingClientRect().left+14))+'px';tip.style.top=Math.max(8,e.clientY-panel.getBoundingClientRect().top-50)+'px';}
   });
   svg.addEventListener('pointerleave',()=>{hovered='';tip.hidden=true;draw();});
-  svg.addEventListener('pointerup',e=>{const before=drag;drag=null;if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);if(before&&!before.moved){if(before.rack){window.CableFlowWorkspace?.pickRack(before.rack);return;}const r=svg.getBoundingClientRect(),lane=nearestLane(e.clientX-r.left,e.clientY-r.top),row=nearest(e.clientX-r.left,e.clientY-r.top);if(lane)selectLane(lane.id);else if(row){selectSection(row.id);focus(row.id);}}});
+  svg.addEventListener('pointerup',e=>{const before=drag;drag=null;if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);if(before&&!before.moved){if(before.lane){selectLane(before.lane);return;}const r=svg.getBoundingClientRect(),lane=nearestLane(e.clientX-r.left,e.clientY-r.top);if(lane){selectLane(lane.id);return;}if(before.rack&&!selectedSection){window.CableFlowWorkspace?.pickRack(before.rack);return;}const row=nearest(e.clientX-r.left,e.clientY-r.top);if(row){selectSection(row.id);focus(row.id);}}});
   svg.addEventListener('pointercancel',()=>drag=null);
   svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(Math.exp(Math.max(-.4,Math.min(.4,-e.deltaY/500))),e.clientX-r.left,e.clientY-r.top);},{passive:false});
   svg.addEventListener('keydown',e=>{const rack=e.target.closest('[data-canvas-rack]')?.dataset.canvasRack;if(rack&&(e.key==='Enter'||e.key===' ')){e.preventDefault();window.CableFlowWorkspace?.pickRack(rack);return;}const lane=e.target.closest('[data-physical-lane]')?.dataset.physicalLane;if(lane&&(e.key==='Enter'||e.key===' ')){e.preventDefault();selectLane(lane);return;}const id=e.target.closest('[data-physical-section]')?.dataset.physicalSection;if(id&&(e.key==='Enter'||e.key===' ')){e.preventDefault();selectSection(id);focus(id);return;}if(e.target!==svg)return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();camera.x+=e.key==='ArrowLeft'?60:e.key==='ArrowRight'?-60:0;camera.y+=e.key==='ArrowUp'?60:e.key==='ArrowDown'?-60:0;draw();}else if(['+','=','-','Home','0'].includes(e.key)){e.preventDefault();if(e.key==='Home'||e.key==='0')fit();else zoom(e.key==='-'?.8:1.25);}});

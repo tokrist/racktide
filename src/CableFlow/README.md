@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.0.0
+# RackTide CableFlow 3.0.1
 
 The planner is hosted inside Console → Cabling. RackTide Console 0.3 or newer is required.
 
@@ -33,7 +33,7 @@ Primary and Backup are routing roles: the planner keeps them on matching reserve
 
 ## Overhead rules
 
-Select a physical overhead piece from the map or searchable list; the map zooms to it. Click a parallel line or its Lane button to set a rule for that lane. **Piece default** applies to lanes without an override; **Use piece default** removes a lane override. The height filter separates stacked trays. Names appear on hover rather than covering the overview. Enable the allowed **UTP**, **Fibre**, **QFibre**, **Customer** and **Internal** categories, then save. Unconfigured sections initially permit all categories; unchecking every medium or both classes blocks new planned cables on that section. Rules affect future plans and do not remove existing cables. Routing checks each lane's real anchors, including exact manual routes. Specific lane rules override the piece default. Each lane also selects Shared, Primary or Backup. Shared permits any cable role; reserved lanes reject unclassified or mismatched cables. Preset role and medium/color travel with custom connections and copied template previews.
+Overhead pieces appear as thin lines on the overview. Select a piece to zoom into every numbered lane, including outside rows at a different height. The overview height filter is restored when you press Esc. Click a parallel line or its Lane button to set a rule for that lane. **Piece default** applies to lanes without an override; **Use piece default** removes a lane override. The height filter separates stacked trays. Names appear on hover rather than covering the overview. Choose allowed **UTP**, **Fibre**, **QFibre** media and **All cables**, **Customer** or **Non-customer**, then save. Unconfigured sections initially permit all categories; unchecking every medium or both classes blocks new planned cables on that section. Rules affect future plans and do not remove existing cables. Routing checks each lane's real anchors, including exact manual routes. Specific lane rules override the piece default. Each lane also selects Shared, Primary or Backup. Shared permits any cable role; reserved lanes reject unclassified or mismatched cables. Preset role and medium/color travel with custom connections and copied template previews.
 
 **Customer** means a cable with a physical customer wall-panel endpoint. A server assignment or customer VLAN does not change an internal cable into a customer wall lead. Internet panel leads are internal for this classification.
 

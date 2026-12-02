@@ -1,4 +1,4 @@
-# RackTide Console 0.3.0
+# RackTide Console 0.3.1
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 

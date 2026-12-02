@@ -71,3 +71,9 @@ The Console-hosted Cabling workspace was checked with fictional browser fixtures
 - Cross-origin Console and CableFlow API reads returned HTTP 403. A CableFlow mutation without its session token returned HTTP 409. Same-host top-level navigation to the Console HTML landing page worked; its navigation exception does not apply to APIs, assets or mutations.
 
 The physical wiring engine retains the earlier CableFlow 2.0 module-purchase/save-reload evidence above. This release's additional native placement check used an existing compatible copper port pair; it did not repeat every module-purchase scenario. Co-op/designer writes remain disabled. A per-lane role is a routing reservation, not proof of logical network redundancy. Automatic classification of an existing cable needs an unambiguous medium/color preset; shared and unobserved lanes are not silently assigned a guessed Primary/Backup role.
+
+## Console 0.3.1 / CableFlow 3.0.1
+
+Six additional map regression checks cover outside lane visibility, first/last endpoint selection across zoom levels, nearest parallel lanes, point projections and centreline hit testing. All 311 portable checks passed; native builds completed with zero warnings/errors.
+
+An isolated browser replay of a current capture verified thin overhead centrelines without tray rectangles, selection of Lane 1 and Lane 13 by their map labels, all lanes of the selected piece despite differing anchor heights, and Escape restoring the overview height and selection. Mouse focus had no white outline; keyboard focus used the theme accent. A separate fictional fixture with empty, powered and broken-device racks placed all three U rails at the same vertical coordinate. The browser reported no console errors. These checks do not apply wiring or modify a game save; native compilation is separate from loading the updated DLLs in the running game.

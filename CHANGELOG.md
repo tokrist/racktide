@@ -1,5 +1,11 @@
 # Changelog
 
+## Console 0.3.1 / CableFlow 3.0.1
+
+- Overhead pieces use thin lines instead of filled tray rectangles. Inspecting a piece shows all its numbered lanes, including outside rows at different heights; line and number targets are easier to click.
+- Mouse interaction no longer leaves the browser's white map focus frame. Keyboard navigation retains a theme-colored focus indicator.
+- Rack power counts sit beside the name and scene, keeping the U rails aligned for empty and populated racks.
+
 ## Console 0.3.0 / CableFlow 3.0.0
 
 - CableFlow requires Console and opens in its Cabling workspace, sharing the window, loopback host and theme. Switching pages preserves drafts; F9 selects Cabling.
