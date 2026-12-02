@@ -1,24 +1,29 @@
-[h1]RackTide CableFlow[/h1]
-A compatibility and performance patch for [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3842083995]RackAutoCable[/url]. Formerly RackAutoCable Fix. The original RackAutoCable mod is required separately and is not included.
+[h1]RackTide CableFlow 2.0[/h1]
+An independent physical cable planner and builder for Data Center. Build individual connections or copy a rack's wiring while retaining explicit distribution peers, parallel cable counts and observed cable colors.
 
 [list]
-[*]Reuses catalog/module price data per cabling plan instead of repeatedly scanning all shop items.
-[*]Handles sparse/modded SFP IDs while retaining the original compatibility and price/speed preferences.
-[*]Prepares at most one SFP per frame, then lets the original mod place the cables.
-[*]Stops after a failed insertion instead of replaying a potentially charged operation.
-[*]Keeps the original two-second J hold, cancellation, routing, colors and purchasing behavior.
+[*]Connect captured endpoint/port pairs: servers, rack and distribution switches, firewalls, routers, patch panels and customer/Internet panels.
+[*]Plan on a draggable, zoomable map. Select ordered holder waypoints or mark the complete route, including in a network without reference cables.
+[*]Save and edit named cable presets. Includes CAT6E, FIBER and QSFP Primary/Backup medium/color presets.
+[*]Control UTP, Fibre, QFibre, Customer and Internal cables on each physical overhead section. Customer means only a physical lead from a customer wall panel.
+[*]Review ports, paths, compatible module purchases and the maximum price before applying. Existing wires remain in place.
+[*]Uses sliced explicit inventory capture and background path searches. Inserts at most one module or cable per frame; Stop cancels remaining work and retains completed operations.
 [/list]
 
-[h2]Install[/h2]
-Windows x64, MelonLoader 0.7.3 and RackAutoCable 1.5.3. Tested with Data Center 1.1.12b.
-Close the game and merge this item's Mods directory into the folder containing Data Center.exe, or use an existing compatible Workshop sync tool. The compatibility filename is RackAutoCable.Fix.dll; replace the old copy, do not keep two.
+[h2]Use[/h2]
+Start the game through Steam, load a single-player save and press [b]F9[/b], or open http://127.0.0.1:8179/ in your browser. Review and apply a plan, then save in the game to persist it. The hotkey can be changed in MelonLoader preferences; F8 remains available to RackTide Swap.
 
-No AutoSfp, Console, IPAM or gregCore dependency. Aim at a server and hold J as usual. A single native insertion/cable creation can still take time; this patch spreads preparation work and does not promise a fixed frame rate.
+[h2]Install and upgrade[/h2]
+Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.1.12b. Close the game and merge this item's Mods directory into the folder containing Data Center.exe, or use a compatible Workshop sync tool.
 
-Credit for cable planning, placement and purchasing belongs to the original RackAutoCable author. This item distributes only the independent patch.
+[b]RackAutoCable, AutoSfp, Console, IPAM and gregCore are not required.[/b] When upgrading from CableFlow 1.x, unsubscribe from the original RackAutoCable item and remove RackAutoCable.dll. Keep RackAutoCable.Fix.dll: that remains CableFlow's compatibility filename. Remove a temporary RackAutoCable.Fix.dll.nosync marker after installing the stable package.
+
+Automatic placement is single-player only; co-op and designer-room writes are disabled. The planner changes physical cabling, not firewall/router/VLAN/LACP configuration. A single native call can still take time; no fixed frame-rate guarantee is made. Failures are not retried automatically because an operation may already have changed game state.
+
+Legacy CableFlow 1.x was a separate performance/compatibility patch for GreenBlack's RackAutoCable; 2.0 supplies the independent planner and builder.
 [url=https://github.com/tokrist/racktide]Source, installation and changelog[/url]
 [url=https://github.com/tokrist/racktide/issues/new/choose]Report a bug or request a feature[/url]
 MIT-licensed own code and assets.
 
 [h2]Demo gallery[/h2]
-The before/after cabling example uses fictional data rendered through RackTide Console. CableFlow itself has no dashboard. Matching images are included in the release package under Screenshots/.
+The existing before/after images use fictional data rendered through RackTide Console. Matching images and provenance are included under Screenshots/ in the package.

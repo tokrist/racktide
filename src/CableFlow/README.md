@@ -1,6 +1,6 @@
 # RackTide CableFlow 2.0.0
 
-Development build, not a published stable release. Initial native placement and save/reload validation passed on an isolated copy; see Verification below for scope.
+Initial native placement and save/reload validation passed on an isolated copy; see Verification below for scope and compatibility limits.
 
 CableFlow plans and builds physical game cables using existing wiring as a reference. It supports servers, rack switches, distribution switches, routers, firewalls, patch panels and customer/Internet panels. MelonLoader is required; the original RackAutoCable, Console, AutoSfp and IPAM are not required.
 

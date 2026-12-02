@@ -1,6 +1,6 @@
 # Changelog
 
-## CableFlow 2.0.0 — Unreleased
+## CableFlow 2.0.0 — 2026-12-02
 
 - Adds an independent physical wiring planner at loopback port 8179 (default F9, configurable without conflicting with Swap's F8). Rack templates retain explicit distribution peers, cable colors, compatible media and parallel cable counts; individual connections can also be planned from a reference cable.
 - Copies server wiring by hardware family rather than requiring identical generations or server counts. Existing connections are retained.
