@@ -5,6 +5,7 @@ function Invoke-Checked([string]$Command,[string[]]$Arguments){ & $Command @Argu
 Push-Location $rackTideRoot
 try {
  & (Join-Path $PSScriptRoot 'tests/WorkshopRelease.Tests.ps1')
+ Invoke-Checked dotnet @('run','--project','scripts/tests/WorkshopPublisher/Checks.csproj','-c','Release')
  Invoke-Checked dotnet @('run','--project','src/Console/tests/GuardTests.csproj','-c','Release')
  Invoke-Checked node @('--test','src/Console/tests/ui.test.js','src/Console/tests/columns.test.js','src/Console/tests/preview.test.js','src/Console/tests/theme.test.js')
  Invoke-Checked node @('--test','src/CableFlow/tests/overhead-map.test.cjs')

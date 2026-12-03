@@ -3,8 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Security.Cryptography;
 using System.Text;
+using RackTide.Workshop;
 
-if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish|update|gallery GAME_ROOT REPO_ROOT [MOD [CONTENT CHANGE_NOTE]]");
+if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish|update|gallery|dependencies GAME_ROOT REPO_ROOT [MOD [CONTENT CHANGE_NOTE]]");
 var command=args[0];var game=Path.GetFullPath(args[1]);var root=Path.GetFullPath(args[2]);
 var library=NativeLibrary.Load(Path.Combine(game,"Data Center_Data/Plugins/x86_64/steam_api64.dll"));
 NativeLibrary.SetDllImportResolver(typeof(Steam).Assembly,(name,_,_)=>name=="steam_api64"?library:0);
@@ -22,10 +23,15 @@ try {
  Console.WriteLine(JsonSerializer.Serialize(new{appId=4170200,loggedOn}));
  if(command=="check")return;
  if(!loggedOn)throw new InvalidOperationException("The desktop Steam client is not logged on. No Workshop changes were attempted.");
- if(!((command is "publish" or "gallery"&&args.Length==4)||(command=="update"&&args.Length==6)))throw new ArgumentException("Choose publish MOD, gallery MOD, or update MOD CONTENT CHANGE_NOTE.");
+ if(!((command is "publish" or "gallery" or "dependencies"&&args.Length==4)||(command=="update"&&args.Length==6)))throw new ArgumentException("Choose publish MOD, gallery MOD, dependencies MOD, or update MOD CONTENT CHANGE_NOTE.");
  var catalogPath=Path.Combine(root,"mods.json");var catalog=JsonNode.Parse(File.ReadAllText(catalogPath))!;
  var mod=catalog["mods"]!.AsArray().Single(m=>m!["id"]!.GetValue<string>()==args[3])!;
  var id=ulong.Parse(mod["workshopId"]!.GetValue<string>());var version=mod["version"]!.GetValue<string>();var name=mod["name"]!.GetValue<string>();
+ if(command=="dependencies"){
+  if(id==0)throw new InvalidOperationException("Dependency reconciliation requires an existing Workshop item.");
+  EnsureDependencies(ugc,utils,id,mod);
+  Console.WriteLine(JsonSerializer.Serialize(new{mod=args[3],id,dependenciesVerified=true,contentUploaded=false}));return;
+ }
  if(command=="gallery"){
   if(id==0)throw new InvalidOperationException("Gallery upload requires an existing Workshop item.");
   var galleries=JsonNode.Parse(File.ReadAllText(Path.Combine(root,"assets/screenshots/gallery.json")))!["mods"]!.AsArray();
@@ -87,12 +93,38 @@ try {
  Check(Steam.SetItemUpdateLanguage(ugc,handle,"english"),"language");Check(Steam.SetItemContent(ugc,handle,content),"content");Check(Steam.SetItemPreview(ugc,handle,preview),"preview");
  var submitted=Wait<SubmitResult>(Steam.SubmitItemUpdate(ugc,handle,command=="update"?args[5]:$"{name} {version}; source, support and changelog on GitHub."),3404,utils);
  Success(submitted.Result,"SubmitItemUpdate");legal|=submitted.Legal!=0;
- if(command=="publish"&&mod["requiredWorkshopIds"] is JsonArray dependencies)foreach(var dependency in dependencies){var result=Wait<DependencyResult>(Steam.AddDependency(ugc,id,ulong.Parse(dependency!.GetValue<string>())),3412,utils);Success(result.Result,"AddDependency");}
+ if(command=="publish")EnsureDependencies(ugc,utils,id,mod);
  Console.WriteLine(JsonSerializer.Serialize(new{mod=args[3],id,url="https://steamcommunity.com/sharedfiles/filedetails/?id="+id,uploaded=true,needsLegalAgreement=legal}));
  if(legal){Console.WriteLine("Steam requires the account owner to accept the Workshop agreement manually. This tool does not accept agreements.");Environment.ExitCode=3;}
 }finally{Steam.Shutdown();}
 
 static void Check(bool success,string field){if(!success)throw new InvalidOperationException("Steam rejected item "+field);}
+static void EnsureDependencies(nint ugc,nint utils,ulong parent,JsonNode mod){
+ if(mod["requiredWorkshopIds"] is not JsonArray dependencies)return;
+ foreach(var dependency in dependencies){
+  var child=ulong.Parse(dependency!.GetValue<string>());
+  var outcome=DependencyPublisher.Ensure(parent,child,
+   (p,c)=>HasDependency(ugc,utils,p,c),
+   (p,c)=>{var result=Wait<DependencyResult>(Steam.AddDependency(ugc,p,c),3412,utils);return new(result.Result,result.Id,result.Child);});
+  Console.WriteLine(JsonSerializer.Serialize(new{parent,child,dependency=outcome.ToString(),verified=true}));
+ }
+}
+static bool HasDependency(nint ugc,nint utils,ulong parent,ulong child){
+ var query=Steam.CreateQueryUGCDetailsRequest(ugc,new[]{parent},1);if(query==0||query==ulong.MaxValue)throw new InvalidOperationException("Invalid dependency query handle.");
+ try{
+  Check(Steam.SetReturnChildren(ugc,query,true),"dependency query");
+  Check(Steam.SetAllowCachedResponse(ugc,query,0),"fresh dependency query");
+  var response=Wait<QueryResult>(Steam.SendQueryUGCRequest(ugc,query),3401,utils);Success(response.Result,"Query dependency");
+  if(response.Handle!=query||response.Returned!=1)throw new InvalidOperationException("The requested Workshop item was not returned by the dependency query.");
+  // Only membership is needed. A zero-initialized, bounded buffer avoids
+  // mirroring the SDK's large version-dependent SteamUGCDetails_t struct.
+  // A full buffer fails closed rather than treating a truncated list as absent.
+  var children=new ulong[4096];
+  Check(Steam.GetQueryUGCChildren(ugc,query,0,children,(uint)children.Length),"dependency children");
+  if(!children.Contains(0UL))throw new InvalidOperationException("Workshop dependency list reached the verification limit; inspect the existing item.");
+  return children.Contains(child);
+ }finally{Steam.ReleaseQueryUGCRequest(ugc,query);}
+}
 static Dictionary<string,uint> ReadPreviews(nint ugc,nint utils,ulong id){
  var query=Steam.CreateQueryUGCDetailsRequest(ugc,new[]{id},1);if(query==0||query==ulong.MaxValue)throw new InvalidOperationException("Invalid preview query.");
  try{
@@ -128,6 +160,8 @@ static class Steam {
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUser_BLoggedOn",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool BLoggedOn(nint self);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest",CallingConvention=CallingConvention.Cdecl)]public static extern ulong CreateQueryUGCDetailsRequest(nint self,[In]ulong[] ids,uint count);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_SetReturnAdditionalPreviews",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool SetReturnAdditionalPreviews(nint self,ulong query,[MarshalAs(UnmanagedType.I1)]bool enabled);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_SetReturnChildren",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool SetReturnChildren(nint self,ulong query,[MarshalAs(UnmanagedType.I1)]bool enabled);
+ [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_GetQueryUGCChildren",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool GetQueryUGCChildren(nint self,ulong query,uint index,[Out,MarshalAs(UnmanagedType.LPArray,SizeParamIndex=4)]ulong[] children,uint count);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_SetAllowCachedResponse",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool SetAllowCachedResponse(nint self,ulong query,uint age);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_SendQueryUGCRequest",CallingConvention=CallingConvention.Cdecl)]public static extern ulong SendQueryUGCRequest(nint self,ulong query);
  [DllImport(Dll,EntryPoint="SteamAPI_ISteamUGC_ReleaseQueryUGCRequest",CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)]public static extern bool ReleaseQueryUGCRequest(nint self,ulong query);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — release tooling
+
+- The native publisher verifies existing Workshop dependencies before adding them. DuplicateRequest is accepted only for the expected parent/child receipt followed by a fresh dependency confirmation; other failures remain fatal. A `dependencies` command reconciles catalog requirements without uploading content. Game mod versions and packages are unchanged.
+
 ## Console 0.3.1 / CableFlow 3.0.1
 
 - Overhead pieces use thin lines instead of filled tray rectangles. Inspecting a piece shows all its numbered lanes, including outside rows at different heights; line and number targets are easier to click.

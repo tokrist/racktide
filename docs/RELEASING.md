@@ -10,6 +10,8 @@
 
 The same generated logo/ICO is used by Console's web page, helper EXE and owned browser window. `scripts/BrandAssets` converts the source PNG to ICO without changing the design. Run it only when the brand source changes and commit the exported assets.
 
+The native publisher queries dependencies afresh before adding them and verifies each newly added pair afterward. A DuplicateRequest receipt is accepted only for that exact pair with a fresh confirmation. Dependency-only reconciliation is available as `WorkshopPublisher dependencies <game-root> <repo-root> cableflow`; it does not upload content or create an item. If dependency verification fails after a content submission, inspect/reconcile the existing item rather than recreating it or automatically uploading the same package again. Publisher-only fixes do not require new mod versions or replacement release ZIPs.
+
 ## Demo galleries
 
 Source images and their provenance live in `assets/screenshots/`. After reviewing the gallery and ensuring the desktop Steam client is logged on, build `scripts/WorkshopPublisher/WorkshopPublisher.csproj` and run `WorkshopPublisher gallery <game-root> <repo-root> <console|swap|cableflow>` for each existing item. It matches original filenames before replacing/adding previews and verifies the result. It never removes unrelated images or replaces the main logo. SteamCMD updates package contents; this native command manages additional gallery images separately. The `check` command reports actual Steam login state without writing.

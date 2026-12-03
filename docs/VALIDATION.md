@@ -1,5 +1,11 @@
 # Compatibility and validation
 
+## Workshop dependency publisher
+
+Thirty-five additional portable checks exercise existing and missing dependencies, repeated reconciliation, a racing DuplicateRequest, receipt identity, genuine Steam errors, query failures and unconfirmed results. Two live `dependencies ... cableflow` runs against the existing CableFlow/Console pair returned `AlreadyPresent`, `verified=true` and `contentUploaded=false`. The dependency query requests fresh child IDs, validates its query handle/result count and fails closed if its bounded child buffer fills. No content was re-uploaded, item created or game state changed by this native check. The add/race/error branches use deterministic test callbacks rather than changing live Workshop requirements.
+
+## Game runtime validation
+
 Tested runtime baseline: Windows x64, Data Center 1.1.12b, MelonLoader 0.7.3, .NET SDK 8, Chrome/Edge for Console.
 
 | Area | Evidence before public branding |
