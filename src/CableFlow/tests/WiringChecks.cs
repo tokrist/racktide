@@ -20,6 +20,18 @@ static class WiringChecks
             new[]{new EdgeInfo("h1","h2"),new EdgeInfo("h2","h3"),new EdgeInfo("h3","h4"),new EdgeInfo("h1","h5"),new EdgeInfo("h5","h6"),new EdgeInfo("h6","h4")},
             Array.Empty<ExistingWire>(),Array.Empty<ModuleChoice>(),new(){{Medium.Fibre,2}});
         var request=new WireRequest("a","b",Color:"#00FF00");
+        var physical=Enumerable.Range(0,12).SelectMany(row=>Enumerable.Range(0,7).Select(col=>
+            new HolderInfo($"clip-{row}-{col}",null,"upper",new(col*.5,3.35,row*.07),LocalPosition:new(col*.5,0,row*.07))))
+            .Concat(Enumerable.Range(0,2).SelectMany(row=>Enumerable.Range(0,37).Select(col=>
+                new HolderInfo($"join-{row}-{col}",null,"upper",new(col*.08,3.18,row*.9-.03),true,new(col*.08,-.17,row*.9-.03))))).ToArray();
+        var physicalWorld=world with{Holders=physical};var clipLanes=OverheadLanes.Build(physicalWorld);
+        Check(clipLanes.Length==12&&clipLanes.All(l=>l.Holders.Length==7),"Twelve clip rows stay twelve lanes when two dense support connector chains are present");
+        Check(physicalWorld.Holders.Length==158&&clipLanes.SelectMany(l=>l.Holders).All(id=>id.StartsWith("clip-")),"Connector anchors remain in the physical routing inventory without becoming clip lanes");
+        Check(OverheadLanes.IsConnectorName("ConnectorLine (1)")&&OverheadLanes.IsConnectorName("LowerConnectorLine")&&!OverheadLanes.IsConnectorName("CableHolder_Vertical"),"Native connector ancestry distinguishes support chains from cable clips");
+        var rotated=physicalWorld with{Holders=physical.Select(h=>h with{Position=new(10+(h.Position.X-h.Position.Z)/Math.Sqrt(2),h.Position.Y,20+(h.Position.X+h.Position.Z)/Math.Sqrt(2))}).Reverse().ToArray()};
+        Check(OverheadLanes.Build(rotated).Select(l=>(l.Id,l.Name)).SequenceEqual(clipLanes.Select(l=>(l.Id,l.Name))),"Piece-local lane numbering and identities survive rotated placements and enumeration changes");
+        var fifteen=physicalWorld with{Holders=Enumerable.Range(0,15).SelectMany(row=>Enumerable.Range(0,2).Select(col=>new HolderInfo($"h-{row}-{col}",null,"upper",new(row*.05,3,col),LocalPosition:new(row*.05,0,col)))).ToArray()};
+        Check(OverheadLanes.Build(fifteen).Length==15,"A different physical prefab with fifteen real clip lanes is not truncated to twelve");
         var laneWorld=world with{
             Holders=new[]{world.Holders[0],world.Holders[3],
                 new HolderInfo("a0",null,"upper",new(0,3,0)),new HolderInfo("a1",null,"upper",new(.5,3,0)),new HolderInfo("a2",null,"upper",new(1,3,0)),
@@ -46,6 +58,26 @@ static class WiringChecks
         Check(backup.CanApply&&backup.Wires[0].Holders.Contains("b1")&&!backup.Wires[0].Holders.Contains("a1"),"Explicit Backup role uses the Backup lane independently of cable color");
         Check(!Planner.Build(laneWorld,roleRules,new[]{request with{Role=CableRole.Any}}).CanApply,"Shared cables cannot enter lanes reserved for Primary or Backup");
         Check(!Planner.Build(laneWorld,roleRules,new[]{request with{Role=CableRole.Backup,Via=new[]{"a0","a1","a2"},ExactRoute=true}}).CanApply,"Manual waypoints enforce Primary/Backup reservations");
+        var sideRules=roleRules.ToDictionary(p=>p.Key,p=>p.Value with{SameSide=true});
+        Check(Planner.Build(laneWorld,sideRules,new[]{request}).CanApply&&!Planner.Build(laneWorld,sideRules,new[]{request with{Role=CableRole.Backup}}).CanApply,"Nearby racks use their own bank rather than a reserved lane across the tray");
+        var opposite=laneWorld with{Racks=laneWorld.Racks.Select(r=>r with{Position=r.Position with{Z=1}}).ToArray()};
+        Check(Planner.Build(opposite,sideRules,new[]{request with{Role=CableRole.Backup}}).CanApply&&!Planner.Build(opposite,sideRules,new[]{request}).CanApply,"Moving the endpoint racks to the other side selects the other bank");
+        Check(!Planner.Build(laneWorld,sideRules,new[]{request with{Role=CableRole.Backup,Via=new[]{"b0","b1","b2"},ExactRoute=true}}).CanApply,"Exact manual routes also respect the chosen rack side");
+        var supportBypass=laneWorld with{Holders=laneWorld.Holders.Concat(new[]{new HolderInfo("frame-a",null,"upper",new(0,2.8,-.1),true),new HolderInfo("frame-b",null,"upper",new(1,2.8,-.1),true)}).ToArray(),Edges=laneWorld.Edges.Concat(new[]{new EdgeInfo("h1","frame-a"),new EdgeInfo("frame-a","frame-b"),new EdgeInfo("frame-b","h4")}).ToArray()};
+        Check(!Planner.Build(supportBypass,sideRules,new[]{request with{Role=CableRole.Backup}}).CanApply,"Support-frame chains cannot bypass the clip bank's rack-side reservation");
+        V3 Turn(V3 p)=>new(p.Z,p.Y,-p.X);
+        var turned=laneWorld with{Lanes=OverheadLanes.Build(laneWorld),Holders=laneWorld.Holders.Select(h=>h with{Position=Turn(h.Position)}).ToArray(),Racks=laneWorld.Racks.Select(r=>r with{Position=Turn(r.Position)}).ToArray(),Sections=laneWorld.Sections.Select(s=>s with{Position=Turn(s.Position),Yaw=90}).ToArray(),Ports=laneWorld.Ports.Select(p=>p with{Position=Turn(p.Position)}).ToArray()};
+        Check(Planner.Build(turned,sideRules,new[]{request}).CanApply&&!Planner.Build(turned,sideRules,new[]{request with{Role=CableRole.Backup}}).CanApply,"Rack-side reservations follow a ninety-degree rotated physical piece");
+        var topWorld=world with{Racks=new[]{rackA,rackB with{Position=new(1,0,0)}},
+            Ports=new[]{Port("old-a","sw1",0,0,91) with{Position=new(0,2.9,0)},Port("old-b","sw2",0,1,91) with{Position=new(1,2.9,0)},Port("a","sw1",1,0) with{Position=new(0,2.9,0)},Port("b","sw2",1,1) with{Position=new(1,2.9,0)}},
+            Holders=new[]{new HolderInfo("entry",null,"upper",new(0,3,-.05),true),new HolderInfo("clip",null,"upper",new(.5,3.2,0)),new HolderInfo("exit",null,"upper",new(1,3,-.05),true)},
+            Edges=new[]{new EdgeInfo("entry","clip"),new EdgeInfo("clip","exit")},Wires=new[]{new ExistingWire(91,"old-a","old-b",Medium.Fibre,"#00FF00",5,new[]{"entry","clip","exit"})}};
+        var topLane=OverheadLanes.Build(topWorld).Single();var topRules=new Dictionary<string,SectionRule>{{topLane.Id,new(new[]{Medium.Fibre},false,true,CableRole.Primary)}};
+        var topPlan=Planner.Build(topWorld,topRules,new[]{request with{ReferenceCable=91}});
+        Check(topPlan.CanApply&&topPlan.Wires.Single().Holders.SequenceEqual(new[]{"entry","clip","exit"}),"A demonstrated top-of-rack direct entry follows its real clip lane without inventing rack hooks");
+        Check(!Planner.Build(topWorld,topRules,new[]{request}).CanApply,"A direct top-of-rack transition is not guessed without a demonstrated reference");
+        var leaf=topWorld with{Holders=topWorld.Holders.Append(new HolderInfo("shortcut",null,"other",new(.5,2.8,-.4))).ToArray(),Edges=new[]{new EdgeInfo("entry","clip"),new EdgeInfo("entry","shortcut"),new EdgeInfo("shortcut","exit")}};
+        Check(!Planner.Build(leaf,topRules,new[]{request with{ReferenceCable=91}}).CanApply,"A dead-end clip cannot satisfy lane routing by laying a loop and doubling back");
         Check(PresetCatalog.RoleFor(PresetCatalog.Defaults(),Medium.QFibre,"#FF00D4")==CableRole.Primary&&PresetCatalog.RoleFor(PresetCatalog.Defaults(),Medium.QFibre,"#FFC300")==CableRole.Backup,"Pink QSFP is Primary and orange QSFP is Backup");
         var migrated=PresetCatalog.Save(Array.Empty<CablePreset>(),new("qsfp-primary","QSFP Primary",Medium.QFibre,"#FF00D4"));
         Check(migrated.Single().Role==CableRole.Primary,"Existing default presets without role metadata upgrade to their named role");

@@ -83,3 +83,10 @@ The physical wiring engine retains the earlier CableFlow 2.0 module-purchase/sav
 Six additional map regression checks cover outside lane visibility, first/last endpoint selection across zoom levels, nearest parallel lanes, point projections and centreline hit testing. All 311 portable checks passed; native builds completed with zero warnings/errors.
 
 An isolated browser replay of a current capture verified thin overhead centrelines without tray rectangles, selection of Lane 1 and Lane 13 by their map labels, all lanes of the selected piece despite differing anchor heights, and Escape restoring the overview height and selection. Mouse focus had no white outline; keyboard focus used the theme accent. A separate fictional fixture with empty, powered and broken-device racks placed all three U rails at the same vertical coordinate. The browser reported no console errors. These checks do not apply wiring or modify a game save; native compilation is separate from loading the updated DLLs in the running game.
+
+
+## CableFlow 3.0.2
+
+Portable regression checks cover twelve clip rows plus two support connector chains, unchanged identities, rotated piece-local numbering, fifteen-lane prefabs, all four Fibre/QSFP preset colors, rack-side reservations, exact-route enforcement, frame bypass prevention, demonstrated top-of-rack direct entry and rejection of looped detours. Native builds completed with zero warnings/errors.
+
+A read-only capture from Data Center 1.1.12b with MelonLoader 0.7.3 contained 299 devices and 551 existing cables. All 119 matching overhead pieces exported twelve real clip lanes. A backed-up local policy import applied the mirrored rack banks and central customer pairs to 1,428 lanes; fifteen obsolete connector-chain policies were removed and no saved rules were unmatched. These player-specific policies and captures are not included in packages. Four offline plans on that native geometry retained the exact pink/amber QSFP and green/cyan Fibre styles, traversed their permitted real lanes and contained no repeated anchors. No new physical cables were applied to the production save during these checks.

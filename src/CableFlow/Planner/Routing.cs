@@ -9,10 +9,15 @@ public sealed class HolderGraph
     readonly IReadOnlyDictionary<string,SectionRule> rules;
     readonly WorldInfo world;
     readonly Dictionary<string,string> laneByHolder;
+    readonly LaneInfo[] lanes;
+    readonly Dictionary<string,(int Cross,double Center)> sectionSides=new();
+    readonly HashSet<string> regulatedClipSections;
     public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules)
     {
         this.world=world;this.rules=rules; holders=world.Holders.ToDictionary(h=>h.Id);
-        laneByHolder=(world.Lanes??OverheadLanes.Build(world)).SelectMany(l=>l.Holders.Select(h=>(Holder:h,Lane:l.Id))).ToDictionary(x=>x.Holder,x=>x.Lane);
+        lanes=world.Lanes??OverheadLanes.Build(world);
+        regulatedClipSections=lanes.Where(l=>rules.ContainsKey(l.Id)).Select(l=>l.SectionId).ToHashSet();
+        laneByHolder=lanes.SelectMany(l=>l.Holders.Select(h=>(Holder:h,Lane:l.Id))).ToDictionary(x=>x.Holder,x=>x.Lane);
         foreach(var h in holders.Values) edges[h.Id]=new();
         foreach(var e in world.Edges) AddProven(e.A,e.B);
         // Only adjacent, collinear hooks on the same physical section may form
@@ -92,26 +97,61 @@ public sealed class HolderGraph
     void Add(string a,string b)
     {
         if(a==b || !holders.ContainsKey(a) || !holders.ContainsKey(b))return;
+        if(FrameBypass(a,b))return;
         var distance=Math.Max(.00001,holders[a].Position.Distance(holders[b].Position));
         if(!edges[a].Any(e=>e.Id==b)){edges[a].Add((b,distance));edges[b].Add((a,distance));}
+    }
+    bool OnRackSide(LaneInfo lane,DeviceInfo da,DeviceInfo db)
+    {
+        var section=world.Sections.First(s=>s.Id==lane.SectionId);var angle=section.Yaw*Math.PI/180;
+        V3 Local(V3 p){var x=p.X-section.Position.X;var z=p.Z-section.Position.Z;return new(x*Math.Cos(angle)-z*Math.Sin(angle),p.Y-section.Position.Y,x*Math.Sin(angle)+z*Math.Cos(angle));}
+        V3 Anchor(string id)=>holders[id].LocalPosition??Local(holders[id].Position);
+        double At(V3 p,int axis)=>axis==0?p.X:p.Z;
+        if(!sectionSides.TryGetValue(section.Id,out var frame))
+        {
+            var points=lanes.Where(l=>l.SectionId==section.Id).SelectMany(l=>l.Holders).Distinct().Select(Anchor).ToArray();
+            var cross=points.Max(p=>p.X)-points.Min(p=>p.X)>=points.Max(p=>p.Z)-points.Min(p=>p.Z)?2:0;
+            frame=(cross,(points.Max(p=>At(p,cross))+points.Min(p=>At(p,cross)))/2);sectionSides[section.Id]=frame;
+        }
+        var side=lane.Holders.Average(id=>At(Anchor(id),frame.Cross))-frame.Center;
+        if(Math.Abs(side)<.025)return true;
+        // The endpoint rack nearest this physical piece determines its bank.
+        // This keeps a distant distribution rack from selecting the opposite
+        // bank beside the target row. Customer-only centre lanes need no bank.
+        var endpoints=new[]{da.RackId,db.RackId}.Where(id=>id!=null).Distinct()
+            .Select(id=>world.Racks.FirstOrDefault(r=>r.Id==id)).Where(r=>r!=null).Select(r=>Local(r!.Position)).ToArray();
+        if(endpoints.Length==0)return false;
+        var rack=endpoints.MinBy(p=>p.X*p.X+p.Z*p.Z)!;var rackSide=At(rack,frame.Cross)-frame.Center;
+        return Math.Abs(rackSide)<.025||side*rackSide>0;
     }
     bool Allowed(string id,Medium medium,bool customer,CableRole role)
     {
         if(laneByHolder.TryGetValue(id,out var lane)&&rules.TryGetValue(lane,out var specific))return specific.Allows(medium,customer,role);
         return !rules.TryGetValue(holders[id].SectionId,out var policy)||policy.Allows(medium,customer,role);
     }
+    bool FrameBypass(string a,string b)=>holders[a].Connector&&holders[b].Connector&&
+        holders[a].SectionId==holders[b].SectionId&&regulatedClipSections.Contains(holders[a].SectionId);
     public string[] Find(PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,Medium medium,bool customer,ExistingWire? reference,string[]? via=null,bool exact=false,CableRole role=CableRole.Any)
     {
+        var otherSide=lanes.Where(l=>
+            (rules.GetValueOrDefault(l.Id)??rules.GetValueOrDefault(l.SectionId))?.SameSide==true&&!OnRackSide(l,da,db)).Select(l=>l.Id).ToHashSet();
+        bool Permitted(string id)=>Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
+        bool RegulatedClip(string id)=>laneByHolder.TryGetValue(id,out var lane)&&regulatedClipSections.Contains(holders[id].SectionId);
+        var endpointRacks=world.Racks.Where(r=>r.Id==da.RackId||r.Id==db.RackId).ToArray();
+        var needsClip=reference?.Holders.Any(RegulatedClip)==true||da.RackId!=db.RackId&&endpointRacks.Any(r=>
+            lanes.Where(l=>regulatedClipSections.Contains(l.SectionId)).Any(l=>l.Points.Any(p=>Math.Pow(p.X-r.Position.X,2)+Math.Pow(p.Z-r.Position.Z,2)<2.25)));
         via??=Array.Empty<string>();
         if(via.Length>64||via.Distinct().Count()!=via.Length)throw new ArgumentException("Choose at most 64 distinct route waypoints.");
         foreach(var id in via)
         {
             if(!holders.ContainsKey(id))throw new ArgumentException("A selected route waypoint no longer exists.");
-            if(!Allowed(id,medium,customer,role))throw new ArgumentException("A selected route waypoint forbids this cable medium or class.");
+            if(!Permitted(id))throw new ArgumentException("A selected route waypoint forbids this cable medium, class, role or rack side.");
         }
         if(exact)
         {
             if(via.Length==0)throw new ArgumentException("Mark the complete holder route before using exact routing.");
+            for(var i=1;i<via.Length;i++)if(FrameBypass(via[i-1],via[i]))
+                throw new ArgumentException("Follow the reserved clip lanes between support-frame entry and exit points.");
             var points=new[]{a.Position}.Concat(via.Select(id=>holders[id].Position)).Append(b.Position).ToArray();
             for(var i=1;i<points.Length;i++)
             {
@@ -120,7 +160,7 @@ public sealed class HolderGraph
                 foreach(var h in holders.Values.Where(h=>h.RackId==null))
                 {
                     var x=h.Position.X-start.X;var y=h.Position.Y-start.Y;var z=h.Position.Z-start.Z;var t=(x*dx+y*dy+z*dz)/length;
-                    if(t>0&&t<1&&Math.Pow(x-t*dx,2)+Math.Pow(y-t*dy,2)+Math.Pow(z-t*dz,2)<.0004&&!Allowed(h.Id,medium,customer,role))
+                    if(t>0&&t<1&&Math.Pow(x-t*dx,2)+Math.Pow(y-t*dy,2)+Math.Pow(z-t*dz,2)<.0004&&!Permitted(h.Id))
                         throw new ArgumentException("The marked route crosses a forbidden overhead section.");
                 }
             }
@@ -133,9 +173,7 @@ public sealed class HolderGraph
         if(via.Length==0&&da.RackId!=null && da.RackId==db.RackId && reference?.Direct==true)return Array.Empty<string>();
         (HolderInfo Holder,double Preference)[] Ends(PortInfo port,DeviceInfo device,bool start)
         {
-            var pool=holders.Values.Where(h=>Allowed(h.Id,medium,customer,role) &&
-                (device.RackId!=null ? h.RackId==device.RackId : h.RackId==null && h.Position.Distance(port.Position)<=1.5)).ToArray();
-            V3 preferred=port.Position;
+            V3 preferred=port.Position;var directOverhead=false;var directSpan=0d;
             if(reference?.Holders.Length>0)
             {
                 var key=start?reference.Holders[0]:reference.Holders[^1];
@@ -150,8 +188,16 @@ public sealed class HolderGraph
                     preferred=new(port.Position.X+dx*Math.Cos(angle)+dz*Math.Sin(angle),
                         port.Position.Y+old.Position.Y-oldPort.Position.Y,
                         port.Position.Z-dx*Math.Sin(angle)+dz*Math.Cos(angle));
+                    directSpan=old.Position.Distance(oldPort.Position);
+                    directOverhead=old.RackId==null&&oldDevice.RackId!=null&&directSpan<=1.5;
                 }
             }
+            // A top-of-rack port can demonstrably enter the overhead directly,
+            // without a rack-side hook. Reproduce only that short translated
+            // reference transition, rather than forcing it down the rack.
+            var pool=holders.Values.Where(h=>Permitted(h.Id) &&
+                (device.RackId!=null ? h.RackId==device.RackId||directOverhead&&h.RackId==null&&h.Position.Distance(preferred)<=.12&&h.Position.Distance(port.Position)<=directSpan+.12:
+                    h.RackId==null&&h.Position.Distance(port.Position)<=1.5)).ToArray();
             return pool.OrderBy(h=>h.Position.Distance(preferred)).Take(4).Select(h=>(h,h.Position.Distance(preferred)*10)).ToArray();
         }
         var starts=Ends(a,da,true); var ends=Ends(b,db,false);
@@ -162,27 +208,49 @@ public sealed class HolderGraph
             var stop=new[]{(Holder:holders[id],Preference:0d)};
             var leg=Search(from,stop);route.AddRange(route.Count==0?leg:leg.Skip(1));from=stop;
         }
-        var final=Search(from,ends);route.AddRange(route.Count==0?final:final.Skip(1));return route.ToArray();
+        var requireClip=needsClip&&!route.Any(RegulatedClip);var final=Search(from,ends,requireClip);
+        // A two-state shortest walk can touch a clip and double back through
+        // the same entry anchor. Build two disjoint legs instead of laying a
+        // loop merely to satisfy the clip requirement.
+        if(requireClip&&final.Distinct().Count()!=final.Length)final=SimpleClipRoute(from,ends);
+        route.AddRange(route.Count==0?final:final.Skip(1));return route.ToArray();
 
-        string[] Search((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends)
+        string[] SimpleClipRoute((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends)
+        {
+            V3 preferred=new((a.Position.X+b.Position.X)/2,(a.Position.Y+b.Position.Y)/2,(a.Position.Z+b.Position.Z)/2);
+            var oldClip=reference?.Holders.FirstOrDefault(RegulatedClip);
+            if(oldClip!=null){var oldPort=world.Ports.First(p=>p.Id==reference!.A);var p=holders[oldClip].Position;preferred=new(p.X+a.Position.X-oldPort.Position.X,p.Y+a.Position.Y-oldPort.Position.Y,p.Z+a.Position.Z-oldPort.Position.Z);}
+            foreach(var clip in holders.Values.Where(h=>RegulatedClip(h.Id)&&Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).Take(24))
+            {
+                try
+                {
+                    var stop=new[]{(Holder:clip,Preference:0d)};var first=Search(starts,stop);
+                    var second=Search(stop,ends,banned:first.Take(first.Length-1).ToHashSet());
+                    return first.Concat(second.Skip(1)).ToArray();
+                }catch(InvalidOperationException){/* Try another reachable physical clip, without changing the game. */}
+            }
+            throw new InvalidOperationException("No simple route through a permitted clip lane is connected to both endpoints. Mark a complete physical route.");
+        }
+
+        string[] Search((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip=false,HashSet<string>? banned=null)
         {
         var finish=ends.ToDictionary(h=>h.Holder.Id,h=>h.Holder.Position.Distance(b.Position)+h.Preference);
-        var distance=new Dictionary<string,double>();var previous=new Dictionary<string,string>();var queue=new PriorityQueue<string,double>();
-        foreach(var h in starts){var d=h.Holder.Position.Distance(a.Position)+h.Preference;distance[h.Holder.Id]=d;queue.Enqueue(h.Holder.Id,d);}
-        string? found=null;double best=double.PositiveInfinity;
-        while(queue.TryDequeue(out var id,out var cost))
+        var distance=new Dictionary<(string Id,bool Clip),double>();var previous=new Dictionary<(string Id,bool Clip),(string Id,bool Clip)>();var queue=new PriorityQueue<(string Id,bool Clip),double>();
+        foreach(var h in starts){if(banned?.Contains(h.Holder.Id)==true)continue;var d=h.Holder.Position.Distance(a.Position)+h.Preference;var key=(h.Holder.Id,requireClip&&RegulatedClip(h.Holder.Id));distance[key]=d;queue.Enqueue(key,d);}
+        (string Id,bool Clip)? found=null;double best=double.PositiveInfinity;
+        while(queue.TryDequeue(out var key,out var cost))
         {
-            if(cost!=distance[id] || cost>=best)continue;
-            if(finish.TryGetValue(id,out var tail)){found=id;best=cost+tail;}
-            foreach(var e in edges[id])
+            if(cost!=distance[key] || cost>=best)continue;
+            if((!requireClip||key.Clip)&&finish.TryGetValue(key.Id,out var tail)){found=key;best=cost+tail;}
+            foreach(var e in edges[key.Id])
             {
-                if(!Allowed(e.Id,medium,customer,role))continue;
-                var candidate=cost+e.Cost;
-                if(!distance.TryGetValue(e.Id,out var old)||candidate<old){distance[e.Id]=candidate;previous[e.Id]=id;queue.Enqueue(e.Id,candidate);}
+                if(!Permitted(e.Id)||banned?.Contains(e.Id)==true)continue;
+                var candidate=cost+e.Cost;var next=(e.Id,key.Clip||requireClip&&RegulatedClip(e.Id));
+                if(!distance.TryGetValue(next,out var old)||candidate<old){distance[next]=candidate;previous[next]=key;queue.Enqueue(next,candidate);}
             }
         }
         if(found==null)throw new InvalidOperationException("No connected holder route satisfies the overhead rules.");
-        var result=new List<string>{found};while(previous.TryGetValue(result[^1],out var p))result.Add(p);result.Reverse();return result.ToArray();
+        var path=new List<(string Id,bool Clip)>{found.Value};while(previous.TryGetValue(path[^1],out var p))path.Add(p);path.Reverse();return path.Select(p=>p.Id).ToArray();
         }
     }
 }

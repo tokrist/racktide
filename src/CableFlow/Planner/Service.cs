@@ -25,6 +25,7 @@ internal static class WiringService
     static string status="Load your game, then capture its cabling.";static string error="";static bool busy;
     static bool oneAtATime;static volatile bool cancelRequested;
     static int revision;
+    static long nextTopologyCheck;
     static Key hotkey=Key.F9;
     static object? result;
     public static void Initialize()
@@ -57,6 +58,14 @@ internal static class WiringService
         if(Keyboard.current?[hotkey].wasPressedThisFrame==true)RackPilot.CablingModule.Open();
         lock(gate)
         {
+            // Read only three scalar native values, never enumerate the scene.
+            // A saved network can arrive after the initial room is ready; new
+            // or removed cabling must also invalidate that detached snapshot.
+            if(!busy&&native!=null&&Environment.TickCount64>=nextTopologyCheck)
+            {
+                nextTopologyCheck=Environment.TickCount64+250;
+                if(native.TopologyChanged()){native=null;plan=null;planId="";revision++;status="Network changed. Reading the updated cabling…";}
+            }
             if(cancelRequested){cancelRequested=false;work?.Dispose();work=null;plan=null;planId="";busy=false;while(requests.TryDequeue(out _)){}status="Cancelled. Completed game operations remain.";}
             if(work==null&&requests.TryDequeue(out var request)){try{request();}catch(Exception ex){Fail(ex);}}
             if(work==null)return;

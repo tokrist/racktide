@@ -11,6 +11,12 @@ internal sealed class NativeWorld
     public readonly Dictionary<string,CableLink> Ports=new();
     public readonly Dictionary<string,CableLink> Holders=new();
     public WorldInfo World=null!;
+    nint mapPointer;int networkDevices,networkCables;
+    public bool TopologyChanged()
+    {
+        var map=NetworkMap.instance;
+        return map==null||map.Pointer!=mapPointer||(map.devices?.Count??0)!=networkDevices||(map.cableConnections?.Count??0)!=networkCables;
+    }
     static V3 Position(Component c){var p=c.transform.position;return new(p.x,p.y,p.z);}
     static bool Placed(Component c)=>c!=null&&c.gameObject.scene.IsValid()&&c.gameObject.scene.isLoaded&&c.gameObject.activeInHierarchy;
     static string Stable(string text)=>WorldInfo.Hash(text)[..24];
@@ -42,7 +48,12 @@ internal sealed class NativeWorld
     }
     public IEnumerable<int> Capture()
     {
+        // The scene and native "post-load complete" flag can precede the
+        // deferred network restore. Console already tracks that lifecycle;
+        // wait on its managed cache instead of capturing the empty room.
+        while(!RackPilot.GameBridge.InventoryCache.Stable)yield return 1;
         RequireWorld();
+        mapPointer=NetworkMap.instance.Pointer;networkDevices=NetworkMap.instance.devices?.Count??0;networkCables=NetworkMap.instance.cableConnections?.Count??0;
         var racks=new List<RackInfo>();var nodes=new List<DeviceInfo>();var ports=new List<PortInfo>();var holders=new List<HolderInfo>();
         var sections=new Dictionary<string,SectionInfo>();var edges=new HashSet<(string,string)>();var wires=new List<ExistingWire>();
         var rackBySlot=new Dictionary<int,string>();var rackByPointer=new Dictionary<int,string>();
@@ -120,14 +131,21 @@ internal sealed class NativeWorld
             // A physical overhead piece owns its hooks. Do not group all room
             // hooks under the scene root, or connect parallel overhead lanes.
             var sectionId="section:"+Stable(PointKey(owner));
-            if(!sections.ContainsKey(sectionId))sections[sectionId]=new(sectionId,Name(owner,owner.name),Position(owner),rackId==null);
+            if(!sections.ContainsKey(sectionId))sections[sectionId]=new(sectionId,Name(owner,owner.name),Position(owner),rackId==null,owner.eulerAngles.y);
             var id="holder:"+Stable(PointKey(holder)+"|"+sectionId);
             // Some native prefabs expose coincident equivalent hook components.
             // Alias equal position/orientation/section anchors rather than
             // invalidating the entire placed network.
             if(Holders.ContainsKey(id)){holderByPointer[holder.transform.Pointer]=id;continue;}
             Holders[id]=holder;holderByPointer[holder.transform.Pointer]=id;
-            holders.Add(new(id,rackId,sectionId,Position(holder)));yield return 0;
+            var connector=false;
+            for(var ancestor=holder.transform;ancestor!=null;ancestor=ancestor.parent)
+            {
+                connector|=OverheadLanes.IsConnectorName(ancestor.name);
+                if(ancestor.Pointer==owner.Pointer)break;
+            }
+            var local=owner.InverseTransformPoint(holder.transform.position);
+            holders.Add(new(id,rackId,sectionId,Position(holder),connector,new(local.x,local.y,local.z)));yield return 0;
         }
         var traces=new Dictionary<int,V3[]>();
         var portsByCable=ports.Where(p=>p.CableId>=0).GroupBy(p=>p.CableId).ToArray();
@@ -201,5 +219,6 @@ internal sealed class NativeWorld
         var captured=World;var recovery=Task.Run(()=>{var recovered=TraceRecovery.Recover(captured,traces);return recovered with{Lanes=OverheadLanes.Build(recovered)};});
         while(!recovery.IsCompleted)yield return 1;
         World=recovery.GetAwaiter().GetResult();
+        if(TopologyChanged())throw new InvalidOperationException("The network changed while reading it. Capture again after loading finishes.");
     }
 }

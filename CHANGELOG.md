@@ -4,6 +4,14 @@
 
 - The native publisher verifies existing Workshop dependencies before adding them. DuplicateRequest is accepted only for the expected parent/child receipt followed by a fresh dependency confirmation; other failures remain fatal. A `dependencies` command reconciles catalog requirements without uploading content. Game mod versions and packages are unchanged.
 
+## CableFlow 3.0.2
+
+- Wait for Console's stable post-load inventory before capturing, and invalidate detached snapshots when native network identity/counts change, so a late saved-network restore cannot leave the empty room on screen. Concurrent Console views keep polling when another capture is already in progress.
+- Count real clip lanes separately from support-frame ConnectorLine anchors: the twelve-clip overhead no longer appears as fourteen lanes. Routing keeps the connector anchors. Piece-local coordinates stabilize numbering on rotated pieces; existing real-lane policy IDs remain unchanged. Other prefabs retain their actual lane counts.
+- Prevent support-frame shortcuts around reserved clip lanes and reject looped detours. Preserve demonstrated direct overhead entries from top-of-rack ports.
+- Reserve lanes for nearby racks on their own side of the overhead centreline. Automatic and exact routes enforce the same bank selection, including rotated placements.
+- Resolve lane colors from medium and Primary/Backup preset together, preserving green/cyan Fibre and pink/amber QSFP. Shared lanes show captured wire colors; selection keeps those colors visible.
+
 ## Console 0.3.1 / CableFlow 3.0.1
 
 - Overhead pieces use thin lines instead of filled tray rectangles. Inspecting a piece shows all its numbered lanes, including outside rows at different heights; line and number targets are easier to click.

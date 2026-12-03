@@ -13,8 +13,8 @@ public sealed record V3(double X, double Y, double Z)
 public sealed record RackInfo(string Id, string Name, V3 Position, double Yaw = 0);
 public sealed record DeviceInfo(string Id, string Name, string Kind, string Model, string? RackId, V3 Position, int ServerType = -1);
 public sealed record PortInfo(string Id, string DeviceId, int Index, Medium Medium, int Family, int ModuleId, double Speed, int CableId, V3 Position);
-public sealed record HolderInfo(string Id, string? RackId, string SectionId, V3 Position);
-public sealed record SectionInfo(string Id, string Name, V3 Position, bool Overhead);
+public sealed record HolderInfo(string Id, string? RackId, string SectionId, V3 Position,bool Connector=false,V3? LocalPosition=null);
+public sealed record SectionInfo(string Id, string Name, V3 Position, bool Overhead,double Yaw=0);
 public sealed record LaneInfo(string Id,string SectionId,string Name,string[] Holders,V3[] Points);
 public sealed record EdgeInfo(string A, string B);
 public sealed record ExistingWire(int Id, string A, string B, Medium Medium, string Color, double Speed, string[] Holders, bool Direct = false);
@@ -27,6 +27,10 @@ public sealed record WorldInfo(string Scene, RackInfo[] Racks, DeviceInfo[] Devi
 }
 public static class OverheadLanes
 {
+    // Native prefabs also expose dense ConnectorLine anchor chains along the
+    // support frame. They are valid routing joins, not parallel clip lanes.
+    public static bool IsConnectorName(string name) =>
+        name.StartsWith("ConnectorLine",StringComparison.OrdinalIgnoreCase)||name.StartsWith("LowerConnectorLine",StringComparison.OrdinalIgnoreCase);
     // One lane is a longitudinal row of real anchors in one physical piece.
     // Transverse position and height distinguish its parallel rows. Stable
     // anchor IDs retain policies on reload; changing geometry invalidates them.
@@ -34,9 +38,11 @@ public static class OverheadLanes
     {
         var result=new List<LaneInfo>();
         var sections=world.Sections.Where(s=>s.Overhead).ToDictionary(s=>s.Id);
-        foreach(var group in world.Holders.Where(h=>h.RackId==null&&sections.ContainsKey(h.SectionId)).GroupBy(h=>h.SectionId))
+        foreach(var group in world.Holders.Where(h=>h.RackId==null&&!h.Connector&&sections.ContainsKey(h.SectionId)).GroupBy(h=>h.SectionId))
         {
-            double At(HolderInfo h,int axis)=>axis==0?h.Position.X:axis==1?h.Position.Y:h.Position.Z;
+            // Use the physical piece's coordinate system, independent of its
+            // placement/rotation. Legacy portable snapshots retain world axes.
+            double At(HolderInfo h,int axis){var p=h.LocalPosition??h.Position;return axis==0?p.X:axis==1?p.Y:p.Z;}
             var all=group.ToArray();var axis=Enumerable.Range(0,3).OrderByDescending(a=>all.Max(h=>At(h,a))-all.Min(h=>At(h,a))).First();
             var rows=all.GroupBy(h=>(Math.Round(At(h,(axis+1)%3)/.015),Math.Round(At(h,(axis+2)%3)/.015)))
                 .OrderBy(g=>g.Key.Item1).ThenBy(g=>g.Key.Item2).ToArray();
@@ -57,7 +63,7 @@ public static class OverheadLanes
         return result.OrderBy(l=>l.Id,StringComparer.Ordinal).ToArray();
     }
 }
-public sealed record SectionRule(Medium[] Media, bool Customer, bool Internal,CableRole Role=CableRole.Any)
+public sealed record SectionRule(Medium[] Media, bool Customer, bool Internal,CableRole Role=CableRole.Any,bool SameSide=false)
 {
     public static SectionRule All => new(Enum.GetValues<Medium>(),true,true);
     public bool Allows(Medium medium,bool customer,CableRole role=CableRole.Any) => Media.Contains(medium) && (customer ? Customer : Internal) && (Role==CableRole.Any||Role==role);

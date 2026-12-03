@@ -17,9 +17,26 @@ const CableFlowMapGeometry=(() => {
     return best;
   }
   // The overview height is a section filter. Inspection must retain every
-  // real lane of the selected piece, including lower outside anchor rows.
+  // captured clip lane of the selected piece. Connector chains remain routing
+  // geometry, but are no longer exported as selectable parallel lanes.
   const lanes=(world,section)=>(world?.lanes||[]).filter(l=>l.sectionId===section);
-  return {project,spine,lanePoints,hit,lanes};
+  const validColor=c=>/^#[0-9a-f]{6}$/i.test(c||'');
+  function colors(rule,presets,observed=[]){
+    // Role alone cannot choose a color: Fibre Primary is green, QSFP Primary
+    // is pink. Ambiguous/shared rules show actual captured cable colors.
+    const reserved=rule?.role&&rule.role!=='Any';
+    const choices=reserved?presets.filter(p=>p.role===rule.role&&rule.media?.includes(p.medium)).map(p=>p.color):[];
+    const configured=[...new Set(choices.filter(validColor).map(c=>c.toUpperCase()))];
+    return configured.length===1?configured:[...new Set(observed.filter(validColor).map(c=>c.toUpperCase()))];
+  }
+  function observedColors(world){
+    const laneByHolder=new Map((world.lanes||[]).flatMap(l=>l.holders.map(h=>[h,l.id]))),result=new Map();
+    for(const wire of world.wires||[])for(const id of new Set(wire.holders.map(h=>laneByHolder.get(h)).filter(Boolean))){
+      if(!result.has(id))result.set(id,new Set());if(validColor(wire.color))result.get(id).add(wire.color.toUpperCase());
+    }
+    return result;
+  }
+  return {project,spine,lanePoints,hit,lanes,colors,observedColors};
 })();
 if(typeof document!=='undefined')(() => {
   'use strict';
@@ -28,11 +45,12 @@ if(typeof document!=='undefined')(() => {
   toolbar.innerHTML='<label>Height<select id="overhead-height" aria-label="Overhead height"></select></label><span id="overhead-count"></span><button id="overhead-zoom-out" aria-label="Zoom out overhead map">−</button><button id="overhead-zoom-in" aria-label="Zoom in overhead map">+</button>';
   document.querySelector('.canvas-toolbar .canvas-controls').before(toolbar);
   const tip=document.createElement('div');tip.className='overhead-tooltip';tip.hidden=true;panel.append(tip);
-  let captured,models=[],heights=[],height=null,allModels=[],camera={x:0,y:0,s:1},size={w:1,h:1},home,drag,returnCamera=null,hovered='',sectionRows=new Map();
+  let captured,models=[],heights=[],height=null,allModels=[],camera={x:0,y:0,s:1},size={w:1,h:1},home,drag,returnCamera=null,hovered='',sectionRows=new Map(),observedColors=new Map();
   const point=CableFlowMapGeometry.project;
   const bounds=points=>({x:Math.min(...points.map(p=>p.x)),y:Math.min(...points.map(p=>p.y)),w:Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x)),h:Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y))});
   function prepare(){
     if(captured===world)return false;captured=world;
+    observedColors=CableFlowMapGeometry.observedColors(world);
     const sections=new Map(world.sections.filter(s=>s.overhead).map(s=>[s.id,s])),holders=world.holders.filter(h=>!h.rackId&&sections.has(h.sectionId)),bins=new Map(),bySection=new Map();
     for(const h of holders){const key=(Math.round(h.position.y*10)/10).toFixed(1);bins.set(key,(bins.get(key)||0)+1);if(!bySection.has(h.sectionId))bySection.set(h.sectionId,[]);bySection.get(h.sectionId).push(h.position);}
     heights=[...bins].filter(([,n])=>n>=Math.max(3,holders.length*.01)).sort((a,b)=>Number(a[0])-Number(b[0]));
@@ -75,7 +93,13 @@ if(typeof document!=='undefined')(() => {
     const wires=draft.length?draft:state.plan?.wires||[];
     const wireMarkup=wires.map(w=>{const a=pp.get(w.a),b=pp.get(w.b);if(!a||!b)return '';const path=[a.position,...(w.holders||w.via||[]).map(id=>hh.get(id)?.position).filter(Boolean),b.position].map(point);return `<path class="map-planned-wire ${draft.length?'draft':''}" stroke="${esc(/^#[0-9a-f]{6}$/i.test(w.color)?w.color:'#8ab9f2')}" d="${path.map((p,i)=>`${i?'L':'M'}${p.x} ${p.y}`).join(' ')}"/>`;}).join('');
     const pieceMarkup=models.map(piece=>{const match=!ui.search||(piece.name+' '+piece.position.x.toFixed(2)+' '+piece.position.z.toFixed(2)).toLowerCase().includes(ui.search),d=paths(piece);return `<g class="physical-overhead ${piece.id===selectedSection?'selected':''} ${match?'':'dim'}" data-physical-section="${esc(piece.id)}" role="button" tabindex="0" aria-label="Inspect overhead ${esc(piece.name)}"><path class="overhead-hit" d="${d}"/><path class="overhead-spine" d="${d}"/><title>${esc(piece.name)}</title></g>`;}).join('');
-    svg.innerHTML=`<g class="overhead-world">${pieceMarkup}${wireMarkup}${rackMarkup}<g class="overhead-lanes">${detailedLanes().map(l=>{const d=lanePath(l);return `<g class="physical-lane ${l.id===selectedLane?'selected':''}" data-lane-role="${esc(state.rules?.[l.id]?.role||state.rules?.[l.sectionId]?.role||'Any')}" data-physical-lane="${esc(l.id)}" role="button" tabindex="0" aria-label="Select ${esc(l.name)}"><path class="lane-hit" d="${d}"/><path class="lane-line" d="${d}"/><text x="${point(l.points.at(-1)).x}" y="${point(l.points.at(-1)).y}" dy="-0.8em">${esc(l.name.replace('Lane ',''))}</text><title>${esc(l.name)}</title></g>`;}).join('')}</g></g>`;
+    svg.innerHTML=`<g class="overhead-world">${pieceMarkup}${wireMarkup}${rackMarkup}<g class="overhead-lanes">${detailedLanes().map(l=>{
+      const d=lanePath(l),rule=state.rules?.[l.id]||state.rules?.[l.sectionId],colors=CableFlowMapGeometry.colors(rule,state.presets||[],[...observedColors.get(l.id)||[]]),strokes=colors.length?colors:['#8AB9F2'];
+      return `<g class="physical-lane ${l.id===selectedLane?'selected':''}" data-physical-lane="${esc(l.id)}" role="button" tabindex="0" aria-label="Select ${esc(l.name)}"><path class="lane-hit" d="${d}"/>${strokes.map((color,i)=>`<path class="lane-line" data-lane-color="${color}" ${strokes.length>1?`stroke-dasharray="8 ${8*(strokes.length-1)}" stroke-dashoffset="${-i*8}"`:''} d="${d}"/>`).join('')}<text x="${point(l.points.at(-1)).x}" y="${point(l.points.at(-1)).y}" dy="-0.8em">${esc(l.name.replace('Lane ',''))}</text><title>${esc(l.name)}${colors.length?' · '+colors.join(' / '):''}</title></g>`;
+    }).join('')}</g></g>`;
+    // Apply validated colors through CSSOM, compatible with style-src 'self'.
+    // Serialized inline style attributes are blocked by the native host CSP.
+    svg.querySelectorAll('.lane-line[data-lane-color]').forEach(p=>p.style.setProperty('--lane-color',p.dataset.laneColor));
     $('#canvas-wire-count').textContent=wires.length?`${wires.length} ${draft.length?'draft':'previewed'} cable${wires.length===1?'':'s'}`:'';
     window.CableFlowWorkspace?.showOverhead(!!selectedSection);
     if(changed)fit();else draw();
