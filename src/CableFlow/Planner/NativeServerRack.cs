@@ -1,0 +1,42 @@
+using Il2Cpp;
+using UnityEngine;
+
+namespace RackAutoCableFix.Wiring;
+
+internal static class NativeServerRack
+{
+    public static string AimedRack()
+    {
+        NativeWorld.RequireWorld(true);
+        var pm=PlayerManager.instance;
+        if(pm==null||pm.isGamePaused||!pm.enabledPlayerMovement)throw new InvalidOperationException("Return to the game and aim at a rack.");
+        var camera=Camera.main;
+        if(camera==null||!Physics.Raycast(camera.ScreenPointToRay(new Vector3(Screen.width/2f,Screen.height/2f,0)),out var hit,6f))throw new InvalidOperationException("Aim at a rack within 6 metres.");
+        var aimed=pm.fpc?.m_RayLookAt?.interactable;
+        var item=aimed?.TryCast<UsableObject>()??aimed?.TryCast<CableLink>()?.parentServer?.TryCast<UsableObject>()??aimed?.TryCast<CableLink>()?.parentSwitch?.TryCast<UsableObject>()??hit.collider?.GetComponentInParent<UsableObject>();
+        var rack=item?.currentRackPosition?.rack??aimed?.GetComponentInParent<Rack>()??aimed?.GetComponentInChildren<Rack>()??hit.collider?.GetComponentInParent<Rack>()??hit.collider?.GetComponentInChildren<Rack>();
+        if(rack==null)throw new InvalidOperationException("Aim at a rack or its installed equipment.");
+        return "rack:"+(rack.rackMount?.uid??rack.GetInstanceID());
+    }
+    public static IEnumerable<int> Disconnect(NativeWorld native,ExistingWire[] wires,Action<string> progress,Action<object> journal)
+    {
+        NativeWorld.RequireWorld(true);
+        if((int)PlayerManager.instance.objectInHand==6)throw new InvalidOperationException("Put down the cable reel first.");
+        var ports=native.World.Ports.ToDictionary(p=>p.Id);var devices=native.World.Devices.ToDictionary(d=>d.Id);var done=0;
+        foreach(var wire in wires)
+        {
+            NativeWorld.RequireWorld(true);
+            var pa=ports[wire.A];var pb=ports[wire.B];
+            var server=devices[pa.DeviceId].Kind=="server"?pa:pb;var peer=server==pa?pb:pa;
+            if(devices[peer.DeviceId].Kind!="switch"||devices[server.DeviceId].RackId!=devices[peer.DeviceId].RackId)throw new InvalidOperationException("Only local server-to-switch cables may be removed.");
+            var link=native.Ports[server.Id];var remote=native.Ports[peer.Id];
+            if(link==null||remote==null||link.cableIDsOnLink!=wire.Id||remote.cableIDsOnLink!=wire.Id||!CablePositions.instance.IsCableComplete(wire.Id))throw new InvalidOperationException("A server cable changed. Remaining removals stopped.");
+            journal(new{operation="disconnect",status="started",wire.Id,wire.A,wire.B});
+            // Use the game's complete endpoint removal, including server,
+            // network, route and rope cleanup, as the original rack action did.
+            link.SecondActionOnClick();
+            if(link.cableIDsOnLink==wire.Id||remote.cableIDsOnLink==wire.Id||CablePositions.instance.IsCableComplete(wire.Id))throw new InvalidOperationException("Cable removal was not confirmed. Inspect the rack before retrying.");
+            journal(new{operation="disconnect",status="completed",wire.Id});progress($"Disconnected {++done}/{wires.Length} server cables");yield return 0;
+        }
+    }
+}

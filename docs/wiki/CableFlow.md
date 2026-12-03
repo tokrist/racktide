@@ -4,7 +4,7 @@ Plan physical cables, choose their route and colors, then build the reviewed con
 
 ## Plan the connections
 
-Select a rack on the workspace map, then source and destination ports in its inspector. Choose a cable preset and add the connection. To copy a pattern, select the source rack and **Use as wiring reference**, then the destination and **Copy wiring here**. Review the distribution peers before building. Overhead pieces share this map: select a piece to inspect its numbered lanes. Esc clears the selection and returns to the previous view. Drag to pan and use the wheel to zoom. Existing wires stay in place.
+Select a rack on the workspace map, expand a device and choose **Choose port on panel**. Pick the actual source and destination sockets on their physical front panels; rows and bank spacing come from the prefab, including modded switches. Choose a cable preset and add the connection. To copy a pattern, select the source rack and **Use as wiring reference**, then the destination and **Copy wiring here**. Review the distribution peers before building. Overhead pieces share this map: select a piece to inspect its numbered lanes. Esc clears the selection and returns to the previous view. Drag to pan and use the wheel to zoom. Existing wires stay in place.
 
 ![CableFlow wiring planner](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/25-cableflow-console.jpg)
 
@@ -26,7 +26,11 @@ Save named UTP, Fibre and QFibre presets with a color and Shared/Primary/Backup 
 
 ## Review and build
 
-Check paths, modules and maximum price, then choose **Apply wiring**. **Stop** cancels the remaining work. Save in the game to keep completed cables. Placement is single-player only.
+Check paths and modules; the maximum total stays beside **Apply wiring** below the review table. Use a row's trash icon to remove that planned connection and update the quote. **Stop** cancels the remaining work. Save in the game to keep completed cables. Placement is single-player only.
+
+## Server rack shortcut
+
+In Console, select a rack and choose **Connect servers** or **Disconnect servers**. In the game, aim at a rack within 6 metres and press **F10** once to fill missing server links, or disconnect them when fully wired. Saved Primary/Backup presets supply the colors and media. One or two compatible access switches are supported; larger ambiguous racks require explicit port selection. Switch uplinks remain connected. Removal has no refund and leaves installed modules in place. Change `RackTide.CableFlow.ServerRackKey` to another key, or `None` to disable it. J is unchanged.
 
 ![Wiring preview with ports, media, colors and cost](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/28-cableflow-review.jpg)
 

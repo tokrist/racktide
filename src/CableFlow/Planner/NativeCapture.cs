@@ -11,6 +11,22 @@ internal sealed class NativeWorld
     public readonly Dictionary<string,CableLink> Ports=new();
     public readonly Dictionary<string,CableLink> Holders=new();
     public WorldInfo World=null!;
+    public string Hash="";
+    public long CaptureMilliseconds;
+    public HashSet<string> RuleIds=new();
+    long sourceRevision;
+    readonly object graphGate=new();
+    HolderGraph? graph;string graphRules="";
+    public bool CanReuse()=>RackPilot.GameBridge.InventoryCache.Stable&&sourceRevision==RackPilot.GameBridge.InventoryCache.Revision&&!TopologyChanged();
+    public HolderGraph Graph(IReadOnlyDictionary<string,SectionRule> rules)
+    {
+        lock(graphGate)
+        {
+            var stamp=Planner.RulesHash(rules);
+            if(graph==null||graphRules!=stamp){graph=new HolderGraph(World,rules);graphRules=stamp;}
+            return graph;
+        }
+    }
     nint mapPointer;int networkDevices,networkCables;
     public bool TopologyChanged()
     {
@@ -48,11 +64,13 @@ internal sealed class NativeWorld
     }
     public IEnumerable<int> Capture()
     {
+        var clock=System.Diagnostics.Stopwatch.StartNew();
         // The scene and native "post-load complete" flag can precede the
         // deferred network restore. Console already tracks that lifecycle;
         // wait on its managed cache instead of capturing the empty room.
         while(!RackPilot.GameBridge.InventoryCache.Stable)yield return 1;
         RequireWorld();
+        sourceRevision=RackPilot.GameBridge.InventoryCache.Revision;
         mapPointer=NetworkMap.instance.Pointer;networkDevices=NetworkMap.instance.devices?.Count??0;networkCables=NetworkMap.instance.cableConnections?.Count??0;
         var racks=new List<RackInfo>();var nodes=new List<DeviceInfo>();var ports=new List<PortInfo>();var holders=new List<HolderInfo>();
         var sections=new Dictionary<string,SectionInfo>();var edges=new HashSet<(string,string)>();var wires=new List<ExistingWire>();
@@ -82,7 +100,8 @@ internal sealed class NativeWorld
                 var medium=module!=null?module.sfpType switch{3=>Medium.QFibre,2=>Medium.Fibre,_=>Medium.UTP}:
                     cage?(family==1?Medium.QFibre:Medium.Fibre):Medium.UTP;
                 Ports[portId]=link;portByPointer[link.Pointer]=portId;
-                ports.Add(new(portId,id,index-1,medium,family,link.sfpTypeInserted,link.connectionSpeed,link.cableIDsOnLink,Position(link)));
+                var local=component.transform.InverseTransformPoint(link.transform.position);
+                ports.Add(new(portId,id,index-1,medium,family,link.sfpTypeInserted,link.connectionSpeed,link.cableIDsOnLink,Position(link),new(local.x,local.y,local.z),link.labelText??""));
             }
         }
         var items=UObj.FindObjectsOfType<UsableObject>();yield return 0;
@@ -92,6 +111,7 @@ internal sealed class NativeWorld
             rackBySlot.TryGetValue(item.currentRackPosition.GetInstanceID(),out var rackId);
             if(rackId==null)continue;
             var model=item.shopItemSO?.itemName??item.name;
+            if(string.IsNullOrWhiteSpace(model))model=item.name.Replace("(Clone)","").Trim();
             var server=item.TryCast<Server>();var sw=item.TryCast<NetworkSwitch>();var panel=item.TryCast<PatchPanel>();
             if(server!=null&&!string.IsNullOrWhiteSpace(server.ServerID))AddNode(item,server.ServerID,"server",model,server.cablelinks,rackId,server.serverType);
             else if(sw!=null&&!string.IsNullOrWhiteSpace(sw.switchId))AddNode(item,sw.switchId,sw.TryCast<Router>()!=null?"router":sw.TryCast<Firewall>()!=null?"firewall":"switch",model,sw.cableLinkSwitchPorts,rackId);
@@ -216,9 +236,9 @@ internal sealed class NativeWorld
             edges.OrderBy(e=>e.Item1).ThenBy(e=>e.Item2).Select(e=>new EdgeInfo(e.Item1,e.Item2)).ToArray(),wires.OrderBy(w=>w.Id).ToArray(),modules.ToArray(),cablePrices);
         // Loaded polyline projection is pure geometry work. Keep it off the
         // frame thread; native capture above only copies values.
-        var captured=World;var recovery=Task.Run(()=>{var recovered=TraceRecovery.Recover(captured,traces);return recovered with{Lanes=OverheadLanes.Build(recovered)};});
+        var captured=World;var recovery=Task.Run(()=>{var recovered=TraceRecovery.Recover(captured,traces);var full=recovered with{Lanes=OverheadLanes.Build(recovered)};return (full,full.Fingerprint(),full.Sections.Select(s=>s.Id).Concat(full.Lanes!.Select(l=>l.Id)).ToHashSet());});
         while(!recovery.IsCompleted)yield return 1;
-        World=recovery.GetAwaiter().GetResult();
+        (World,Hash,RuleIds)=recovery.GetAwaiter().GetResult();CaptureMilliseconds=clock.ElapsedMilliseconds;
         if(TopologyChanged())throw new InvalidOperationException("The network changed while reading it. Capture again after loading finishes.");
     }
 }

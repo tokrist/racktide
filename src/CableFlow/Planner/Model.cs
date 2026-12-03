@@ -12,7 +12,7 @@ public sealed record V3(double X, double Y, double Z)
 }
 public sealed record RackInfo(string Id, string Name, V3 Position, double Yaw = 0);
 public sealed record DeviceInfo(string Id, string Name, string Kind, string Model, string? RackId, V3 Position, int ServerType = -1);
-public sealed record PortInfo(string Id, string DeviceId, int Index, Medium Medium, int Family, int ModuleId, double Speed, int CableId, V3 Position);
+public sealed record PortInfo(string Id, string DeviceId, int Index, Medium Medium, int Family, int ModuleId, double Speed, int CableId, V3 Position,V3? PanelPosition=null,string Label="");
 public sealed record HolderInfo(string Id, string? RackId, string SectionId, V3 Position,bool Connector=false,V3? LocalPosition=null);
 public sealed record SectionInfo(string Id, string Name, V3 Position, bool Overhead,double Yaw=0);
 public sealed record LaneInfo(string Id,string SectionId,string Name,string[] Holders,V3[] Points);
@@ -77,4 +77,10 @@ public sealed record WiringPlan(string WorldHash, string RulesHash, PlannedWire[
 {
     public double Cost => Wires.Sum(w => w.CableCost+w.Modules.Sum(m=>m.Price));
     public bool CanApply => Wires.Length>0 && Errors.Length==0;
+    public WiringPlan Remove(int index)
+    {
+        if(index<0||index>=Wires.Length)throw new ArgumentException("The selected connection no longer exists.");
+        var wire=Wires[index];
+        return this with{Wires=Wires.Where((_,i)=>i!=index).ToArray(),Requests=Requests?.Where(r=>r.A!=wire.A||r.B!=wire.B).ToArray()};
+    }
 }

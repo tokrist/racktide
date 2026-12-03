@@ -1,5 +1,13 @@
 # Changelog
 
+## CableFlow 3.1.0
+
+- Pick sockets on the device's physical front panel, with actual rows and bank spacing captured from the prefab. Includes occupied ports, module cages, zoom and pan; modded devices use their real anchors instead of a fixed port-count layout.
+- Short connections between neighboring network devices on the same rack face no longer detour down the rack's side hooks. Route search retains the best complete destination score.
+- Reuse unchanged captures and holder graphs between previews; direct rack links avoid constructing the overhead graph. Applying still captures and validates fresh game state.
+- Remove individual planned connections with a trash icon. The recalculated maximum total and Apply button remain below the scrollable review table.
+- Connect or disconnect a rack's local server cables from the Console inspector. The configurable F10 shortcut fills missing server links in the aimed rack, or removes them when fully wired. Preserves uplinks, uses saved Primary/Backup cable presets and stops rather than guessing between more than two compatible access switches. J is unchanged.
+
 ## Unreleased — release tooling
 
 - The native publisher verifies existing Workshop dependencies before adding them. DuplicateRequest is accepted only for the expected parent/child receipt followed by a fresh dependency confirmation; other failures remain fatal. A `dependencies` command reconciles catalog requirements without uploading content. Game mod versions and packages are unchanged.

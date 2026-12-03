@@ -20,6 +20,37 @@ static class WiringChecks
             new[]{new EdgeInfo("h1","h2"),new EdgeInfo("h2","h3"),new EdgeInfo("h3","h4"),new EdgeInfo("h1","h5"),new EdgeInfo("h5","h6"),new EdgeInfo("h6","h4")},
             Array.Empty<ExistingWire>(),Array.Empty<ModuleChoice>(),new(){{Medium.Fibre,2}});
         var request=new WireRequest("a","b",Color:"#00FF00");
+        var shortcut=new RackShortcutLatch();shortcut.KeyEvent(true);shortcut.KeyEvent(false);
+        Check(shortcut.Consume(false,false,1000)&&!shortcut.Consume(true,false,1010),"A short GUI tap survives between input frames and both input sources trigger only once");
+        shortcut.KeyEvent(true);Check(shortcut.Consume(false,false,1400),"A second physical key press is accepted after release");
+        shortcut.KeyEvent(true);Check(!shortcut.Consume(false,false,2000),"Holding the rack key and OS autorepeat cannot toggle the rack repeatedly");
+        var shortRack=world with{Devices=new[]{Node("sw1","r1"),Node("sw2","r1")},Ports=new[]{Port("a","sw1",0,0),Port("b","sw2",0,0) with{Position=new(0,1.04445,0)}}};
+        var graphBuilds=0;
+        var shortPlan=Planner.Build(shortRack,new Dictionary<string,SectionRule>(),new[]{request},graphFactory:()=>{graphBuilds++;throw new Exception("Unnecessary graph build");});
+        Check(shortPlan.CanApply&&shortPlan.Wires.Single().Holders.Length==0&&Math.Abs(shortPlan.Wires.Single().Length-.04445*1.05)<.00001&&graphBuilds==0,"Adjacent same-face switches use a short direct cable without building the overhead graph");
+        Check(!HolderGraph.DirectWithinRack(shortRack,shortRack.Ports[0],shortRack.Ports[1] with{Position=new(0,1.04445,.5)},shortRack.Devices[0],shortRack.Devices[1],null),"Opposite-face ports are not guessed as a direct rack connection");
+        var scored=world with{Ports=new[]{Port("a","sw1",0,0),Port("b","sw2",0,1)},Holders=new[]{new HolderInfo("start","r1","start",new(0,1,.1)),new HolderInfo("near","r2","near",new(1,1,.1)),new HolderInfo("far","r2","far",new(1,1,.3))},Edges=new[]{new EdgeInfo("start","near"),new EdgeInfo("start","far")}};
+        Check(Planner.Build(scored,new Dictionary<string,SectionRule>(),new[]{request}).Wires.Single().Holders.Last()=="near","A later destination with a worse complete route score cannot overwrite the best endpoint");
+        var doublePlan=shortPlan with{Wires=new[]{shortPlan.Wires[0],shortPlan.Wires[0] with{A="other",Modules=new[]{new InsertModule("other",2,25)}}},Requests=new[]{request,request with{A="other"}}};
+        var removed=doublePlan.Remove(0);
+        Check(removed.Wires.Length==1&&removed.Requests!.Single().A=="other"&&Math.Abs(removed.Cost-(doublePlan.Cost-shortPlan.Cost))<.00001,"Removing a review row drops its request and recomputes cable and module totals");
+        Check(!removed.Remove(0).CanApply&&removed.Remove(0).Cost==0,"Removing the final connection disables application and clears the quote");
+        var invalidRemove=false;try{doublePlan.Remove(-1);}catch(ArgumentException){invalidRemove=true;}Check(invalidRemove,"Stale or negative review row indices are rejected");
+        var serverRack=world with{Devices=new[]{Node("sw1","r1"),Node("sw2","r1"),Node("server1","r1","server"),Node("server2","r1","server")},Ports=new[]{Port("s1a","server1",0,0),Port("s1b","server1",1,0),Port("s2a","server2",0,0),Port("s2b","server2",1,0),Port("sw1a","sw1",0,0),Port("sw1b","sw1",1,0),Port("sw2a","sw2",0,0),Port("sw2b","sw2",1,0)}};
+        var serverRequests=ServerRack.Connect(serverRack,"r1",PresetCatalog.Defaults());
+        Check(serverRequests.Length==4&&serverRequests.Select(r=>r.B).Distinct().Count()==4,"Server rack wiring reserves distinct physical ports on both local access switches");
+        Check(serverRequests.Count(r=>r.Role==CableRole.Primary&&r.Color=="#00FF00")==2&&serverRequests.Count(r=>r.Role==CableRole.Backup&&r.Color=="#00C2FF")==2,"Server rack cabling takes medium, primary and backup colors from saved presets");
+        var oneSwitch=serverRack with{Devices=serverRack.Devices.Where(d=>d.Id!="sw2").ToArray(),Ports=serverRack.Ports.Where(p=>p.DeviceId!="sw2").ToArray()};
+        Check(ServerRack.Connect(oneSwitch,"r1",PresetCatalog.Defaults()).Length==2,"A one-switch rack receives one connection per server without duplicating a backup");
+        var partial=serverRack with{Ports=serverRack.Ports.Select(p=>p.Id is "s1a" or "sw2a"?p with{CableId=71}:p).ToArray(),Wires=new[]{new ExistingWire(71,"s1a","sw2a",Medium.Fibre,"#00FF00",5,Array.Empty<string>())}};
+        var filling=ServerRack.Connect(partial,"r1",PresetCatalog.Defaults());
+        Check(filling.Length==3&&filling.Single(w=>w.A=="s1b").B.StartsWith("sw1")&&filling.Single(w=>w.A=="s2a").B.StartsWith("sw2"),"Partial server racks preserve the established primary switch and fill only missing links");
+        var mixed=partial with{Wires=partial.Wires.Append(new ExistingWire(72,"sw1a","sw2b",Medium.Fibre,"#123456",5,Array.Empty<string>())).ToArray()};
+        Check(ServerRack.Connections(mixed,"r1").Select(w=>w.Id).SequenceEqual(new[]{71}),"Server cable removal excludes switch uplinks and other connection roles");
+        var ambiguousServers=false;try{ServerRack.Connect(serverRack with{Devices=serverRack.Devices.Append(Node("sw3","r1")).ToArray(),Ports=serverRack.Ports.Append(Port("sw3a","sw3",0,0)).ToArray()},"r1",PresetCatalog.Defaults());}catch(ArgumentException){ambiguousServers=true;}
+        Check(ambiguousServers,"A rack with three compatible switches requires explicit port selection instead of guessing");
+        var moddedServers=serverRack with{Devices=serverRack.Devices.Select(d=>d with{Model="Custom equipment 9000"}).ToArray(),Ports=serverRack.Ports.Select(p=>p with{Medium=Medium.QFibre,Family=1}).ToArray()};
+        Check(ServerRack.Connect(moddedServers,"r1",PresetCatalog.Defaults()).All(r=>r.Medium==Medium.QFibre),"Modded server and switch models use captured port capabilities rather than name allowlists");
         var physical=Enumerable.Range(0,12).SelectMany(row=>Enumerable.Range(0,7).Select(col=>
             new HolderInfo($"clip-{row}-{col}",null,"upper",new(col*.5,3.35,row*.07),LocalPosition:new(col*.5,0,row*.07))))
             .Concat(Enumerable.Range(0,2).SelectMany(row=>Enumerable.Range(0,37).Select(col=>

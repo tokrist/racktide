@@ -9,6 +9,7 @@
     <Compile Include="../Planner/LocalAccess.cs" Link="Wiring/LocalAccess.cs" />
     <Compile Include="../Planner/TraceRecovery.cs" Link="Wiring/TraceRecovery.cs" />
     <Compile Include="../Planner/Presets.cs" Link="Wiring/Presets.cs" />
+    <Compile Include="../Planner/ServerRack.cs" Link="Wiring/ServerRack.cs" />
     <PackageReference Include="Mono.Cecil" Version="0.11.6" />
   </ItemGroup>
 </Project>

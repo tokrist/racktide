@@ -6,10 +6,10 @@ namespace RackAutoCableFix.Wiring;
 public static class Planner
 {
     public static string RulesHash(IReadOnlyDictionary<string,SectionRule> rules) => WorldInfo.Hash(JsonSerializer.Serialize(rules.OrderBy(p=>p.Key).Select(p=>new{p.Key,p.Value})));
-    public static WiringPlan Build(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,IEnumerable<WireRequest> requests,IReadOnlyList<CablePreset>? presets=null)
+    public static WiringPlan Build(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,IEnumerable<WireRequest> requests,IReadOnlyList<CablePreset>? presets=null,Func<HolderGraph>? graphFactory=null,string? capturedHash=null)
     {
         var ports=world.Ports.ToDictionary(p=>p.Id);var devices=world.Devices.ToDictionary(d=>d.Id);var holders=world.Holders.ToDictionary(h=>h.Id);
-        var graph=new HolderGraph(world,rules);var result=new List<PlannedWire>();var errors=new List<string>();var skipped=new List<string>();var reserved=new HashSet<string>();
+        HolderGraph? graph=null;var result=new List<PlannedWire>();var errors=new List<string>();var skipped=new List<string>();var reserved=new HashSet<string>();
         var inputs=requests.ToArray();if(inputs.Length>512)throw new ArgumentException("Plan at most 512 connections at a time.");
         foreach(var request in inputs)
         {
@@ -33,7 +33,8 @@ public static class Planner
                 // Customer means a physical customer wall lead, never merely a
                 // VLAN, server assignment, or packets carried on a trunk.
                 var customer=da.Kind=="customer"||db.Kind=="customer";
-                var route=graph.Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute,role);
+                var route=!request.ExactRoute&&(request.Via==null||request.Via.Length==0)&&HolderGraph.DirectWithinRack(world,a,b,da,db,reference)?Array.Empty<string>():
+                    (graph??=graphFactory?.Invoke()??new HolderGraph(world,rules)).Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute,role);
                 var modules=new List<InsertModule>();var wanted=reference?.Speed??0;
                 double Speed(PortInfo port)
                 {
@@ -56,7 +57,7 @@ public static class Planner
             }
             catch(Exception ex) when(ex is ArgumentException or InvalidOperationException){errors.Add($"{request.A} ↔ {request.B}: {ex.Message}");}
         }
-        return new(world.Fingerprint(),RulesHash(rules),result.ToArray(),skipped.ToArray(),errors.ToArray(),inputs);
+        return new(capturedHash??world.Fingerprint(),RulesHash(rules),result.ToArray(),skipped.ToArray(),errors.ToArray(),inputs);
     }
 
     // Copies topology, rather than choosing an unrelated nearest switch. Remote

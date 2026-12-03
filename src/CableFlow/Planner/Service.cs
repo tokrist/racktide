@@ -25,14 +25,24 @@ internal static class WiringService
     static string status="Load your game, then capture its cabling.";static string error="";static bool busy;
     static bool oneAtATime;static volatile bool cancelRequested;
     static int revision;
+    static long planMilliseconds;static bool reusedCapture;
     static long nextTopologyCheck;
     static Key hotkey=Key.F9;
+    static Key serverKey=Key.F10;
+    static UnityEngine.KeyCode serverGuiKey=UnityEngine.KeyCode.F10;
+    static RackShortcutLatch serverInput=new();
+    static string toast="";static long toastUntil;
+    static UnityEngine.GUIStyle? toastStyle;
     static object? result;
     public static void Initialize()
     {
         folder=Path.Combine(MelonEnvironment.UserDataDirectory,"RackTide","CableFlow");Directory.CreateDirectory(folder);
         var key=MelonPreferences.CreateCategory("RackTide.CableFlow").CreateEntry("PlannerKey","F9","Open the CableFlow wiring planner");
         if(Enum.TryParse<Key>(key.Value,true,out var parsed)&&parsed!=Key.None)hotkey=parsed;
+        var serverPreference=MelonPreferences.CreateCategory("RackTide.CableFlow").CreateEntry("ServerRackKey","F10","Connect missing server cables in the aimed rack, or disconnect them when fully wired; None disables it");
+        if(Enum.TryParse<Key>(serverPreference.Value,true,out var serverParsed))serverKey=serverParsed;
+        if(serverKey==hotkey){serverKey=Key.None;MelonLogger.Warning("ServerRackKey must differ from PlannerKey; rack shortcut disabled.");}
+        Enum.TryParse<UnityEngine.KeyCode>(serverKey.ToString(),out serverGuiKey);
         var settings=Path.Combine(folder,"overhead-rules.json");
         if(File.Exists(settings))
         {
@@ -56,6 +66,16 @@ internal static class WiringService
     public static void Tick()
     {
         if(Keyboard.current?[hotkey].wasPressedThisFrame==true)RackPilot.CablingModule.Open();
+        var serverPress=serverInput.Consume(serverKey!=Key.None&&Keyboard.current?[serverKey].wasPressedThisFrame==true,serverKey!=Key.None&&Keyboard.current?[serverKey].wasReleasedThisFrame==true,Environment.TickCount64);
+        if(UnityEngine.Application.isFocused&&serverPress)
+        {
+            try
+            {
+                var rack=NativeServerRack.AimedRack();
+                lock(gate){if(busy||!requests.IsEmpty)throw new InvalidOperationException("Wait for the current cabling operation.");busy=true;error="";requests.Enqueue(()=>{work=RackServers(rack,"toggle").GetEnumerator();});}
+                Notice("Planning server cabling…");
+            }catch(Exception ex){Notice(ex.GetBaseException().Message);}
+        }
         lock(gate)
         {
             // Read only three scalar native values, never enumerate the scene.
@@ -83,7 +103,52 @@ internal static class WiringService
             catch(Exception ex){work?.Dispose();work=null;busy=false;Fail(ex);}
         }
     }
-    static void Fail(Exception ex){lock(gate){error=ex.GetBaseException().Message;status="Stopped";busy=false;}MelonLogger.Warning("CableFlow: "+error);}
+    static void Notice(string text){toast=text;toastUntil=Environment.TickCount64+6000;}
+    public static void Gui()
+    {
+        // IMGUI retains short taps that can fall between Input System frames.
+        // A held key latches until KeyUp; OS key repeat cannot toggle the rack.
+        var e=UnityEngine.Event.current;
+        if(UnityEngine.Application.isFocused&&serverGuiKey!=UnityEngine.KeyCode.None&&e?.keyCode==serverGuiKey)
+        {
+            if(e.type==UnityEngine.EventType.KeyUp)serverInput.KeyEvent(false);
+            else if(e.type==UnityEngine.EventType.KeyDown){serverInput.KeyEvent(true);e.Use();}
+        }
+        if(toast.Length==0||Environment.TickCount64>toastUntil)return;
+        toastStyle??=new UnityEngine.GUIStyle{normal=UnityEngine.GUI.skin.box.normal,fontSize=16,wordWrap=true,alignment=UnityEngine.TextAnchor.MiddleCenter};
+        UnityEngine.GUI.Box(new UnityEngine.Rect((UnityEngine.Screen.width-620)/2f,UnityEngine.Screen.height-120,620,72),toast,toastStyle);
+    }
+    static void Fail(Exception ex){lock(gate){error=ex.GetBaseException().Message;status="Stopped";busy=false;}Notice(error);MelonLogger.Warning("CableFlow: "+error);}
+    static IEnumerable<int> RackServers(string rack,string action,int[]? expected=null)
+    {
+        NativeWorld.RequireWorld(true);oneAtATime=false;plan=null;planId="";result=null;
+        // Disconnect always reads fresh endpoints. Connect previews may reuse
+        // an unchanged capture, just like explicitly selected connections.
+        var next=native;
+        if(action!="connect"||next==null||!next.CanReuse()){next=new NativeWorld();status="Reading rack cabling…";foreach(var step in next.Capture())yield return step;native=next;revision++;}
+        var savedRules=new Dictionary<string,SectionRule>(rules);var savedPresets=presets.ToArray();
+        var task=action=="disconnect"?Task.FromResult(Array.Empty<WireRequest>()):Task.Run(()=>ServerRack.Connect(next.World,rack,savedPresets));
+        oneAtATime=true;while(!task.IsCompleted)yield return 0;oneAtATime=false;
+        var requested=task.GetAwaiter().GetResult();var remove=ServerRack.Connections(next.World,rack);
+        if(action=="disconnect"||action=="toggle"&&requested.Length==0&&remove.Length>0)
+        {
+            if(expected!=null&&!expected.OrderBy(i=>i).SequenceEqual(remove.Select(w=>w.Id).OrderBy(i=>i)))throw new InvalidOperationException("The rack's server cables changed. Review the removal again.");
+            if(remove.Length==0)throw new InvalidOperationException("No local server cables to disconnect.");
+            var log=Path.Combine(folder,"wiring-"+Guid.NewGuid().ToString("N")+".jsonl");
+            oneAtATime=true;foreach(var step in NativeServerRack.Disconnect(next,remove,s=>status=s,e=>File.AppendAllText(log,JsonSerializer.Serialize(new{at=DateTime.UtcNow,entry=e},Json)+Environment.NewLine)))yield return step;oneAtATime=false;
+            status=$"Disconnected {remove.Length} server cables. Save in the game to persist it.";Notice(status);
+            next=new NativeWorld();foreach(var step in next.Capture())yield return step;native=next;revision++;yield break;
+        }
+        if(requested.Length==0)throw new InvalidOperationException("No missing compatible server connections in this rack.");
+        var building=Task.Run(()=>Planner.Build(next.World,savedRules,requested,savedPresets,()=>next.Graph(savedRules),next.Hash));
+        oneAtATime=true;status="Finding server cable routes…";while(!building.IsCompleted)yield return 0;oneAtATime=false;
+        plan=building.GetAwaiter().GetResult();planId=Guid.NewGuid().ToString("N");expires=DateTime.UtcNow.AddSeconds(90);status="Review the server wiring plan.";
+        if(action=="toggle")
+        {
+            if(!plan.CanApply)throw new InvalidOperationException(string.Join(" ",plan.Errors));
+            foreach(var step in Apply(planId))yield return step;Notice("Server cabling complete. Save in the game to persist it.");
+        }
+    }
     static IEnumerable<int> Capture()
     {
         status="Reading placed equipment and physical cable holders…";error="";result=null;plan=null;planId="";
@@ -94,19 +159,22 @@ internal static class WiringService
     static IEnumerable<int> Preview(string path,JsonElement body)
     {
         oneAtATime=false;plan=null;planId="";status="Reading the current wiring before planning…";
-        var next=new NativeWorld();foreach(var step in next.Capture())yield return step;native=next;revision++;
+        var next=native;
+        reusedCapture=next!=null&&next.CanReuse();
+        if(!reusedCapture){next=new NativeWorld();foreach(var step in next.Capture())yield return step;native=next;revision++;}
+        var captured=next!;
         var savedRules=new Dictionary<string,SectionRule>(rules);var savedPresets=presets.ToArray();
         // Graph construction, path searches and hashing never call Unity, and
         // therefore run outside the game's main thread.
         var task=Task.Run(()=>
         {
-            var requested=path=="/api/template"?Planner.FromRack(next.World,body.Deserialize<TemplateRequest>(Json)??throw new ArgumentException("Invalid rack template.")):
+            var requested=path=="/api/template"?Planner.FromRack(captured.World,body.Deserialize<TemplateRequest>(Json)??throw new ArgumentException("Invalid rack template.")):
                 body.GetProperty("wires").Deserialize<WireRequest[]>(Json)??throw new ArgumentException("Invalid wiring request.");
-            return Planner.Build(next.World,savedRules,requested,savedPresets);
+            var clock=Stopwatch.StartNew();var built=Planner.Build(captured.World,savedRules,requested,savedPresets,()=>captured.Graph(savedRules),captured.Hash);return (built,clock.ElapsedMilliseconds);
         });
         oneAtATime=true;status="Finding permitted cable routes…";
         while(!task.IsCompleted)yield return 0;
-        plan=task.GetAwaiter().GetResult();planId=Guid.NewGuid().ToString("N");expires=DateTime.UtcNow.AddSeconds(90);status="Review the wiring plan.";oneAtATime=false;
+        (plan,planMilliseconds)=task.GetAwaiter().GetResult();planId=Guid.NewGuid().ToString("N");expires=DateTime.UtcNow.AddSeconds(90);status="Review the wiring plan.";oneAtATime=false;
     }
     static IEnumerable<int> Apply(string id)
     {
@@ -130,7 +198,7 @@ internal static class WiringService
     static object State(string? knownRevision)
     {
         lock(gate)return new{status,error,busy,revision,ready=native!=null,world=knownRevision==revision.ToString()?null:native?.World,rules=new Dictionary<string,SectionRule>(rules),presets,plan,planId,expires,result,
-            orphanedRules=rules.Keys.Where(k=>native!=null&&!native.World.Sections.Any(s=>s.Id==k)&&!(native.World.Lanes?.Any(l=>l.Id==k)??false)).ToArray()};
+            timings=new{captureMs=native?.CaptureMilliseconds,planMs=planMilliseconds,reusedCapture},orphanedRules=native==null?Array.Empty<string>():rules.Keys.Where(k=>!native.RuleIds.Contains(k)).ToArray()};
     }
     static async Task Handle(HttpListenerContext ctx)
     {
@@ -169,6 +237,19 @@ internal static class WiringService
                             presets=next;status="Cable presets saved.";busy=false;return;
                         }
                         if(native==null)throw new InvalidOperationException("Capture the game first.");
+                        if(path=="/api/rack-servers")
+                        {
+                            var action=body.GetProperty("action").GetString()??"";
+                            if(action!="connect"&&action!="disconnect")throw new ArgumentException("Choose connect or disconnect.");
+                            var expected=action=="disconnect"?body.GetProperty("cables").Deserialize<int[]>(Json):null;
+                            if(action=="disconnect"&&expected==null)throw new ArgumentException("Review the server cables first.");
+                            work=RackServers(body.GetProperty("rack").GetString()??"",action,expected).GetEnumerator();return;
+                        }
+                        if(path=="/api/plan-remove")
+                        {
+                            if(plan==null||body.GetProperty("planId").GetString()!=planId||DateTime.UtcNow>expires)throw new ArgumentException("The reviewed plan changed or expired.");
+                            plan=plan.Remove(body.GetProperty("index").GetInt32());planId=Guid.NewGuid().ToString("N");busy=false;status="Connection removed from the plan.";return;
+                        }
                         if(path=="/api/rule")
                         {
                             var key=body.GetProperty("id").GetString()??"";

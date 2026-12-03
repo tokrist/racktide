@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.0.2
+# RackTide CableFlow 3.1.0
 
 The planner is hosted inside Console → Cabling. RackTide Console 0.3 or newer is required.
 
@@ -7,12 +7,18 @@ CableFlow plans and builds physical game cables using existing wiring as a refer
 ## Use
 
 1. Load a single-player saved game and open **Console → Cabling**, or press **F9** to select it in the same managed Console window. `RackTide.CableFlow.PlannerKey` changes the key; F8 remains available to Swap.
-2. Select a rack on the **Workspace** map. Its inspector shows real devices and physical ports. Click the source and destination ports, choose a preset or medium/color/role, then **Add connection**. Occupied and already drafted ports are disabled. Drag to pan, wheel to zoom, or use the keyboard controls.
+2. Select a rack on the **Workspace** map, expand a device and choose **Choose port on panel**. Sockets follow the prefab's actual rows and spacing, including modded switches. Choose source and destination sockets, choose a preset or medium/color/role, then **Add connection**. Occupied and already drafted ports are disabled. Drag to pan, wheel to zoom, or use the keyboard controls.
 3. To copy an existing pattern, select its rack and choose **Use as wiring reference**, then select another rack and **Copy wiring here**. Review the distribution peers or remap a peer by selecting its rack and compatible switch. Network equipment must have matching port layouts; server generations and counts may differ when the hardware family and ports match. Select an overhead piece on the same map to zoom into its numbered lanes. **Esc** clears the overhead selection and restores the previous map view. Empty SFP cages can receive compatible modules when the reviewed plan requires them.
-4. Review the cable routes, ports, new modules and maximum price. **Apply wiring** rechecks the physical inventory. Preview expires after 90 seconds; changed equipment or policies require a new preview.
+4. Review the cable routes, ports and new modules. The maximum total stays beside **Apply wiring** below the table. Use a row's trash icon to remove that planned connection and update the total. **Apply wiring** rechecks the physical inventory. Preview expires after 90 seconds; changed equipment or policies require a new preview.
 5. Save in the game to persist completed cabling.
 
 Existing wires are retained. A template reuses its explicit remote distribution peers, rather than silently selecting the closest switch. Parallel reference connections reserve distinct free ports. Unsupported layouts, occupied ports, missing modules, insufficient funds or unavailable overhead routes stop the operation.
+
+### Rack server shortcut
+
+Select a rack in Console and use **Connect servers** to review missing server connections. **Disconnect servers** reviews removal of local server-to-switch cables, without a refund; installed modules remain. Both leave switch uplinks and external connections intact.
+
+In the game, aim at a rack within 6 metres and press **F10** once. It fills missing server links, or disconnects local server cables when no missing links remain. The action runs once per press and uses saved Primary/Backup presets for each medium. It requires one or two compatible access switches in that rack; ambiguous racks require explicit port selection. `RackTide.CableFlow.ServerRackKey` changes the key; `None` disables the shortcut. It must differ from `PlannerKey`. J is unchanged. Put down any cable reel before running the action. Co-op and the designer remain read-only.
 
 ## Map routes and cable presets
 

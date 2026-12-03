@@ -8,7 +8,7 @@ using MelonLoader;
 using MelonLoader.Preferences;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "3.0.2", "tokrist")]
+[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "3.1.0", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 [assembly: MelonAdditionalDependencies("RackPilot")]
 
@@ -231,6 +231,7 @@ public sealed class Mod : MelonMod
         if (!committing && (bool)holding.GetValue(__instance)!) MelonLogger.Msg("RackAutoCable hold cancelled before commit (key released, aim changed or game paused).");
     }
     public override void OnUpdate() => Wiring.WiringService.Tick();
+    public override void OnGUI() => Wiring.WiringService.Gui();
     public override void OnDeinitializeMelon() { Wiring.WiringService.Stop();legacyHarmony?.UnpatchSelf(); }
     public override void OnSceneWasUnloaded(int buildIndex, string sceneName) { runs = new();catalog = null;preparing = committing = false;Wiring.WiringService.Reset();Wiring.WiringObserved.Cables.Clear(); }
 }

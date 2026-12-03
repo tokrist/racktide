@@ -4,13 +4,24 @@ namespace RackAutoCableFix.Wiring;
 // straight-line fallback: an unavailable permitted overhead route is an error.
 public sealed class HolderGraph
 {
+    public static bool DirectWithinRack(WorldInfo world,PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,ExistingWire? reference)
+    {
+        if(da.RackId==null||da.RackId!=db.RackId)return false;
+        if(reference?.Direct==true)return true;
+        if(reference!=null)return false;
+        bool NetworkDevice(DeviceInfo d)=>d.Kind is "switch" or "router" or "firewall" or "patchpanel";
+        if(!NetworkDevice(da)||!NetworkDevice(db)||Math.Abs(a.Position.Y-b.Position.Y)>.14||a.Position.Distance(b.Position)>.75)return false;
+        var angle=(world.Racks.FirstOrDefault(r=>r.Id==da.RackId)?.Yaw??0)*Math.PI/180;
+        var depth=(a.Position.X-b.Position.X)*Math.Sin(angle)+(a.Position.Z-b.Position.Z)*Math.Cos(angle);
+        return Math.Abs(depth)<.035;
+    }
     readonly Dictionary<string,HolderInfo> holders;
     readonly Dictionary<string,List<(string Id,double Cost)>> edges = new();
     readonly IReadOnlyDictionary<string,SectionRule> rules;
     readonly WorldInfo world;
     readonly Dictionary<string,string> laneByHolder;
     readonly LaneInfo[] lanes;
-    readonly Dictionary<string,(int Cross,double Center)> sectionSides=new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string,(int Cross,double Center)> sectionSides=new();
     readonly HashSet<string> regulatedClipSections;
     public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules)
     {
@@ -170,7 +181,7 @@ public sealed class HolderGraph
             return via;
         }
         // A proven direct connection is reproducible only within the same rack.
-        if(via.Length==0&&da.RackId!=null && da.RackId==db.RackId && reference?.Direct==true)return Array.Empty<string>();
+        if(via.Length==0&&DirectWithinRack(world,a,b,da,db,reference))return Array.Empty<string>();
         (HolderInfo Holder,double Preference)[] Ends(PortInfo port,DeviceInfo device,bool start)
         {
             V3 preferred=port.Position;var directOverhead=false;var directSpan=0d;
@@ -241,7 +252,7 @@ public sealed class HolderGraph
         while(queue.TryDequeue(out var key,out var cost))
         {
             if(cost!=distance[key] || cost>=best)continue;
-            if((!requireClip||key.Clip)&&finish.TryGetValue(key.Id,out var tail)){found=key;best=cost+tail;}
+            if((!requireClip||key.Clip)&&finish.TryGetValue(key.Id,out var tail)&&cost+tail<best){found=key;best=cost+tail;}
             foreach(var e in edges[key.Id])
             {
                 if(!Permitted(e.Id)||banned?.Contains(e.Id)==true)continue;
