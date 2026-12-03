@@ -2,7 +2,7 @@ using RackTide.Workshop;
 
 var checks=0;
 void Check(bool valid,string name){if(!valid)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
-void Reject(Action action,string name){try{action();}catch(InvalidOperationException){Check(true,name);return;}throw new Exception(name);}
+void Reject(Action action,string name,string? expected=null){try{action();}catch(InvalidOperationException ex){Check(expected==null||ex.Message.Contains(expected),name);return;}throw new Exception(name);}
 const ulong parent=100,child=200;
 var reads=0;var adds=0;
 var existing=DependencyPublisher.Ensure(parent,child,(p,c)=>{reads++;return p==parent&&c==child;},(p,c)=>{adds++;return new(1,p,c);});
@@ -15,7 +15,7 @@ foreach(var result in new[]{1,29}){
 }
 foreach(var code in new[]{15,16,21,34,0}){
  reads=0;
- Reject(()=>DependencyPublisher.Ensure(parent,child,(p,c)=>++reads>1,(p,c)=>new(code,p,c)),"Genuine Steam dependency failure remains fatal: "+code);
+ Reject(()=>DependencyPublisher.Ensure(parent,child,(p,c)=>++reads>1,(p,c)=>new(code,0,0)),"Genuine Steam failure retains its result code even with empty receipt IDs: "+code,"Steam EResult "+code);
  Check(reads==1,"A genuine failure is not rescued by a later successful read");
 }
 foreach(var code in new[]{1,29})foreach(var receipt in new[]{new DependencyReceipt(code,999,child),new DependencyReceipt(code,parent,999),new DependencyReceipt(code,child,parent)}){

@@ -15,10 +15,10 @@ internal static class DependencyPublisher
         // Another publisher may add this pair after our initial read. Only an
         // OK or DuplicateRequest receipt for this exact pair can be verified.
         var result=add(parent,child);
-        if(result.Parent!=parent||result.Child!=child)
-            throw new InvalidOperationException("Steam returned a dependency receipt for a different item pair.");
         if(result.Result is not (1 or 29))
             throw new InvalidOperationException($"AddDependency failed with Steam EResult {result.Result}. Content may already be uploaded; do not recreate or automatically re-upload the item.");
+        if(result.Parent!=parent||result.Child!=child)
+            throw new InvalidOperationException("Steam returned a dependency receipt for a different item pair.");
         if(!contains(parent,child))
             throw new InvalidOperationException("Steam did not confirm the requested dependency in a fresh query. Content may already be uploaded; inspect the existing item before retrying.");
         return result.Result==1?DependencyState.Added:DependencyState.AlreadyPresent;
