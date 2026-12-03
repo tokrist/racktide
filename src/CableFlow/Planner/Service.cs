@@ -115,8 +115,9 @@ internal static class WiringService
             else if(e.type==UnityEngine.EventType.KeyDown){serverInput.KeyEvent(true);e.Use();}
         }
         if(toast.Length==0||Environment.TickCount64>toastUntil)return;
-        toastStyle??=new UnityEngine.GUIStyle{normal=UnityEngine.GUI.skin.box.normal,fontSize=16,wordWrap=true,alignment=UnityEngine.TextAnchor.MiddleCenter};
-        UnityEngine.GUI.Box(new UnityEngine.Rect((UnityEngine.Screen.width-620)/2f,UnityEngine.Screen.height-120,620,72),toast,toastStyle);
+        toastStyle??=new UnityEngine.GUIStyle{normal={textColor=UnityEngine.Color.white},fontSize=16,wordWrap=true,alignment=UnityEngine.TextAnchor.MiddleCenter};
+        var rect=new UnityEngine.Rect((UnityEngine.Screen.width-620)/2f,UnityEngine.Screen.height-210,620,72);var oldColor=UnityEngine.GUI.color;
+        try{UnityEngine.GUI.color=new UnityEngine.Color(.06f,.1f,.15f,.96f);UnityEngine.GUI.DrawTexture(rect,UnityEngine.Texture2D.whiteTexture);UnityEngine.GUI.color=UnityEngine.Color.white;UnityEngine.GUI.Label(rect,toast,toastStyle);}finally{UnityEngine.GUI.color=oldColor;}
     }
     static void Fail(Exception ex){lock(gate){error=ex.GetBaseException().Message;status="Stopped";busy=false;}Notice(error);MelonLogger.Warning("CableFlow: "+error);}
     static IEnumerable<int> RackServers(string rack,string action,int[]? expected=null)
