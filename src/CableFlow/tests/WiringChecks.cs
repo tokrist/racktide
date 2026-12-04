@@ -140,6 +140,13 @@ static class WiringChecks
         Check(!Planner.Build(world,open,new[]{request with{Color="red<script>"}}).CanApply,"Unknown or malformed cable colors are rejected");
         var mismatch=world with{Ports=new[]{world.Ports[0],world.Ports[1] with{Medium=Medium.QFibre}}};
         Check(!Planner.Build(mismatch,open,new[]{request}).CanApply,"Fibre and QFibre ports cannot be mixed");
+        var correctionWorld=world with{Ports=world.Ports.Concat(world.Ports.Select(p=>p with{Id=p.Id+"2",Index=1})).ToArray()};
+        var wrongType=Planner.Build(correctionWorld,open,new[]{request with{Medium=Medium.UTP},request with{A="a2",B="b2"}});
+        Check(wrongType.Requests!.Length==2&&wrongType.Reviews!.Length==2&&wrongType.Reviews[0].Error!.Contains("selected cable medium")&&wrongType.Reviews[1].WireIndex==0,"A wrong cable type keeps its request and indexed error alongside unrelated priced wires");
+        var corrected=Planner.Build(correctionWorld,open,wrongType.Requests.Select((r,i)=>i==0?r with{Medium=Medium.Fibre}:r));
+        Check(corrected.CanApply&&corrected.Wires.Length==2&&corrected.Reviews!.All(r=>r.Error==null)&&corrected.Wires[1].A=="a2","Changing the rejected cable type revalidates the same endpoints and preserves the other connection");
+        var discarded=Planner.Build(correctionWorld,open,wrongType.Requests.Skip(1));
+        Check(discarded.CanApply&&discarded.Reviews!.Single().RequestIndex==0&&discarded.Errors.Length==0,"Removing a failed request clears its error instead of leaving an unfixable empty preview");
         var missing=world with{Ports=world.Ports.Select(p=>p with{ModuleId=-1,Speed=0}).ToArray(),Modules=new[]{new ModuleChoice(8,0,Medium.Fibre,5,12),new ModuleChoice(9,1,Medium.QFibre,80,1)}};
         var modulePlan=Planner.Build(missing,open,new[]{request});
         Check(modulePlan.CanApply&&modulePlan.Wires[0].Modules.All(m=>m.Type==8),"Cheap incompatible QSFP modules are excluded");

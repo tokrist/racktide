@@ -33,7 +33,7 @@ function openRoute(request,save){
   const pp=ports(),nn=nodes(),a=pp.get(request.a),b=pp.get(request.b);
   if(!a||!b)throw Error('Choose both endpoint ports first.');
   const da=nn.get(a.deviceId),db=nn.get(b.deviceId);
-  routeEdit={request,save,via:[...request.via||[]],medium:request.medium||a.medium,customer:da.kind==='customer'||db.kind==='customer',racks:[da.rackId,db.rackId].filter(Boolean)};
+  routeEdit={request,save,via:[...request.via||[]],medium:request.medium||a.medium,role:request.role||'Any',customer:da.kind==='customer'||db.kind==='customer',racks:[da.rackId,db.rackId].filter(Boolean)};
   $('#route-endpoints').textContent=`${portName(request.a)} → ${portName(request.b)} · ${routeEdit.medium}`;
   $('#route-layer').value='overhead';$('#route-mode').value=request.exactRoute?'exact':'auto';routeHeights();$('#route-dialog').showModal();requestAnimationFrame(fitRoute);
 }

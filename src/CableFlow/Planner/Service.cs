@@ -279,7 +279,7 @@ internal static class WiringService
                 await Reply(res,new{accepted=true});return;
             }
             if(req.HttpMethod!="GET")throw new ArgumentException("GET required.");
-            var asset=path switch{"/" or "/index.html"=>"index.html","/app.js"=>"app.js","/route-editor.js"=>"route-editor.js","/map-view.js"=>"map-view.js","/workspace.js"=>"workspace.js","/overhead-map.js"=>"overhead-map.js","/style.css"=>"style.css",_=>""};
+            var asset=path switch{"/" or "/index.html"=>"index.html","/app.js"=>"app.js","/review.js"=>"review.js","/route-editor.js"=>"route-editor.js","/map-view.js"=>"map-view.js","/workspace.js"=>"workspace.js","/overhead-map.js"=>"overhead-map.js","/style.css"=>"style.css",_=>""};
             using var stream=typeof(WiringService).Assembly.GetManifestResourceStream("CableFlow.Web."+asset);
             if(stream==null){res.StatusCode=404;return;}
             res.ContentType=asset.EndsWith(".js")?"text/javascript; charset=utf-8":asset.EndsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8";await stream.CopyToAsync(res.OutputStream);

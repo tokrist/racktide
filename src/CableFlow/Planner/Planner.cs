@@ -9,15 +9,16 @@ public static class Planner
     public static WiringPlan Build(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,IEnumerable<WireRequest> requests,IReadOnlyList<CablePreset>? presets=null,Func<HolderGraph>? graphFactory=null,string? capturedHash=null)
     {
         var ports=world.Ports.ToDictionary(p=>p.Id);var devices=world.Devices.ToDictionary(d=>d.Id);var holders=world.Holders.ToDictionary(h=>h.Id);
-        HolderGraph? graph=null;var result=new List<PlannedWire>();var errors=new List<string>();var skipped=new List<string>();var reserved=new HashSet<string>();
+        HolderGraph? graph=null;var result=new List<PlannedWire>();var errors=new List<string>();var skipped=new List<string>();var reserved=new HashSet<string>();var reviews=new List<WireReview>();
         var inputs=requests.ToArray();if(inputs.Length>512)throw new ArgumentException("Plan at most 512 connections at a time.");
-        foreach(var request in inputs)
+        for(var requestIndex=0;requestIndex<inputs.Length;requestIndex++)
         {
+            var request=inputs[requestIndex];
             try
             {
                 if(!ports.TryGetValue(request.A,out var a)||!ports.TryGetValue(request.B,out var b))throw new ArgumentException("Port no longer exists.");
                 if(a.DeviceId==b.DeviceId)throw new ArgumentException("A device cannot be connected to itself.");
-                if(world.Wires.Any(w=>w.A==a.Id&&w.B==b.Id||w.A==b.Id&&w.B==a.Id)){skipped.Add($"{a.Id} ↔ {b.Id}: already connected.");continue;}
+                if(world.Wires.Any(w=>w.A==a.Id&&w.B==b.Id||w.A==b.Id&&w.B==a.Id)){skipped.Add($"{a.Id} ↔ {b.Id}: already connected.");reviews.Add(new(requestIndex,Skipped:true));continue;}
                 if(a.CableId>=0||b.CableId>=0||reserved.Contains(a.Id)||reserved.Contains(b.Id))throw new ArgumentException("A port is occupied or already reserved in this plan.");
                 var reference=request.ReferenceCable is int rid ? world.Wires.SingleOrDefault(w=>w.Id==rid) : null;
                 if(request.ReferenceCable!=null&&reference==null)throw new ArgumentException("Reference cable no longer exists.");
@@ -53,11 +54,12 @@ public static class Planner
                 length=Math.Max(.01,length*1.05);
                 if(!world.CablePrices.TryGetValue(medium,out var price))throw new InvalidOperationException("No purchasable cable reel for this medium.");
                 result.Add(new(a.Id,b.Id,color.ToUpperInvariant(),medium,customer,route,modules.ToArray(),length,length*price,capacity,request.ReferenceCable,request.Via,request.ExactRoute,role));
+                reviews.Add(new(requestIndex,result.Count-1));
                 reserved.Add(a.Id);reserved.Add(b.Id);
             }
-            catch(Exception ex) when(ex is ArgumentException or InvalidOperationException){errors.Add($"{request.A} ↔ {request.B}: {ex.Message}");}
+            catch(Exception ex) when(ex is ArgumentException or InvalidOperationException){errors.Add($"{request.A} ↔ {request.B}: {ex.Message}");reviews.Add(new(requestIndex,Error:ex.Message));}
         }
-        return new(capturedHash??world.Fingerprint(),RulesHash(rules),result.ToArray(),skipped.ToArray(),errors.ToArray(),inputs);
+        return new(capturedHash??world.Fingerprint(),RulesHash(rules),result.ToArray(),skipped.ToArray(),errors.ToArray(),inputs,reviews.ToArray());
     }
 
     // Copies topology, rather than choosing an unrelated nearest switch. Remote

@@ -26,7 +26,7 @@ Save named UTP, Fibre and QFibre presets with a color and Shared/Primary/Backup 
 
 ## Review and build
 
-Check paths and modules; the maximum total stays beside **Apply wiring** below the review table. Use a row's trash icon to remove that planned connection and update the quote. **Stop** cancels the remaining work. Save in the game to keep completed cables. Placement is single-player only.
+Check paths and modules; the maximum total stays beside **Apply wiring** below the review table. **Edit cable** changes the type, preset, color or role, even when the connection was rejected. Only types supported by both ports can be selected. Rechecking keeps the endpoints, other connections and marked waypoints; route and overhead rules still apply. Use a row's trash icon to remove that planned connection and update the quote. Drafts also have **Edit cable** in **Connections**. **Stop** cancels the remaining work. Save in the game to keep completed cables. Placement is single-player only.
 
 ## Server rack shortcut
 

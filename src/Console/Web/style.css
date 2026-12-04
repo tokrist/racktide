@@ -156,3 +156,6 @@ html{scrollbar-gutter:stable}
 .cabling-page #cabling-workspace{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:16px;background:var(--panel)}.cabling-page #cabling-workspace iframe{display:block;border:0;border-radius:inherit}.cabling-page .app-shell>main{padding-bottom:0}
 .rack-card header{gap:12px;min-height:76px}.rack-header-name{min-width:0}.rack-header-name h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rack-header-stats{flex:none;text-align:right;font-size:.85rem;color:var(--muted)}.rack-card header .rack-power-summary{font-size:.75rem;white-space:nowrap}
 svg[tabindex]:focus{outline:none}svg[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+
+/* Leave room for complete rack rows and a usable pan/zoom viewport. */
+.floor-svg{height:clamp(360px,48vh,640px)}

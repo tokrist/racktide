@@ -4,7 +4,7 @@ Racks, topology and network management in a local web window. Opens with the gam
 
 ## Racks and topology
 
-See rack positions, equipment, IP addresses, power and remaining life. The topology starts around the network core; use Focus rack to inspect a rack at a readable scale, expand its servers or open the all-device view. Drag to pan and hover over a cable for type and bandwidth. CableFlow 3 adds the integrated Cabling workspace for port connections, rack copies and overhead-lane rules.
+See rack positions, equipment, IP addresses, power and remaining life. The taller floor plan supports drag, zoom and Fit view. The topology starts around the network core; use Focus rack to inspect a rack at a readable scale, expand its servers or open the all-device view. Drag to pan and hover over a cable for type and bandwidth. CableFlow 3 adds the integrated Cabling workspace for port connections, rack copies and overhead-lane rules.
 
 ![Rack overview](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/01-console-racks.jpg)
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Console 0.3.2 / CableFlow 3.1.1
+
+- Give the rack floor plan a taller responsive viewport, with existing pan, zoom and Fit view controls.
+- Keep rejected connections in the wiring review, including a wrong-medium request with no priced cable. Edit cable changes its compatible medium, preset, color and Shared/Primary/Backup role without choosing the ports again. Draft connections can be edited too.
+- Recheck the route, modules and total after an edit or removal while preserving the other connections and explicit waypoints. Incompatible reference cables are cleared on a medium change; actual port, routing and overhead-policy checks still apply.
+
 ## CableFlow 3.1.0
 
 - Pick sockets on the device's physical front panel, with actual rows and bank spacing captured from the prefab. Includes occupied ports, module cages, zoom and pan; modded devices use their real anchors instead of a fixed port-count layout.

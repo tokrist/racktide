@@ -73,7 +73,8 @@ public sealed record TemplateRequest(string ReferenceRack, string TargetRack, Di
 public sealed record InsertModule(string PortId, int Type, double Price);
 public sealed record PlannedWire(string A, string B, string Color, Medium Medium, bool Customer, string[] Holders,
     InsertModule[] Modules, double Length, double CableCost, double Speed, int? ReferenceCable = null, string[]? Via = null,bool ExactRoute=false,CableRole Role=CableRole.Any);
-public sealed record WiringPlan(string WorldHash, string RulesHash, PlannedWire[] Wires, string[] Skipped, string[] Errors,WireRequest[]? Requests=null)
+public sealed record WireReview(int RequestIndex,int? WireIndex=null,string? Error=null,bool Skipped=false);
+public sealed record WiringPlan(string WorldHash, string RulesHash, PlannedWire[] Wires, string[] Skipped, string[] Errors,WireRequest[]? Requests=null,WireReview[]? Reviews=null)
 {
     public double Cost => Wires.Sum(w => w.CableCost+w.Modules.Sum(m=>m.Price));
     public bool CanApply => Wires.Length>0 && Errors.Length==0;
@@ -81,6 +82,6 @@ public sealed record WiringPlan(string WorldHash, string RulesHash, PlannedWire[
     {
         if(index<0||index>=Wires.Length)throw new ArgumentException("The selected connection no longer exists.");
         var wire=Wires[index];
-        return this with{Wires=Wires.Where((_,i)=>i!=index).ToArray(),Requests=Requests?.Where(r=>r.A!=wire.A||r.B!=wire.B).ToArray()};
+        return this with{Wires=Wires.Where((_,i)=>i!=index).ToArray(),Requests=Requests?.Where(r=>r.A!=wire.A||r.B!=wire.B).ToArray(),Reviews=null};
     }
 }

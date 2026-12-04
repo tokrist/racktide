@@ -31,6 +31,36 @@ if(typeof document!=='undefined')(() => {
   const planDialog=popup('plan-dialog','Review wiring'),styleDialog=popup('style-dialog','Cable style'),draftDialog=popup('draft-dialog','Connections'),portDialog=popup('port-dialog','Physical ports');
   planDialog.querySelector('.workspace-dialog-body').append($('#plan'));
   planDialog.append($('#plan .actions'));
+  const cableDialog=popup('connection-dialog','Edit cable');let connectionEdit=null;
+  function editConnection(source,index){
+    const request=(source==='plan'?planRequests():draft)[index];if(!request)return;
+    const row=source==='plan'?CableFlowReview.rows(state.plan).find(r=>r.index===index):null;
+    const style=row?.wire||CableFlowReview.effective(world,request),media=CableFlowReview.compatibleMedia(world,request);
+    connectionEdit={source,index,request,planId:state.planId};
+    cableDialog.querySelector('.workspace-dialog-body').innerHTML=`<p class="connection-endpoints">${esc(portName(request.a))}<br>→ ${esc(portName(request.b))}</p><div id="connection-edit-error" role="alert" hidden></div><form id="connection-edit-form"><label>Cable preset<select name="preset"><option value="">Custom</option>${(state.presets||[]).filter(p=>media.includes(p.medium)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div class="pair"><label>Cable type<select name="medium">${['UTP','Fibre','QFibre'].map(m=>`<option value="${m}" ${m===style.medium?'selected':''} ${media.includes(m)?'':'disabled'}>${m}${media.includes(m)?'':' — incompatible ports'}</option>`).join('')}</select></label><label>Role<select name="role">${[['Any','Shared'],['Primary','Primary'],['Backup','Backup']].map(([value,label])=>`<option value="${value}" ${(style.role||'Any')===value?'selected':''}>${label}</option>`).join('')}</select></label></div><label>Color<input name="color" type="color" value="${esc(style.color)}"></label><p class="muted">${media.length?'Both ports support: '+esc(media.join(', '))+'. The route and total will be checked again.':'These ports have no compatible cable or purchasable module. Choose different ports in the workspace.'}</p><div class="actions"><button type="button" data-dismiss="connection-dialog">Cancel</button><button type="submit" ${media.length?'':'disabled'}>${source==='plan'?'Recheck connection':'Save connection'}</button></div></form>`;
+    const f=$('#connection-edit-form'),preset=(state.presets||[]).find(p=>p.medium===style.medium&&p.color.toUpperCase()===style.color.toUpperCase()&&(p.role||'Any')===(style.role||'Any'));if(preset)f.preset.value=preset.id;
+    const valid=()=>f.querySelector('[type=submit]').disabled=!media.includes(f.medium.value)||state.busy;
+    f.preset.addEventListener('change',()=>{const p=state.presets.find(p=>p.id===f.preset.value);if(p){f.medium.value=p.medium;f.color.value=p.color;f.elements.role.value=p.role||'Any';}valid();});
+    for(const name of ['medium','role','color'])f.elements[name].addEventListener('input',()=>{f.preset.value='';valid();});
+    f.addEventListener('submit',async e=>{
+      e.preventDefault();const error=$('#connection-edit-error');error.hidden=true;
+      try{
+        if(state.busy)throw Error('Wait for the current operation to finish.');
+        if(!media.includes(f.medium.value))throw Error('Choose a cable supported by both ports.');
+        f.querySelector('[type=submit]').disabled=true;
+        const updated=CableFlowReview.edit(world,request,{medium:f.medium.value,color:f.color.value,role:f.elements.role.value});
+        if(source==='plan'){
+          if(!state.plan||state.planId!==connectionEdit.planId)throw Error('The preview changed. Close this editor and reopen the connection.');
+          const requests=planRequests();requests[index]=updated;await recheckPlan(requests);
+        }else{
+          if(draft[index]!==request)throw Error('The draft changed. Reopen the connection.');
+          draft[index]=updated;renderDraft();
+        }
+        cableDialog.close();
+      }catch(ex){error.textContent=ex.message;error.hidden=false;valid();}
+    });
+    cableDialog.showModal();valid();
+  }
   let panelDevice='',panelLayout=null,panelBox=null,panelDrag=null;
   portDialog.querySelector('.workspace-dialog-body').innerHTML='<div class="port-panel-toolbar"><div><strong id="port-panel-name"></strong><small id="port-panel-hint">Select a socket · Drag to pan · Wheel to zoom</small></div><button data-panel="out" aria-label="Zoom out port panel">−</button><button data-panel="in" aria-label="Zoom in port panel">+</button><button data-panel="fit">Fit panel</button></div><div class="port-panel-stage"><svg id="port-panel" role="group" aria-label="Physical device port panel" tabindex="0"></svg></div><div id="port-panel-detail" aria-live="polite">Choose an available port.</div>';
   const panel=portDialog.querySelector('#port-panel');
@@ -52,14 +82,14 @@ if(typeof document!=='undefined')(() => {
   panel.addEventListener('pointercancel',()=>panelDrag=null);
   panel.addEventListener('wheel',e=>{e.preventDefault();const r=panel.getBoundingClientRect();panelZoom(e.deltaY<0?1.2:1/1.2,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);},{passive:false});
   panel.addEventListener('keydown',e=>{const id=e.target.closest('[data-panel-port]')?.dataset.panelPort;if(id&&(e.key==='Enter'||e.key===' ')){e.preventDefault();choosePort(id);}else if(e.key==='+'||e.key==='='){e.preventDefault();panelZoom(1.2);}else if(e.key==='-'){e.preventDefault();panelZoom(1/1.2);}else if(e.key==='Home'){e.preventDefault();panelFit();}});
-  function showPlan(){if(state.plan&&!planDialog.open)planDialog.showModal();if(!state.plan&&planDialog.open)planDialog.close();}
+  function showPlan(){if(state.plan&&!planDialog.open)planDialog.showModal();if(!state.plan&&!state.busy&&planDialog.open)planDialog.close();}
   function showOverhead(value){root.classList.toggle('editing-overhead',value);$('#canvas-overhead').hidden=!value;root.querySelector('[data-canvas=back]').hidden=!value;$('#canvas-step').textContent=value?'Overhead lanes':a?'Choose destination port':'Cabling workspace';$('#canvas-hint').textContent=value?'Select a numbered lane. Esc returns to the overview.':'Select a rack for ports or an overhead piece for lane rules.';}
   function paintSelection(){
     const pick=(end,label,id)=>`<button type="button" class="pick-card ${role===end?'picking':''}" data-pick="${end}"><small>${label}</small><strong>${esc(id?portName(id):'Select a physical port')}</strong></button>`;
     const preset=state.presets?.find(p=>p.id===wf().preset.value);
     selection.innerHTML=`<h2>Connect equipment</h2><div class="endpoint-choices">${pick('a','From',a)}${pick('b','To',b)}</div><button id="visual-style" class="style-choice">${esc(preset?.name||wf().medium.value)} · ${esc(wf().color.value)} · ${esc(wf().elements.role.value==='Any'?'Shared':wf().elements.role.value)}</button>`;
     styleDialog.querySelector('.workspace-dialog-body').innerHTML=`<div class="medium-buttons" role="group" aria-label="Cable role">${[['Any','Shared'],['Primary','Primary'],['Backup','Backup']].map(([value,label])=>`<button data-wire-role="${value}" aria-pressed="${wf().elements.role.value===value}">${label}</button>`).join('')}</div><div class="preset-palette">${(state.presets||[]).map(p=>`<button type="button" data-palette="${esc(p.id)}" class="${wf().preset.value===p.id?'selected':''}" aria-label="${esc(p.name)}"><i data-color="${esc(p.color)}"></i><span>${esc(p.name)}<small>${esc(p.medium)} · ${esc(p.role||'Shared')}</small></span></button>`).join('')}</div><label class="custom-color">Custom color<input id="visual-color" type="color" value="${esc(wf().color.value)}"></label><div class="medium-buttons" role="group" aria-label="Cable medium">${['UTP','Fibre','QFibre'].map(m=>`<button data-medium="${m}" aria-pressed="${wf().medium.value===m}">${m}</button>`).join('')}</div>`;
-    draftDialog.querySelector('.workspace-dialog-body').innerHTML=`<div class="visual-draft">${draft.map((w,i)=>`<div><span class="swatch" data-color="${esc(w.color)}"></span><span>${esc(portName(w.a))}<small>→ ${esc(portName(w.b))}</small></span><button data-route-draft="${i}" aria-label="Choose route for connection ${i+1}">Route</button><button data-remove="${i}" aria-label="Remove connection ${i+1}">×</button></div>`).join('')}</div>`;
+    draftDialog.querySelector('.workspace-dialog-body').innerHTML=`<div class="visual-draft">${draft.map((w,i)=>`<div><span class="swatch" data-color="${esc(w.color)}"></span><span>${esc(portName(w.a))}<small>→ ${esc(portName(w.b))}</small></span><button data-edit-draft="${i}" aria-label="Change cable for draft connection ${i+1}">Edit cable</button><button data-route-draft="${i}" aria-label="Choose route for connection ${i+1}">Route</button><button data-remove="${i}" aria-label="Remove connection ${i+1}">×</button></div>`).join('')}</div>`;
     actions.innerHTML=`${draft.length?`<button id="visual-drafts">${draft.length} connections</button><button id="visual-review-custom" class="primary-action" ${state.busy?'disabled':''}>Review wiring</button>`:''}<button id="visual-add" class="primary-action" ${!a||!b||a===b||state.busy?'disabled':''}>Add connection</button>`;
     document.querySelectorAll('#style-dialog [data-color],#draft-dialog [data-color]').forEach(n=>{if(/^#[0-9a-f]{6}$/i.test(n.dataset.color))n.style.backgroundColor=n.dataset.color;});
   }
@@ -103,10 +133,10 @@ if(typeof document!=='undefined')(() => {
     if(el.id==='visual-style')styleDialog.showModal();if(el.id==='visual-drafts')draftDialog.showModal();if(el.dataset.dismiss)document.getElementById(el.dataset.dismiss)?.close();
     if(el.dataset.canvas){const map=window.CableFlowOverhead;if(el.dataset.canvas==='fit')map?.fit();else if(el.dataset.canvas==='back')map?.clear();else map?.zoom(el.dataset.canvas==='in'?1.25:.8);}
   });
-  for(const node of [root,styleDialog,draftDialog,planDialog,portDialog,removeDialog])node.addEventListener('click',onClick);
+  for(const node of [root,styleDialog,draftDialog,planDialog,portDialog,removeDialog,cableDialog])node.addEventListener('click',onClick);
   const onInput=e=>{if(e.target.id==='visual-color'){wf().color.value=e.target.value;wf().preset.value='';}if(e.target.id==='canvas-search'){search=e.target.value.trim().toLowerCase();window.CableFlowOverhead?.render();}if(e.target.id==='canvas-device-search'){deviceQuery=e.target.value.trim().toLowerCase();equipment.querySelectorAll('[data-equipment]').forEach(n=>n.hidden=!n.dataset.equipmentSearch.includes(deviceQuery));}};
   root.addEventListener('input',onInput);styleDialog.addEventListener('input',onInput);
   equipment.addEventListener('toggle',e=>{if(e.target.matches('[data-equipment]')&&e.target.open){expandedDevice=e.target.dataset.equipment;equipment.querySelectorAll('[data-equipment]').forEach(n=>{if(n!==e.target)n.open=false;});}},true);
   document.addEventListener('click',e=>{if(e.target.closest('[data-remove]'))queueMicrotask(refresh);});
-  window.CableFlowWorkspace={refresh,showPlan,showOverhead,pickRack,selection:()=>({selectedRack,reference,target,a,b,search,entities:entities()})};refresh();
+  window.CableFlowWorkspace={refresh,showPlan,showOverhead,pickRack,editConnection,selection:()=>({selectedRack,reference,target,a,b,search,entities:entities()})};refresh();
 })();
