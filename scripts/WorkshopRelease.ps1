@@ -115,7 +115,9 @@ function New-WorkshopVdf([string]$ItemId,[string]$Content,[string]$Preview,[stri
  $metadata=''
  if($Description){
   if($Description.Length -gt 8000 -or $Description.Contains([char]0)){throw 'Invalid Workshop description.'}
-  $escaped=$Description.Replace('\','\\').Replace('"','\"').Replace("`r",'').Replace("`n",'\n')
+  # SteamCMD retains literal backslash-n text. KeyValues quoted strings accept
+  # actual line breaks, which must survive into the Workshop BBCode description.
+  $escaped=$Description.Replace('\','\\').Replace('"','\"').Replace("`r",'')
   $metadata=' "description" "'+$escaped+'"'+"`n"
  }
  return '"workshopitem" {'+"`n"+' "appid" "4170200"'+"`n"+' "publishedfileid" "'+$ItemId+'"'+"`n"+' "contentfolder" "'+(Escape-Vdf $Content)+'"'+"`n"+' "previewfile" "'+(Escape-Vdf $Preview)+'"'+"`n"+' "changenote" "'+(Escape-Vdf $Note)+'"'+"`n"+$metadata+'}'+"`n"

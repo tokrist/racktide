@@ -48,7 +48,7 @@ Check (!$vdf.Contains('"visibility"') -and !$vdf.Contains('"description"')) 'VDF
 Check ($vdf.Contains('C:\\demo\\payload') -and $vdf.Contains('\"demo\"')) 'VDF escapes paths and notes'
 Reject {New-WorkshopVdf '0' '/demo' '/preview' 'demo'} 'cloud uploader cannot create an item'
 $described=New-WorkshopVdf '3849340577' '/demo' '/preview' 'demo' "[h2]Install[/h2]`nUse `"repair`"."
-Check ($described.Contains('"description" "[h2]Install[/h2]\nUse \"repair\"."')) 'explicit description preserves lines and quotes'
+Check ($described.Contains('"description" "[h2]Install[/h2]'+"`n"+'Use \"repair\"."') -and !$described.Contains('\n')) 'explicit description preserves actual lines and quotes'
 Reject {New-WorkshopVdf '3849340577' '/demo' '/preview' 'demo' ('x'*8001)} 'oversized Workshop description rejected'
 Check ((Get-SteamCmdFailure 'Cached credentials not available') -eq 'cached-session-unavailable') 'missing cache diagnostic'
 Check ((Get-SteamCmdFailure 'ERROR! Failed to login: InvalidPassword') -eq 'InvalidPassword') 'bounded login diagnostic'
