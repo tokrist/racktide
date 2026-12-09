@@ -32,7 +32,8 @@ GitHub UI or maintainer-token releases trigger normally. GitHub suppresses most 
 
 - Stable, published release in `tokrist/racktide`, tag on reviewed main with successful main-branch **Checks** (push or manual dispatch at the exact source commit). Drafts/prereleases are excluded.
 - One `RackTide-Console-X.Y.Z.zip`, one `RackTide-Swap-X.Y.Z.zip`, one `RackTide-CableFlow-X.Y.Z.zip`, and corresponding `SHA256SUMS.txt`.
-- Existing item IDs in trusted `mods.json`. Metadata, visibility and dependencies are retained.
+- Existing item IDs in trusted `mods.json`. Cloud uploads refresh the reviewed `docs/workshop/` descriptions, including loader prerequisites. Title, visibility, galleries and dependencies are retained. The standalone VDF helper preserves descriptions unless explicitly supplied.
+- Optional Loader Compatibility binary/source ZIPs use a separate checksum file and remain GitHub-only; they are not installed into Workshop mod payloads.
 - Bump changed package versions. Reuse unchanged ZIPs byte-for-byte; `Build.ps1 -Mod console` builds only Console and verifies/reuses the other existing release ZIPs. Keep previous ZIPs/checksums under `artifacts/release/` or restore them from GitHub. `-Rebuild` applies only to selected mods.
 
 Local package-only dry run:
