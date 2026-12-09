@@ -69,3 +69,4 @@ svg[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .rack-server-actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.rack-server-actions button{flex:1}
 
 #connection-dialog{width:min(540px,94vw)}.connection-endpoints{margin:0 0 16px;overflow-wrap:anywhere}#connection-edit-error{color:#ffb5b5;border:1px solid #a45353;border-radius:4px;padding:10px;margin-bottom:12px}.review-invalid td{border-bottom:0}.review-error td{color:#ffb5b5;padding-top:0;font-size:12px}#plan-dialog [data-edit-request]{white-space:nowrap}[data-theme=light] #connection-edit-error,[data-theme=light] .review-error td{color:#a52525}
+.rack-server-actions small{flex-basis:100%;display:block;color:var(--muted);font-size:.75rem;line-height:1.4;margin-top:6px}

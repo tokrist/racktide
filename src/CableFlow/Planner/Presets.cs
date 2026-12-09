@@ -6,8 +6,8 @@ public sealed record CablePreset(string Id,string Name,Medium Medium,string Colo
 public static class PresetCatalog
 {
     public static CablePreset[] Defaults()=>new[]{
-        new CablePreset("cat6e-primary","CAT6E Primary",Medium.UTP,"#FF0000",CableRole.Primary),
-        new CablePreset("cat6e-backup","CAT6E Backup",Medium.UTP,"#0000FF",CableRole.Backup),
+        new CablePreset("cat6e-primary","CAT6E Primary",Medium.UTP,"#1450FF",CableRole.Primary),
+        new CablePreset("cat6e-backup","CAT6E Backup",Medium.UTP,"#0A0A0A",CableRole.Backup),
         new CablePreset("fiber-primary","FIBER Primary",Medium.Fibre,"#00FF00",CableRole.Primary),
         new CablePreset("fiber-backup","FIBER Backup",Medium.Fibre,"#00C2FF",CableRole.Backup),
         new CablePreset("qsfp-primary","QSFP Primary",Medium.QFibre,"#FF00D4",CableRole.Primary),

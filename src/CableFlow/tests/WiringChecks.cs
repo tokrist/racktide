@@ -51,6 +51,22 @@ static class WiringChecks
         Check(ambiguousServers,"A rack with three compatible switches requires explicit port selection instead of guessing");
         var moddedServers=serverRack with{Devices=serverRack.Devices.Select(d=>d with{Model="Custom equipment 9000"}).ToArray(),Ports=serverRack.Ports.Select(p=>p with{Medium=Medium.QFibre,Family=1}).ToArray()};
         Check(ServerRack.Connect(moddedServers,"r1",PresetCatalog.Defaults()).All(r=>r.Medium==Medium.QFibre),"Modded server and switch models use captured port capabilities rather than name allowlists");
+        Check(PresetCatalog.Defaults().Single(p=>p.Id=="cat6e-primary").Color=="#1450FF"&&PresetCatalog.Defaults().Single(p=>p.Id=="cat6e-backup").Color=="#0A0A0A","Copper server defaults retain the established blue Primary and black Backup colors");
+        var guides=world with{Devices=new[]{Node("server1","r1","server"),Node("sw1","r1"),Node("sw2","r1")},
+            Ports=new[]{Port("s1a","server1",0,.2),Port("s1b","server1",1,.2),Port("sw1a","sw1",0,.2) with{Position=new(.2,2,0)},Port("sw2a","sw2",0,.2) with{Position=new(.2,2,0)}},
+            Holders=new[]{new HolderInfo("outer-low","r1","rack1",new(.3,1,.1)),new HolderInfo("outer-high","r1","rack1",new(.3,2,.1)),new HolderInfo("inner-low","r1","rack1",new(.275,1,.1)),new HolderInfo("inner-high","r1","rack1",new(.275,2,.1))},Edges=Array.Empty<EdgeInfo>()};
+        var guideRequests=ServerRack.Connect(guides,"r1",PresetCatalog.Defaults());var guidePlan=Planner.Build(guides,new Dictionary<string,SectionRule>(),guideRequests);
+        Check(guidePlan.CanApply&&guidePlan.Wires.Length==2&&!guidePlan.Wires[0].Holders.Intersect(guidePlan.Wires[1].Holders).Any(),"Primary and Backup server cables use disjoint real vertical hook columns");
+        Check(guidePlan.Wires.Single(w=>w.Role==CableRole.Primary).Holders.All(id=>id.StartsWith("outer"))&&guidePlan.Wires.Single(w=>w.Role==CableRole.Backup).Holders.All(id=>id.StartsWith("inner")),"A rack without a reference uses two neighboring guides on the nearest physical side");
+        var loneGuide=guides with{Holders=guides.Holders.Where(h=>h.Id.StartsWith("outer")).ToArray()};
+        Check(Planner.Build(loneGuide,new Dictionary<string,SectionRule>(),ServerRack.Connect(loneGuide,"r1",PresetCatalog.Defaults())).Errors.Any(e=>e.Contains("separate backup cable guide")),"A one-guide prefab reports the missing separate backup path rather than silently sharing it");
+        var turnedGuides=guides with{Racks=guides.Racks.Select(r=>r.Id=="r1"?r with{Yaw=90}:r).ToArray(),Ports=guides.Ports.Select(p=>p with{Position=new(p.Position.Z,p.Position.Y,-p.Position.X)}).ToArray(),Holders=guides.Holders.Select(h=>h with{Position=new(h.Position.Z,h.Position.Y,-h.Position.X)}).ToArray()};
+        Check(Planner.Build(turnedGuides,new Dictionary<string,SectionRule>(),guideRequests).Wires.SelectMany(w=>w.Holders).SequenceEqual(guidePlan.Wires.SelectMany(w=>w.Holders)),"Separated rack guide selection follows rotated physical geometry");
+        var learnedGuides=guides with{Devices=guides.Devices.Concat(new[]{Node("old-server","r2","server"),Node("old-a","r2"),Node("old-b","r2")}).ToArray(),
+            Ports=guides.Ports.Concat(new[]{Port("old-0","old-server",0,10),Port("old-1","old-server",1,10),Port("old-a0","old-a",0,10),Port("old-b0","old-b",0,10)}).ToArray(),
+            Holders=guides.Holders.Concat(new[]{new HolderInfo("known-primary","r2","rack2",new(10.28,1,.1)),new HolderInfo("known-backup","r2","rack2",new(10.27,1,.1))}).ToArray(),
+            Wires=new[]{new ExistingWire(80,"old-0","old-a0",Medium.Fibre,"#00FF00",5,new[]{"known-primary"}),new ExistingWire(81,"old-1","old-b0",Medium.Fibre,"#00C2FF",5,new[]{"known-backup"})}};
+        Check(!ServerRack.Guide(learnedGuides,"r1",CableRole.Primary,guides.Ports[0],guides.Ports[2]).Intersect(ServerRack.Guide(learnedGuides,"r1",CableRole.Backup,guides.Ports[1],guides.Ports[3])).Any(),"Learned primary and backup guides are matched as one pair even when both samples are nearest the same target column");
         var physical=Enumerable.Range(0,12).SelectMany(row=>Enumerable.Range(0,7).Select(col=>
             new HolderInfo($"clip-{row}-{col}",null,"upper",new(col*.5,3.35,row*.07),LocalPosition:new(col*.5,0,row*.07))))
             .Concat(Enumerable.Range(0,2).SelectMany(row=>Enumerable.Range(0,37).Select(col=>
@@ -96,6 +112,10 @@ static class WiringChecks
         Check(!Planner.Build(laneWorld,sideRules,new[]{request with{Role=CableRole.Backup,Via=new[]{"b0","b1","b2"},ExactRoute=true}}).CanApply,"Exact manual routes also respect the chosen rack side");
         var supportBypass=laneWorld with{Holders=laneWorld.Holders.Concat(new[]{new HolderInfo("frame-a",null,"upper",new(0,2.8,-.1),true),new HolderInfo("frame-b",null,"upper",new(1,2.8,-.1),true)}).ToArray(),Edges=laneWorld.Edges.Concat(new[]{new EdgeInfo("h1","frame-a"),new EdgeInfo("frame-a","frame-b"),new EdgeInfo("frame-b","h4")}).ToArray()};
         Check(!Planner.Build(supportBypass,sideRules,new[]{request with{Role=CableRole.Backup}}).CanApply,"Support-frame chains cannot bypass the clip bank's rack-side reservation");
+        var frameEntry=Planner.Build(supportBypass,roleRules,new[]{request with{Role=CableRole.Primary}});
+        Check(frameEntry.CanApply&&frameEntry.Wires[0].Holders.Contains("a1"),"A support-frame endpoint enters and traverses its real permitted clip lane");
+        var fullyBlocked=roleRules.ToDictionary(p=>p.Key,p=>p.Value with{Media=Array.Empty<Medium>()});
+        Check(!Planner.Build(supportBypass,fullyBlocked,new[]{request with{Role=CableRole.Primary}}).CanApply,"Frame-to-clip entries cannot bypass blocked media or use only the support frame");
         V3 Turn(V3 p)=>new(p.Z,p.Y,-p.X);
         var turned=laneWorld with{Lanes=OverheadLanes.Build(laneWorld),Holders=laneWorld.Holders.Select(h=>h with{Position=Turn(h.Position)}).ToArray(),Racks=laneWorld.Racks.Select(r=>r with{Position=Turn(r.Position)}).ToArray(),Sections=laneWorld.Sections.Select(s=>s with{Position=Turn(s.Position),Yaw=90}).ToArray(),Ports=laneWorld.Ports.Select(p=>p with{Position=Turn(p.Position)}).ToArray()};
         Check(Planner.Build(turned,sideRules,new[]{request}).CanApply&&!Planner.Build(turned,sideRules,new[]{request with{Role=CableRole.Backup}}).CanApply,"Rack-side reservations follow a ninety-degree rotated physical piece");

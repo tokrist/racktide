@@ -8,6 +8,7 @@
     <NoWarn>CS1701;CS1702</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/FeatureSafety.cs" Link="FeatureSafety.cs" />
     <ProjectReference Include="../Console/RackPilot.csproj" Private="false" />
     <EmbeddedResource Include="Planner/Web/*" LogicalName="CableFlow.Web.%(Filename)%(Extension)" />
     <Compile Remove="tests/**/*.cs" />

@@ -4,14 +4,16 @@ using MelonLoader.Utils;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using InputManager = Il2Cpp.InputManager;
+using RackTide.Runtime;
 
-[assembly: MelonInfo(typeof(QuickSwap.Mod), "RackTide Swap", "1.0.2", "tokrist")]
+[assembly: MelonInfo(typeof(QuickSwap.Mod), "RackTide Swap", "1.0.3", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace QuickSwap;
 
 public sealed class Mod : MelonMod
 {
+    readonly FeatureSafety safety = new("Swap", message => MelonLogger.Warning(message));
     MelonPreferences_Entry<Key> hotkey = null!;
     GameSwap.Offer? offer;
     NetworkSwitch[]? rackChoices;
@@ -29,7 +31,8 @@ public sealed class Mod : MelonMod
     Rect? pressedButton;
     const float Width = 740, Height = 595;
 
-    public override void OnInitializeMelon()
+    public override void OnInitializeMelon() => safety.Run(Initialize);
+    void Initialize()
     {
         hotkey = MelonPreferences.CreateCategory("QuickSwap").CreateEntry("Key", Key.F8, "QuickSwap key", "Aim at a rack-mounted switch, then press this key.");
         if (!Enum.IsDefined(typeof(Key), hotkey.Value) || hotkey.Value == Key.None) hotkey.Value = Key.F8;
@@ -37,7 +40,8 @@ public sealed class Mod : MelonMod
         MelonLogger.Msg("QuickSwap: aim at a rack-mounted switch and press " + hotkey.Value + ". Uses an owned spare or buys the same model; preserves cables, SFPs, VLANs and LACP.");
     }
 
-    public override void OnUpdate()
+    public override void OnUpdate() => safety.Run(Update, Close);
+    void Update()
     {
         var keyboard = Keyboard.current;
         var toggle = toggleRequested || keyboard != null && keyboard[hotkey.Value].wasPressedThisFrame;
@@ -99,7 +103,8 @@ public sealed class Mod : MelonMod
         input = null;
     }
 
-    public override void OnGUI()
+    public override void OnGUI() => safety.Run(Draw, Close);
+    void Draw()
     {
         var inputEvent = Event.current;
         // IMGUI events retain short taps even when the Input System frame flags miss them.

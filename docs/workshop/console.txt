@@ -14,6 +14,6 @@ Manage your Data Center from a local web window.
 Start the game through Steam and load a save. The window opens automatically at http://127.0.0.1:8178/. Save in the game to keep changes.
 
 [h2]Install[/h2]
-Windows x64, MelonLoader 0.7.3, .NET 8 and Chrome or Edge. Tested with Data Center 1.1.12b. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool. Keep one RackPilot.dll and the helper under Mods/RackPilot. Co-op writes are disabled.
+Windows x64, MelonLoader 0.7.3, .NET 8 and Chrome or Edge. Tested with Data Center 1.2.1 / Unity 6000.6.10. The stock MelonLoader 0.7.3 generator needs the separate [url=https://github.com/tokrist/racktide/releases/tag/cableflow-v3.1.2]Loader Compatibility repair[/url] before this game version can load mods. Apply it once with the game closed; Workshop updates only the mod files. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool. Keep one RackPilot.dll and the helper under Mods/RackPilot. Co-op writes are disabled.
 
 [url=https://tokrist.github.io/racktide/Console/]Guide and screenshots[/url] · [url=https://github.com/tokrist/racktide]Source[/url] · [url=https://github.com/tokrist/racktide/issues/new/choose]Report a problem[/url]

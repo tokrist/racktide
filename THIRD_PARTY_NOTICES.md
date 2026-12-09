@@ -1,6 +1,6 @@
 # Third-party notices
 
-RackTide release packages contain only RackTide binaries, documentation and its brand assets. Referenced dependencies are not relicensed by this project.
+The three RackTide mod packages contain only RackTide binaries, documentation and brand assets. Referenced dependencies are not relicensed by this project. The separately named Loader Compatibility supplement contains modified MelonLoader (Apache-2.0), Il2CppInterop (LGPL-3.0-only), Cpp2IL (MIT) and their listed dependencies, with original licenses, provenance, corresponding source archives and adaptation/build scripts. It contains no game assemblies, Steam binaries or third-party mod DLLs. See [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader).
 
 | Dependency | Use | Distribution |
 | --- | --- | --- |

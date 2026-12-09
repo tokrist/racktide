@@ -9,7 +9,7 @@ public static class Planner
     public static WiringPlan Build(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,IEnumerable<WireRequest> requests,IReadOnlyList<CablePreset>? presets=null,Func<HolderGraph>? graphFactory=null,string? capturedHash=null)
     {
         var ports=world.Ports.ToDictionary(p=>p.Id);var devices=world.Devices.ToDictionary(d=>d.Id);var holders=world.Holders.ToDictionary(h=>h.Id);
-        HolderGraph? graph=null;var result=new List<PlannedWire>();var errors=new List<string>();var skipped=new List<string>();var reserved=new HashSet<string>();var reviews=new List<WireReview>();
+        HolderGraph? graph=null,localGraph=null;var result=new List<PlannedWire>();var errors=new List<string>();var skipped=new List<string>();var reserved=new HashSet<string>();var reviews=new List<WireReview>();
         var inputs=requests.ToArray();if(inputs.Length>512)throw new ArgumentException("Plan at most 512 connections at a time.");
         for(var requestIndex=0;requestIndex<inputs.Length;requestIndex++)
         {
@@ -34,8 +34,10 @@ public static class Planner
                 // Customer means a physical customer wall lead, never merely a
                 // VLAN, server assignment, or packets carried on a trunk.
                 var customer=da.Kind=="customer"||db.Kind=="customer";
+                var localServer=!request.ExactRoute&&(request.Via==null||request.Via.Length==0)&&da.RackId!=null&&da.RackId==db.RackId&&role!=CableRole.Any&&
+                    (da.Kind=="server"&&db.Kind=="switch"||db.Kind=="server"&&da.Kind=="switch");
                 var route=!request.ExactRoute&&(request.Via==null||request.Via.Length==0)&&HolderGraph.DirectWithinRack(world,a,b,da,db,reference)?Array.Empty<string>():
-                    (graph??=graphFactory?.Invoke()??new HolderGraph(world,rules)).Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute,role);
+                    (localServer?(localGraph??=new HolderGraph(world,rules,true)):(graph??=graphFactory?.Invoke()??new HolderGraph(world,rules))).Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute,role);
                 var modules=new List<InsertModule>();var wanted=reference?.Speed??0;
                 double Speed(PortInfo port)
                 {

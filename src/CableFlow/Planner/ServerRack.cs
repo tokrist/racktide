@@ -14,6 +14,38 @@ public sealed class RackShortcutLatch
 // Detached planning only. Never guesses a distribution peer or edits uplinks.
 public static class ServerRack
 {
+    // Keep the two local server links on separate real vertical hook columns.
+    // A demonstrated separated pair wins over a geometry-only default; neither
+    // device names nor a particular rack prefab are required.
+    public static HashSet<string> Guide(WorldInfo world,string rack,CableRole role,PortInfo a,PortInfo b)
+    {
+        var racks=world.Racks.ToDictionary(r=>r.Id);var ports=world.Ports.ToDictionary(p=>p.Id);var devices=world.Devices.ToDictionary(d=>d.Id);
+        V3 Local(V3 p,string id){var r=racks[id];var angle=r.Yaw*Math.PI/180;var x=p.X-r.Position.X;var z=p.Z-r.Position.Z;return new(x*Math.Cos(angle)-z*Math.Sin(angle),0,x*Math.Sin(angle)+z*Math.Cos(angle));}
+        var columns=world.Holders.Where(h=>h.RackId==rack).GroupBy(h=>{var p=Local(h.Position,rack);return(h.SectionId,X:Math.Round(p.X/.004),Z:Math.Round(p.Z/.004));})
+            .Select(g=>new{Section=g.Key.SectionId,Point=Local(g.First().Position,rack),Ids=g.Select(h=>h.Id).ToHashSet(),Count=g.Count()}).Where(g=>g.Count>=2).ToArray();
+        if(columns.Length==0)throw new InvalidOperationException("This rack has no vertical cable guide. Choose an explicit holder route.");
+        var holderMap=world.Holders.ToDictionary(h=>h.Id);var examples=new List<(V3 Primary,V3 Backup,double Priority)>();
+        foreach(var server in world.Devices.Where(d=>d.Kind=="server"&&d.RackId!=null&&racks.ContainsKey(d.RackId)))
+        {
+            V3? Rail(int index){var wire=world.Wires.FirstOrDefault(w=>ports.TryGetValue(w.A,out var x)&&ports.TryGetValue(w.B,out var y)&&
+                (x.DeviceId==server.Id&&x.Index==index&&devices[y.DeviceId].Kind=="switch"||y.DeviceId==server.Id&&y.Index==index&&devices[x.DeviceId].Kind=="switch"));
+                if(wire==null)return null;var hs=wire.Holders.Where(holderMap.ContainsKey).Select(id=>holderMap[id]).Where(h=>h.RackId==server.RackId).ToArray();
+                return hs.Length==0?null:hs.GroupBy(h=>{var p=Local(h.Position,server.RackId!);return(Math.Round(p.X/.004),Math.Round(p.Z/.004));}).OrderByDescending(g=>g.Count()).Select(g=>Local(g.First().Position,server.RackId!)).First();}
+            var primary=Rail(0);var backup=Rail(1);if(primary==null||backup==null||primary.Distance(backup)<.008)continue;
+            examples.Add((primary,backup,server.RackId==rack?0:1));
+        }
+        var learned=examples.Select(e=>{
+            var primary=columns.MinBy(c=>c.Point.Distance(e.Primary))!;
+            var backup=columns.Where(c=>c!=primary).MinBy(c=>c.Point.Distance(e.Backup));
+            return new{Primary=primary,Backup=backup,First=primary.Point.Distance(e.Primary),Second=backup?.Point.Distance(e.Backup)??double.PositiveInfinity,e.Priority};
+        }).Where(x=>x.First<.04&&x.Second<.04).OrderBy(x=>x.Priority).ThenBy(x=>x.First+x.Second).FirstOrDefault();
+        if(learned!=null)return role==CableRole.Backup?learned.Backup!.Ids:learned.Primary.Ids;
+        var pa=Local(a.Position,rack);var pb=Local(b.Position,rack);
+        var section=columns.GroupBy(c=>c.Section).OrderBy(g=>g.Min(c=>c.Point.Distance(pa)+c.Point.Distance(pb))).First();
+        var ordered=section.OrderByDescending(c=>c.Point.X*c.Point.X+c.Point.Z*c.Point.Z).ToArray();
+        if(role==CableRole.Backup&&ordered.Length<2)throw new InvalidOperationException("This rack has no separate backup cable guide. Choose an explicit holder route.");
+        return ordered[role==CableRole.Backup?1:0].Ids;
+    }
     public static ExistingWire[] Connections(WorldInfo world,string rack)
     {
         var devices=world.Devices.ToDictionary(d=>d.Id);var ports=world.Ports.ToDictionary(p=>p.Id);

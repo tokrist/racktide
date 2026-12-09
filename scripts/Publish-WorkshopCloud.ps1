@@ -12,7 +12,8 @@ $prepared=Join-Path $WorkRoot 'prepared'
 & (Join-Path $PSScriptRoot 'Sync-WorkshopRelease.ps1') -Tag $Tag -StateRoot (Join-Path $WorkRoot 'validation') -PrepareRoot $prepared
 $plan=Get-Content -LiteralPath (Join-Path $prepared 'plan.json') -Raw | ConvertFrom-Json
 foreach($package in $plan.packages){
- $vdf=New-WorkshopVdf $package.workshopId $package.content (Join-Path $package.content 'preview.png') ($package.name+' '+$package.version+'; GitHub release '+$Tag)
+ $description=Get-Content -LiteralPath (Join-Path $PSScriptRoot ('../docs/workshop/'+$package.id+'.txt')) -Raw
+ $vdf=New-WorkshopVdf $package.workshopId $package.content (Join-Path $package.content 'preview.png') ($package.name+' '+$package.version+'; GitHub release '+$Tag) $description
  $vdf | Set-Content -LiteralPath (Join-Path $WorkRoot ($package.id+'.vdf')) -Encoding utf8NoBOM
 }
 if($ValidateOnly){Write-Output 'Cloud dry run passed: all release ZIPs, package manifests and three update-only VDFs verified. Steam was not contacted.';return}

@@ -9,10 +9,11 @@ public static class TraceRecovery
 
     public sealed class Index
     {
-        const double cell=.1,tolerance=.012;
+        const double cell=.1;
+        readonly double tolerance;
         readonly Dictionary<(int,int,int),HolderInfo[]> cells;
         static (int,int,int) Cell(V3 p)=>((int)Math.Floor(p.X/cell),(int)Math.Floor(p.Y/cell),(int)Math.Floor(p.Z/cell));
-        public Index(HolderInfo[] holders)=>cells=holders.GroupBy(h=>Cell(h.Position)).ToDictionary(g=>g.Key,g=>g.ToArray());
+        public Index(HolderInfo[] holders,double tolerance=.012){this.tolerance=tolerance;cells=holders.GroupBy(h=>Cell(h.Position)).ToDictionary(g=>g.Key,g=>g.ToArray());}
         public string[] Find(V3[] points)
         {
         if(points.Length<2)return Array.Empty<string>();

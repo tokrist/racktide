@@ -1,8 +1,10 @@
-# RackTide Console 0.3.2
+# RackTide Console 0.3.3
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
 ## Install
+
+Data Center 1.2.1 uses Unity 6000.6 / IL2CPP metadata 108. MelonLoader 0.7.3's bundled generator cannot read it. See [the local loader compatibility build](https://github.com/tokrist/racktide/tree/main/compat/loader) if startup stops before mods load. Optional native feature failures are isolated and logged once per session.
 
 Close the game. Run `Install.ps1` with PowerShell, or copy `RackPilot.dll` to the game’s `Mods` directory and the `RackPilot` folder beside it. Keep the helper’s EXE, DLL, runtime configuration and dependency JSON together. Do not copy the source files into Mods.
 

@@ -55,16 +55,14 @@ internal static class WiringService
             try{var saved=JsonSerializer.Deserialize<CablePreset[]>(File.ReadAllText(presetFile),Json)??throw new ArgumentException("Invalid preset file.");var valid=Array.Empty<CablePreset>();foreach(var item in saved)valid=PresetCatalog.Save(valid,item);presets=valid;}
             catch(Exception ex){MelonLogger.Warning("CableFlow presets were not loaded: "+ex.Message);}
         }
-        try
-        {
-            RackPilot.CablingModule.Register(Handle);
-            MelonLogger.Msg($"CableFlow is available in Console > Cabling ({hotkey}). Capture and preview do not alter game cabling.");
-        }catch(Exception ex){MelonLogger.Error("CableFlow planner startup: "+ex.Message);}
+        RackPilot.CablingModule.Register(Handle);
+        MelonLogger.Msg($"CableFlow is available in Console > Cabling ({hotkey}). Capture and preview do not alter game cabling.");
     }
-    public static void Stop(){RackPilot.CablingModule.Unregister(Handle);work?.Dispose();work=null;}
-    public static void Reset(){lock(gate){work?.Dispose();work=null;native=null;plan=null;planId="";busy=false;result=null;revision++;while(requests.TryDequeue(out _)){}status="Scene changed. Capture the loaded game.";}}
+    public static void Stop(){NativeRackHint.Clear();RackPilot.CablingModule.Unregister(Handle);work?.Dispose();work=null;}
+    public static void Reset(){NativeRackHint.Clear();lock(gate){work?.Dispose();work=null;native=null;plan=null;planId="";busy=false;result=null;revision++;while(requests.TryDequeue(out _)){}status="Scene changed. Capture the loaded game.";}}
     public static void Tick()
     {
+        NativeRackHint.Tick(serverKey);
         if(Keyboard.current?[hotkey].wasPressedThisFrame==true)RackPilot.CablingModule.Open();
         var serverPress=serverInput.Consume(serverKey!=Key.None&&Keyboard.current?[serverKey].wasPressedThisFrame==true,serverKey!=Key.None&&Keyboard.current?[serverKey].wasReleasedThisFrame==true,Environment.TickCount64);
         if(UnityEngine.Application.isFocused&&serverPress)
@@ -126,13 +124,21 @@ internal static class WiringService
         // Disconnect always reads fresh endpoints. Connect previews may reuse
         // an unchanged capture, just like explicitly selected connections.
         var next=native;
-        if(action!="connect"||next==null||!next.CanReuse()){next=new NativeWorld();status="Reading rack cabling…";foreach(var step in next.Capture())yield return step;native=next;revision++;}
+        reusedCapture=action!="disconnect"&&next!=null&&next.CanReuse();
+        if(next==null||!reusedCapture){next=new NativeWorld();status="Reading rack cabling…";foreach(var step in next.Capture())yield return step;native=next;revision++;}
         var savedRules=new Dictionary<string,SectionRule>(rules);var savedPresets=presets.ToArray();
         var task=action=="disconnect"?Task.FromResult(Array.Empty<WireRequest>()):Task.Run(()=>ServerRack.Connect(next.World,rack,savedPresets));
         oneAtATime=true;while(!task.IsCompleted)yield return 0;oneAtATime=false;
         var requested=task.GetAwaiter().GetResult();var remove=ServerRack.Connections(next.World,rack);
         if(action=="disconnect"||action=="toggle"&&requested.Length==0&&remove.Length>0)
         {
+            if(reusedCapture)
+            {
+                var previousHash=next.Hash;next=new NativeWorld();status="Checking server cables before removal…";
+                foreach(var step in next.Capture())yield return step;
+                native=next;revision++;if(previousHash!=next.Hash)throw new InvalidOperationException("The rack cabling changed. Review the removal again.");
+                remove=ServerRack.Connections(next.World,rack);
+            }
             if(expected!=null&&!expected.OrderBy(i=>i).SequenceEqual(remove.Select(w=>w.Id).OrderBy(i=>i)))throw new InvalidOperationException("The rack's server cables changed. Review the removal again.");
             if(remove.Length==0)throw new InvalidOperationException("No local server cables to disconnect.");
             var log=Path.Combine(folder,"wiring-"+Guid.NewGuid().ToString("N")+".jsonl");
@@ -184,7 +190,7 @@ internal static class WiringService
         oneAtATime=false;
         var next=new NativeWorld();foreach(var step in next.Capture())yield return step;
         var savedRules=new Dictionary<string,SectionRule>(rules);
-        var validation=Task.Run(()=>accepted.WorldHash==next.World.Fingerprint()&&accepted.RulesHash==Planner.RulesHash(savedRules));
+        var validation=Task.Run(()=>accepted.WorldHash==next.Hash&&accepted.RulesHash==Planner.RulesHash(savedRules));
         oneAtATime=true;while(!validation.IsCompleted)yield return 0;oneAtATime=false;
         if(!validation.GetAwaiter().GetResult())throw new InvalidOperationException("The wiring or overhead rules changed. Review a new plan.");
         if(!accepted.CanApply)throw new InvalidOperationException("Resolve all planning errors before applying.");
@@ -192,14 +198,15 @@ internal static class WiringService
         var run=Guid.NewGuid().ToString("N");var log=Path.Combine(folder,"wiring-"+run+".jsonl");
         void Journal(object entry)=>File.AppendAllText(log,JsonSerializer.Serialize(new{at=DateTime.UtcNow,entry},Json)+Environment.NewLine);
         oneAtATime=true;foreach(var step in NativeCommit.Run(next,accepted,s=>status=s,Journal))yield return step;oneAtATime=false;
-        status="Cabling complete. Save in the game to persist it.";plan=null;result=new{completed=true};
+        status="Cables built. Refreshing the cabling map…";plan=null;result=new{completed=true};
         // Refresh values only after the requested work completes.
         next=new NativeWorld();foreach(var step in next.Capture())yield return step;native=next;revision++;
+        status="Cabling complete. Save in the game to persist it.";
     }
     static object State(string? knownRevision)
     {
         lock(gate)return new{status,error,busy,revision,ready=native!=null,world=knownRevision==revision.ToString()?null:native?.World,rules=new Dictionary<string,SectionRule>(rules),presets,plan,planId,expires,result,
-            timings=new{captureMs=native?.CaptureMilliseconds,planMs=planMilliseconds,reusedCapture},orphanedRules=native==null?Array.Empty<string>():rules.Keys.Where(k=>!native.RuleIds.Contains(k)).ToArray()};
+            timings=new{captureMs=native?.CaptureMilliseconds,planMs=planMilliseconds,reusedCapture},shortcuts=new{planner=hotkey.ToString(),serverRack=serverKey.ToString(),rackHintVisible=NativeRackHint.Visible},orphanedRules=native==null?Array.Empty<string>():rules.Keys.Where(k=>!native.RuleIds.Contains(k)).ToArray()};
     }
     static async Task Handle(HttpListenerContext ctx)
     {

@@ -7,8 +7,9 @@ using Il2Cpp;
 using MelonLoader;
 using MelonLoader.Preferences;
 using UnityEngine;
+using RackTide.Runtime;
 
-[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "3.1.1", "tokrist")]
+[assembly: MelonInfo(typeof(RackAutoCableFix.Mod), "RackTide CableFlow", "3.1.2", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 [assembly: MelonAdditionalDependencies("RackPilot")]
 
@@ -16,6 +17,8 @@ namespace RackAutoCableFix;
 
 public sealed class Mod : MelonMod
 {
+    readonly FeatureSafety plannerSafety = new("CableFlow planner", message => MelonLogger.Warning(message));
+    HarmonyLib.Harmony? plannerHooks;
     static Type target = null!;
     static FieldInfo queue = null!, sfpsDone = null!, holding = null!;
     static FieldInfo portA = null!, portB = null!, sfpA = null!, sfpB = null!;
@@ -45,11 +48,13 @@ public sealed class Mod : MelonMod
 
     public override void OnInitializeMelon()
     {
-        Wiring.WiringObserved.Install(HarmonyInstance);
-        Wiring.WiringService.Initialize();
+        plannerHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".planner");
+        plannerSafety.Run(() => { Wiring.WiringObserved.Install(plannerHooks); Wiring.WiringService.Initialize(); }, StopPlanner);
         // The Console-hosted planner does not require legacy RackAutoCable.
         // Its compatibility fix remains active if the owner kept that mod.
-        target = AccessTools.TypeByName("RackAutoCable.Main")!;
+        // Avoid Harmony's scene-wide assembly type scan. Some optional generated
+        // Unity assemblies contain stripped types on new game versions.
+        target = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RackAutoCable")?.GetType("RackAutoCable.Main", false)!;
         if (target == null) return;
         legacyHarmony=new HarmonyLib.Harmony(HarmonyInstance.Id+".legacy");
         var legacy = MelonPreferences.CreateCategory("RackTide.CableFlow").CreateEntry("EnableLegacyRackAutoCable", false,
@@ -230,8 +235,9 @@ public sealed class Mod : MelonMod
     {
         if (!committing && (bool)holding.GetValue(__instance)!) MelonLogger.Msg("RackAutoCable hold cancelled before commit (key released, aim changed or game paused).");
     }
-    public override void OnUpdate() => Wiring.WiringService.Tick();
-    public override void OnGUI() => Wiring.WiringService.Gui();
-    public override void OnDeinitializeMelon() { Wiring.WiringService.Stop();legacyHarmony?.UnpatchSelf(); }
-    public override void OnSceneWasUnloaded(int buildIndex, string sceneName) { runs = new();catalog = null;preparing = committing = false;Wiring.WiringService.Reset();Wiring.WiringObserved.Cables.Clear(); }
+    void StopPlanner(){try{Wiring.WiringService.Stop();}finally{plannerHooks?.UnpatchSelf();}}
+    public override void OnUpdate() => plannerSafety.Run(Wiring.WiringService.Tick, StopPlanner);
+    public override void OnGUI() => plannerSafety.Run(Wiring.WiringService.Gui, StopPlanner);
+    public override void OnDeinitializeMelon() { StopPlanner();legacyHarmony?.UnpatchSelf(); }
+    public override void OnSceneWasUnloaded(int buildIndex, string sceneName) { runs = new();catalog = null;preparing = committing = false;plannerSafety.Run(() => { Wiring.WiringService.Reset(); Wiring.WiringObserved.Cables.Clear(); }, StopPlanner); }
 }

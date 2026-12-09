@@ -5,6 +5,7 @@
     <GameRoot Condition="'$(GameRoot)'==''">D:/Steam/steamapps/common/Data Center</GameRoot><NoWarn>CS1701;CS1702</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/FeatureSafety.cs" Link="FeatureSafety.cs" />
     <Compile Remove="tests/**/*.cs" />
     <Reference Include="$(GameRoot)/MelonLoader/Il2CppAssemblies/*.dll"><Private>false</Private></Reference>
     <Reference Include="MelonLoader"><HintPath>$(GameRoot)/MelonLoader/net6/MelonLoader.dll</HintPath><Private>false</Private></Reference>

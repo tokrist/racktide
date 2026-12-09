@@ -1,6 +1,12 @@
 # Installation and upgrades
 
-RackTide currently targets Windows x64, Data Center 1.1.12b and MelonLoader 0.7.3. Mac/Linux native builds have not been verified.
+RackTide currently targets Windows x64, Data Center 1.2.1 / Unity 6000.6.10 and MelonLoader 0.7.3 with the separate loader compatibility repair. Mac/Linux native builds have not been verified.
+
+## Data Center 1.2.1 loader repair
+
+The stock MelonLoader 0.7.3 generator does not support this game's metadata 108. A mod DLL update cannot fix startup before mods load. Download `RackTide-Loader-Compatibility-1.2.1-r1.zip` from the [release](https://github.com/tokrist/racktide/releases/tag/cableflow-v3.1.2), extract it outside the game and run its `Install.ps1 -GameRoot '<folder containing Data Center.exe>'` in PowerShell with the game closed. It verifies all thirteen binaries and the installed loader version, backs up affected loader files and forces one binding regeneration. Start through Steam afterwards. The first launch takes longer while bindings regenerate.
+
+This temporary compatibility build is separate from the three Workshop items. Do not copy it into Mods or apply it over a newer official loader. See the [source, supported versions and rollback instructions](../compat/loader/README.md). The corresponding source archive and licenses accompany the same release; game assemblies and saves are not included.
 
 ## GitHub downloads
 

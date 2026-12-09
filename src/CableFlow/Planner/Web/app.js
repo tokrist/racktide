@@ -87,7 +87,7 @@ async function poll(){
   try{
     if(window.parent!==window&&window.parent.document.querySelector('#cabling-workspace')?.hidden)return;
     const r=await fetch('/cableflow/api/state?world='+revision);if(!r.ok)throw Error('Game connection unavailable');const s=await r.json();state=s;
-    $('#status').textContent=s.status;$('#cancel').hidden=!s.busy;if(s.error)showError(s.error);
+    $('#status').textContent=s.status;$('#cancel').hidden=!s.busy;if(s.error)showError(s.error);else if(lastPlan!==s.planId||lastBusy&&!s.busy)showError('');
     if(s.world){world=s.world;revision=s.revision;populate();}
     renderPresets();
     if(!s.ready&&!s.busy&&Date.now()>retryAt){world=null;revision=-1;setView(view);$('#loading').hidden=false;$('#loading').textContent='Waiting for the loaded game…';retryAt=Date.now()+5000;await post('capture');}

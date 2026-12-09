@@ -19,14 +19,20 @@ public sealed class HolderGraph
     readonly Dictionary<string,List<(string Id,double Cost)>> edges = new();
     readonly IReadOnlyDictionary<string,SectionRule> rules;
     readonly WorldInfo world;
+    readonly TraceRecovery.Index traceIndex;
+    readonly Dictionary<string,SectionInfo> sections;
+    readonly Dictionary<string,LaneInfo[]> sectionLanes;
     readonly Dictionary<string,string> laneByHolder;
     readonly LaneInfo[] lanes;
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,(int Cross,double Center)> sectionSides=new();
     readonly HashSet<string> regulatedClipSections;
-    public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules)
+    readonly Dictionary<(string,CableRole),HashSet<string>> serverGuides=new();
+    public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,bool rackOnly=false)
     {
-        this.world=world;this.rules=rules; holders=world.Holders.ToDictionary(h=>h.Id);
-        lanes=world.Lanes??OverheadLanes.Build(world);
+        this.world=world;this.rules=rules; holders=world.Holders.Where(h=>!rackOnly||h.RackId!=null).ToDictionary(h=>h.Id);
+        traceIndex=new(holders.Values.ToArray(),.02);sections=world.Sections.ToDictionary(s=>s.Id);
+        lanes=rackOnly?Array.Empty<LaneInfo>():world.Lanes??OverheadLanes.Build(world);
+        sectionLanes=lanes.GroupBy(l=>l.SectionId).ToDictionary(g=>g.Key,g=>g.ToArray());
         regulatedClipSections=lanes.Where(l=>rules.ContainsKey(l.Id)).Select(l=>l.SectionId).ToHashSet();
         laneByHolder=lanes.SelectMany(l=>l.Holders.Select(h=>(Holder:h,Lane:l.Id))).ToDictionary(x=>x.Holder,x=>x.Lane);
         foreach(var h in holders.Values) edges[h.Id]=new();
@@ -56,8 +62,25 @@ public sealed class HolderGraph
                 if(cells.TryGetValue((c.Item1+x,c.Item2+y,c.Item3+z),out var nearby))
                     foreach(var b in nearby) if(h.SectionId!=b.SectionId && h.Position.Distance(b.Position)<.06) Add(h.Id,b.Id);
         }
+        // A clip sits above its own piece's support frame. These short
+        // transitions enter real numbered lanes; support-frame travel itself
+        // cannot bypass a regulated lane.
+        foreach(var group in holders.Values.Where(h=>h.RackId==null).GroupBy(h=>h.SectionId))
+        {
+            var clips=group.Where(h=>!h.Connector&&laneByHolder.ContainsKey(h.Id)).ToArray();
+            if(clips.Length==0)continue;
+            var axis=Enumerable.Range(0,3).OrderByDescending(i=>clips.Max(h=>At(h.Position,i))-clips.Min(h=>At(h.Position,i))).First();
+            foreach(var frame in group.Where(h=>h.Connector))
+                foreach(var lane in sectionLanes.GetValueOrDefault(group.Key)??Array.Empty<LaneInfo>())
+                {
+                    var near=lane.Holders.Select(id=>holders[id]).MinBy(h=>Math.Abs(At(h.Position,axis)-At(frame.Position,axis)));
+                    if(near!=null&&Math.Abs(At(near.Position,axis)-At(frame.Position,axis))<=.32&&
+                        near.Position.Y-frame.Position.Y is >.02 and <.3&&near.Position.Distance(frame.Position)<=1.05)Add(frame.Id,near.Id);
+                }
+        }
         LearnRisers();
     }
+    static double At(V3 p,int axis)=>axis==0?p.X:axis==1?p.Y:p.Z;
     void LearnRisers()
     {
         var racks=world.Racks.ToDictionary(r=>r.Id);
@@ -71,7 +94,10 @@ public sealed class HolderGraph
             var angle=-rack.Yaw*Math.PI/180;var x=b.Position.X-a.Position.X;var z=b.Position.Z-a.Position.Z;
             recipes.Add((x*Math.Cos(angle)+z*Math.Sin(angle),b.Position.Y-a.Position.Y,-x*Math.Sin(angle)+z*Math.Cos(angle)));
         }
-        var trays=holders.Values.Where(h=>h.RackId==null).ToArray();
+        recipes=recipes.DistinctBy(r=>(Math.Round(r.X/.01),Math.Round(r.Y/.01),Math.Round(r.Z/.01))).ToList();
+        var trayCells=holders.Values.Where(h=>h.RackId==null).GroupBy(h=>Cell(h.Position)).ToDictionary(g=>g.Key,g=>g.ToArray());
+        static (int,int,int) Cell(V3 p)=>((int)Math.Floor(p.X/.12),(int)Math.Floor(p.Y/.12),(int)Math.Floor(p.Z/.12));
+        IEnumerable<HolderInfo> Nearby(V3 p){var c=Cell(p);for(var x=-1;x<=1;x++)for(var y=-1;y<=1;y++)for(var z=-1;z<=1;z++)if(trayCells.TryGetValue((c.Item1+x,c.Item2+y,c.Item3+z),out var values))foreach(var v in values)yield return v;}
         foreach(var group in holders.Values.Where(h=>h.RackId!=null).GroupBy(h=>h.RackId!))
         {
             if(!racks.TryGetValue(group.Key,out var rack))continue;
@@ -79,7 +105,7 @@ public sealed class HolderGraph
             foreach(var h in group.Where(h=>top-h.Position.Y<.02))foreach(var recipe in recipes)
             {
                 var target=new V3(h.Position.X+recipe.X*Math.Cos(angle)+recipe.Z*Math.Sin(angle),h.Position.Y+recipe.Y,h.Position.Z-recipe.X*Math.Sin(angle)+recipe.Z*Math.Cos(angle));
-                var match=trays.Where(b=>Math.Abs(b.Position.Y-target.Y)<.02&&h.Position.Distance(b.Position)<=.75).MinBy(b=>b.Position.Distance(target));
+                var match=Nearby(target).Where(b=>Math.Abs(b.Position.Y-target.Y)<.02&&h.Position.Distance(b.Position)<=.75).MinBy(b=>b.Position.Distance(target));
                 // Reproduce a demonstrated short rack-to-rail transition only
                 // when a real hook exists at the translated/rotated location.
                 if(match!=null&&match.Position.Distance(target)<=.12)Add(h.Id,match.Id);
@@ -95,8 +121,9 @@ public sealed class HolderGraph
         // that tray. Split only horizontal runs along the overhead surface.
         if(length<.0625||Math.Abs(dy)>.02){Add(a,b);return;}
         var stops=new List<(string Id,double At)>{(a,0),(b,1)};
-        foreach(var h in holders.Values)
+        foreach(var id in traceIndex.Find(new[]{first.Position,last.Position}))
         {
+            var h=holders[id];
             if(h.Id==a||h.Id==b)continue;
             var x=h.Position.X-first.Position.X;var y=h.Position.Y-first.Position.Y;var z=h.Position.Z-first.Position.Z;
             var t=(x*dx+y*dy+z*dz)/length;
@@ -114,13 +141,13 @@ public sealed class HolderGraph
     }
     bool OnRackSide(LaneInfo lane,DeviceInfo da,DeviceInfo db)
     {
-        var section=world.Sections.First(s=>s.Id==lane.SectionId);var angle=section.Yaw*Math.PI/180;
+        var section=sections[lane.SectionId];var angle=section.Yaw*Math.PI/180;
         V3 Local(V3 p){var x=p.X-section.Position.X;var z=p.Z-section.Position.Z;return new(x*Math.Cos(angle)-z*Math.Sin(angle),p.Y-section.Position.Y,x*Math.Sin(angle)+z*Math.Cos(angle));}
         V3 Anchor(string id)=>holders[id].LocalPosition??Local(holders[id].Position);
         double At(V3 p,int axis)=>axis==0?p.X:p.Z;
         if(!sectionSides.TryGetValue(section.Id,out var frame))
         {
-            var points=lanes.Where(l=>l.SectionId==section.Id).SelectMany(l=>l.Holders).Distinct().Select(Anchor).ToArray();
+            var points=sectionLanes[section.Id].SelectMany(l=>l.Holders).Distinct().Select(Anchor).ToArray();
             var cross=points.Max(p=>p.X)-points.Min(p=>p.X)>=points.Max(p=>p.Z)-points.Min(p=>p.Z)?2:0;
             frame=(cross,(points.Max(p=>At(p,cross))+points.Min(p=>At(p,cross)))/2);sectionSides[section.Id]=frame;
         }
@@ -144,9 +171,15 @@ public sealed class HolderGraph
         holders[a].SectionId==holders[b].SectionId&&regulatedClipSections.Contains(holders[a].SectionId);
     public string[] Find(PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,Medium medium,bool customer,ExistingWire? reference,string[]? via=null,bool exact=false,CableRole role=CableRole.Any)
     {
-        var otherSide=lanes.Where(l=>
+        HashSet<string>? guide=null;
+        if(!exact&&(via==null||via.Length==0)&&da.RackId!=null&&da.RackId==db.RackId&&role!=CableRole.Any&&
+            (da.Kind=="server"&&db.Kind=="switch"||db.Kind=="server"&&da.Kind=="switch"))
+        {
+            var key=(da.RackId,role);if(!serverGuides.TryGetValue(key,out guide))serverGuides[key]=guide=ServerRack.Guide(world,da.RackId,role,a,b);
+        }
+        var otherSide=(guide==null?lanes:Array.Empty<LaneInfo>()).Where(l=>
             (rules.GetValueOrDefault(l.Id)??rules.GetValueOrDefault(l.SectionId))?.SameSide==true&&!OnRackSide(l,da,db)).Select(l=>l.Id).ToHashSet();
-        bool Permitted(string id)=>Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
+        bool Permitted(string id)=>(guide==null||guide.Contains(id))&&Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
         bool RegulatedClip(string id)=>laneByHolder.TryGetValue(id,out var lane)&&regulatedClipSections.Contains(holders[id].SectionId);
         var endpointRacks=world.Racks.Where(r=>r.Id==da.RackId||r.Id==db.RackId).ToArray();
         var needsClip=reference?.Holders.Any(RegulatedClip)==true||da.RackId!=db.RackId&&endpointRacks.Any(r=>
@@ -206,7 +239,7 @@ public sealed class HolderGraph
             // A top-of-rack port can demonstrably enter the overhead directly,
             // without a rack-side hook. Reproduce only that short translated
             // reference transition, rather than forcing it down the rack.
-            var pool=holders.Values.Where(h=>Permitted(h.Id) &&
+            var pool=(guide==null?holders.Values.AsEnumerable():guide.Select(id=>holders[id])).Where(h=>Permitted(h.Id) &&
                 (device.RackId!=null ? h.RackId==device.RackId||directOverhead&&h.RackId==null&&h.Position.Distance(preferred)<=.12&&h.Position.Distance(port.Position)<=directSpan+.12:
                     h.RackId==null&&h.Position.Distance(port.Position)<=1.5)).ToArray();
             return pool.OrderBy(h=>h.Position.Distance(preferred)).Take(4).Select(h=>(h,h.Position.Distance(preferred)*10)).ToArray();

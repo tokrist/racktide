@@ -1,5 +1,19 @@
 # Changelog
 
+## Console 0.3.3 / CableFlow 3.1.2 / Swap 1.0.3
+
+- Rebuild for Data Center 1.2.1 / Unity 6000.6.10 and metadata 108. Add a reproducible, pinned local loader compatibility build with metadata preflight, bounded non-interactive generation and safe managed startup failure. See `compat/loader/README.md`; the loader repair is separate from Workshop mod DLLs.
+- Isolate optional Console hooks and CableFlow/Swap callbacks so a changed native API disables the affected feature once and rolls back its hooks instead of repeatedly failing during game startup. Avoid a full assembly type scan when checking for legacy RackAutoCable.
+- Give the native rack shortcut hint its own InputActionAsset, required by Unity's InputActionReference.
+- Restore stripped managed GUI forwarding/focus methods and a missing generic component constraint in generated Unity bindings. Hotbar/Uplink and Cart Item Stacker can use the updated wrappers without changing their DLLs.
+- Add a checksum-scoped compatibility hook for Real Switches 1.4.4's serialized-asset version check. Accept versions 22 and 23 while keeping its bounds, layout and geometry-hash verification; newer mod releases are untouched.
+
+- Connect the real clip lanes to their own overhead support-frame entry points. Automatic routing can enter reserved lanes without traveling along a prohibited frame bypass; medium, role, customer and rack-side rules still apply.
+- Keep Primary and Backup server cables on separate vertical hook columns. Learn separated guide pairs from existing racks, with physical geometry as a fallback for new and modded racks. Report racks without a separate backup guide instead of silently sharing one.
+- Default copper server presets use blue `#1450FF` and black `#0A0A0A`. Saved custom presets remain editable. Show the configured in-game rack shortcut beside Connect/Disconnect servers and in the native interaction hint list when aiming at a rack.
+- Use spatial lookups for proven cable segments and rack risers, a smaller graph for local server connections, cached parent/section metadata during native capture and indexed movement validation during placement. Reuse valid captures when the rack shortcut plans a connection; applying and disconnecting still capture fresh state.
+- Clarify the post-placement refresh status and clear a stale busy error once the operation finishes. Console's footer and API now use the same release version.
+
 ## Console 0.3.2 / CableFlow 3.1.1
 
 - Give the rack floor plan a taller responsive viewport, with existing pan, zoom and Fit view controls.

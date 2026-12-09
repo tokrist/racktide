@@ -14,7 +14,7 @@ Plan and build physical cables inside RackTide Console.
 Load a single-player save and choose [b]Console → Cabling[/b], or press [b]F9[/b]. Review routes, modules and maximum price, then apply. Stop keeps completed cables and cancels remaining work. Save in the game to persist them. Co-op and designer-room placement are disabled.
 
 [h2]Install and upgrade[/h2]
-[b]Requires RackTide Console 0.3 or newer[/b], Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.1.12b. Subscribe to both items. Close the game and merge each item's Mods directory into the game folder, or use your existing Workshop sync tool.
+[b]Requires RackTide Console 0.3 or newer[/b], Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.2.1 / Unity 6000.6.10. The stock MelonLoader 0.7.3 generator needs the separate [url=https://github.com/tokrist/racktide/releases/tag/cableflow-v3.1.2]Loader Compatibility repair[/url] before this game version can load mods. Apply it once with the game closed; Workshop updates only the mod files. Subscribe to both items. Close the game and merge each item's Mods directory into the game folder, or use your existing Workshop sync tool.
 
 Remove the original RackAutoCable.dll. Keep RackAutoCable.Fix.dll, which is CableFlow's filename. CableFlow opens in the Console window; it has no separate planner window or port 8179 listener.
 

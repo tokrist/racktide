@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
   <ItemGroup><Compile Include="../Guard.cs" Link="Guard.cs" /><Compile Include="../Domain.cs" Link="Domain.cs" /><Compile Include="../FrameBudget.cs" Link="FrameBudget.cs" /><Compile Include="../CablingModule.cs" Link="CablingModule.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../Shared/FeatureSafety.cs" Link="FeatureSafety.cs" /><Compile Include="../../../compat/loader/MetadataPreflight.cs" Link="MetadataPreflight.cs" /></ItemGroup>
 </Project>

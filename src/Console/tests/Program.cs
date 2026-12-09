@@ -103,4 +103,22 @@ CablingModule.Register(firstModule);Check(CablingModule.Available&&CablingModule
 CablingModule.Register(secondModule);CablingModule.Unregister(firstModule);Check(CablingModule.Available,"An old Cabling module cannot unregister its replacement");
 CablingModule.Unregister(secondModule);Check(!CablingModule.Available&&CablingModule.Handle(null!)==null,"Unloading CableFlow leaves Console available without a stale handler");
 var opened=0;CablingModule.OpenConsole=()=>opened++;CablingModule.Open();Check(opened==1,"CableFlow hotkey requests the existing Console host");CablingModule.OpenConsole=null;
-Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable, module-host and frame-budget checks.");
+var notices = new List<string>(); var rolledBack = 0; var attempts = 0;
+var feature = new RackTide.Runtime.FeatureSafety("Native API", notices.Add);
+Check(!feature.Run(() => { attempts++; throw new MissingMethodException("Game API changed"); }, () => rolledBack++), "Incompatible native API is isolated");
+Check(!feature.Run(() => attempts++) && attempts == 1 && rolledBack == 1 && notices.Count == 1, "A broken feature rolls back and reports once, with no per-frame retry");
+var sibling = new RackTide.Runtime.FeatureSafety("Sibling", notices.Add);
+Check(sibling.Run(() => attempts++) && attempts == 2, "Unaffected features keep working");
+var brokenCleanup = new RackTide.Runtime.FeatureSafety("Cleanup", _ => throw new Exception("logger"));
+Check(!brokenCleanup.Run(() => throw new MissingMethodException("Original failure"), () => throw new Exception("cleanup")) && brokenCleanup.Error == "Original failure", "Cleanup and logger failures do not mask the compatibility failure");
+MemoryStream Metadata(int version, uint magic = 0xFAB11BAF) { var bytes = new MemoryStream(); using var writer = new BinaryWriter(bytes, System.Text.Encoding.UTF8, true); writer.Write(magic); writer.Write(version); writer.Flush(); bytes.Position = 0; return bytes; }
+using (var metadata = Metadata(108)) Check(RackTide.Runtime.MetadataPreflight.Check(metadata, out _), "Current game metadata 108 is supported");
+using (var metadata = Metadata(106)) Check(RackTide.Runtime.MetadataPreflight.Check(metadata, out _), "Previous game metadata remains supported");
+using (var metadata = Metadata(109)) Check(!RackTide.Runtime.MetadataPreflight.Check(metadata, out var diagnostic) && diagnostic.Contains("109"), "Unknown future metadata is rejected before the generator runs");
+using (var metadata = Metadata(22)) Check(!RackTide.Runtime.MetadataPreflight.Check(metadata, out _), "Unsupported old metadata is rejected");
+using (var metadata = Metadata(108, 0)) Check(!RackTide.Runtime.MetadataPreflight.Check(metadata, out _), "Corrupt metadata is rejected without loading stale interop");
+using (var metadata = new MemoryStream(new byte[3])) Check(!RackTide.Runtime.MetadataPreflight.Check(metadata, out _), "Truncated metadata fails safely");
+Check(RackTide.Runtime.MetadataPreflight.EngineSupported(6000,6), "Current Unity native layout is supported");
+Check(!RackTide.Runtime.MetadataPreflight.EngineSupported(6000,7) && !RackTide.Runtime.MetadataPreflight.EngineSupported(7000,0), "Unknown future engine layouts stop mod loading before native injection");
+Check(RackTide.Runtime.MetadataPreflight.EngineSupported(2022,3) && !RackTide.Runtime.MetadataPreflight.EngineSupported(0,0), "Known older and missing engine versions are distinguished");
+Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable, module-host, compatibility and frame-budget checks.");

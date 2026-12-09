@@ -15,6 +15,7 @@ static class LoadGuard
         Il2CppSystem.Collections.Generic.List<RackPosition> Positions, int Version);
     static Request? pending;
     static long nextCheck;
+    static bool compatibilityDisabled;
     public static bool Waiting => pending != null;
     public static string Status { get; private set; } = "Idle";
 
@@ -41,8 +42,15 @@ static class LoadGuard
     {
         GameBridge.CableMedia.ResetPending();
         GameBridge.InventoryCache.ResetForLoad();
+        if (compatibilityDisabled) return true;
         try { if (Ready(__instance)) { pending = null; return true; } }
-        catch (Exception ex) { MelonLogger.Warning("Network load readiness: " + ex.Message); }
+        catch (Exception ex)
+        {
+            compatibilityDisabled = true; pending = null;
+            Status = "Readiness API unavailable; using the game's native loader";
+            MelonLogger.Warning("Network load guard disabled for this session: " + ex.Message);
+            return true;
+        }
         var positions = new Il2CppSystem.Collections.Generic.List<RackPosition>();
         if (__1 != null) foreach (var position in __1) positions.Add(position);
         pending = new(__instance, __0, positions, __2);
@@ -59,7 +67,13 @@ static class LoadGuard
         try
         {
             if (WaypointInitializationSystem.Instance == null || WaypointInitializationSystem.Instance.Pointer != request.System.Pointer) { pending = null; return; }
-            if (!Ready(request.System)) return;
+            try { if (!Ready(request.System)) return; }
+            catch (Exception ex)
+            {
+                compatibilityDisabled = true;
+                Status = "Readiness API unavailable; using the game's native loader";
+                MelonLogger.Warning("Network load guard disabled for this session: " + ex.Message);
+            }
             pending = null;
             request.System.LoadNetworkState(request.Data, request.Positions, request.Version);
             MelonLogger.Msg("Resumed network load after PacketSpawner became ready.");

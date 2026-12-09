@@ -7,18 +7,27 @@ using System.Text;
 using System.Text.Json;
 using MelonLoader;
 using MelonLoader.Utils;
+using RackTide.Runtime;
 
-[assembly: MelonInfo(typeof(RackPilot.Mod), "RackTide Console", "0.3.2", "tokrist")]
+[assembly: MelonInfo(typeof(RackPilot.Mod), "RackTide Console", RackPilot.Mod.Version, "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace RackPilot;
 
 public sealed class Mod : MelonMod
 {
+    public const string Version = "0.3.3";
     const int Port = 8178;
     readonly ConcurrentQueue<Job> jobs = new();
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     HttpListener? listener;
+    readonly FeatureSafety loadSafety = new("Network load compatibility", message => MelonLogger.Warning(message));
+    readonly FeatureSafety inventorySafety = new("Inventory", message => MelonLogger.Warning(message));
+    readonly FeatureSafety policySafety = new("VLAN port policy", message => MelonLogger.Warning(message));
+    readonly FeatureSafety mediaSafety = new("Cable media capture", message => MelonLogger.Warning(message));
+    readonly FeatureSafety compatibilitySafety = new("Optional mod compatibility", message => MelonLogger.Warning(message));
+    HarmonyLib.Harmony? loadHooks, inventoryHooks, mediaHooks;
+    HarmonyLib.Harmony? compatibilityHooks;
     MelonPreferences_Entry<bool>? openBrowser;
     long openBrowserAfter;
     bool browserOpened;
@@ -44,10 +53,15 @@ public sealed class Mod : MelonMod
             var preferences = MelonPreferences.CreateCategory("RackPilot");
             openBrowser = preferences.CreateEntry("OpenBrowserOnStart", true, "Open the RackPilot window with the game");
             GameBridge.PortPolicy.Enabled = preferences.CreateEntry("AutoAccessVlan", true, "Allow only the connected server VLAN on access ports").Value;
-            GameBridge.PortPolicy.Initialize();
-            LoadGuard.Install(HarmonyInstance);
-            GameBridge.InventoryCache.InstallRackEvents(HarmonyInstance);
-            GameBridge.CableMedia.Install(HarmonyInstance);
+            policySafety.Run(GameBridge.PortPolicy.Initialize);
+            loadHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".load");
+            inventoryHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".inventory");
+            mediaHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".media");
+            compatibilityHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".compatibility");
+            compatibilitySafety.Run(() => OptionalCompatibility.Install(compatibilityHooks), compatibilityHooks.UnpatchSelf);
+            loadSafety.Run(() => LoadGuard.Install(loadHooks), loadHooks.UnpatchSelf);
+            inventorySafety.Run(() => GameBridge.InventoryCache.InstallRackEvents(inventoryHooks), inventoryHooks.UnpatchSelf);
+            mediaSafety.Run(() => GameBridge.CableMedia.Install(mediaHooks), mediaHooks.UnpatchSelf);
             preferences.SaveToFile();
             listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
@@ -68,9 +82,9 @@ public sealed class Mod : MelonMod
             browserOpened = true;
             LaunchWindow();
         }
-        LoadGuard.Tick();
-        GameBridge.PortPolicy.Tick();
-        GameBridge.InventoryCache.Tick();
+        loadSafety.Run(LoadGuard.Tick, () => loadHooks?.UnpatchSelf());
+        policySafety.Run(GameBridge.PortPolicy.Tick);
+        inventorySafety.Run(GameBridge.InventoryCache.Tick, () => inventoryHooks?.UnpatchSelf());
         // All game objects are read or changed on Unity's main thread, only on request.
         for (var i = 0; i < 2 && jobs.TryDequeue(out var job); i++)
         {
@@ -88,6 +102,8 @@ public sealed class Mod : MelonMod
     public override void OnDeinitializeMelon()
     {
         CablingModule.OpenConsole = null;
+        loadHooks?.UnpatchSelf(); inventoryHooks?.UnpatchSelf(); mediaHooks?.UnpatchSelf();
+        compatibilityHooks?.UnpatchSelf();
         try { listener?.Close(); } catch { }
         while (jobs.TryDequeue(out var job)) job.Done.TrySetCanceled();
     }
@@ -152,7 +168,7 @@ public sealed class Mod : MelonMod
                 return;
             }
             if (path == "/api/session" && req.HttpMethod == "GET")
-            { await Reply(res, 200, new { token, instance, version = "0.3.2", mode = "live", cablingAvailable = CablingModule.Available, requestedPage, navigationRevision = Interlocked.Read(ref navigationRevision) }); return; }
+            { await Reply(res, 200, new { token, instance, version = Version, mode = "live", cablingAvailable = CablingModule.Available, requestedPage, navigationRevision = Interlocked.Read(ref navigationRevision) }); return; }
             if (path == "/api/snapshot" && req.HttpMethod == "GET")
             {
                 var bytes = GameBridge.InventoryCache.ReadJson();

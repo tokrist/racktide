@@ -1,8 +1,8 @@
-# RackTide Swap 1.0.2
+# RackTide Swap 1.0.3
 
 Demo window images are included in `Screenshots/`. They reconstruct the native window from its source layout using fictional data; see the included README for provenance.
 
-Standalone MelonLoader mod for Data Center 1.1.12b. No RackPilot or gregCore dependency. The game interface is English.
+Standalone MelonLoader mod for Data Center 1.2.1. No RackPilot or gregCore dependency. The game interface is English.
 
 Aim at a switch or its rack and press **F8**. A rack opens a list of its switches; choose the unit to replace. Choose an owned spare or buy a replacement of the same model, review the source, service life and price, then click **Replace switch**. Escape or F8 cancels the window. Save through the game menu to keep a completed replacement.
 

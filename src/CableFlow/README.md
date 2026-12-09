@@ -1,4 +1,6 @@
-# RackTide CableFlow 3.1.1
+# RackTide CableFlow 3.1.2
+
+Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
 The planner is hosted inside Console → Cabling. RackTide Console 0.3 or newer is required.
 
@@ -16,20 +18,20 @@ Existing wires are retained. A template reuses its explicit remote distribution 
 
 ### Rack server shortcut
 
-Select a rack in Console and use **Connect servers** to review missing server connections. **Disconnect servers** reviews removal of local server-to-switch cables, without a refund; installed modules remain. Both leave switch uplinks and external connections intact.
+Select a rack in Console and use **Connect servers** to review missing server connections. **Disconnect servers** reviews removal of local server-to-switch cables, without a refund; installed modules remain. Both leave switch uplinks and external connections intact. Primary and Backup server links follow separate vertical hook columns, learned as a pair from existing separated wiring or chosen from the rack geometry. If the rack lacks a separate backup guide, review an explicit holder route instead.
 
-In the game, aim at a rack within 6 metres and press **F10** once. It fills missing server links, or disconnects local server cables when no missing links remain. The action runs once per press and uses saved Primary/Backup presets for each medium. It requires one or two compatible access switches in that rack; ambiguous racks require explicit port selection. `RackTide.CableFlow.ServerRackKey` changes the key; `None` disables the shortcut. It must differ from `PlannerKey`. J is unchanged. Put down any cable reel before running the action. Co-op and the designer remain read-only.
+In the game, aim at a rack within 6 metres and press **F10** once. It fills missing server links, or disconnects local server cables when no missing links remain. The action runs once per press and uses saved Primary/Backup presets for each medium. It requires one or two compatible access switches in that rack; ambiguous racks require explicit port selection. `RackTide.CableFlow.ServerRackKey` changes the key; `None` disables the shortcut. It must differ from `PlannerKey`. The configured key also appears in the game's lower-right interaction hints when aiming at a rack. J is unchanged. Put down any cable reel before running the action. Co-op and the designer remain read-only.
 
 ## Map routes and cable presets
 
 Choose **Choose route** beside a draft connection, or **Edit route** in a preview. Drag the map to pan and use the wheel to zoom. Filter overhead or endpoint-rack hooks and height to distinguish stacked lanes. Mark actual holders in travel order; undo, remove or move the points earlier as needed. **Automatic between waypoints** finds permitted paths through all selected points. **Follow marked holders exactly** uses that complete holder sequence, including in an empty network without reference cables. It is an explicit manual route, not a fallback when automatic discovery fails. Review the final path and price before applying. Missing points or prohibited sections fail validation.
 
-**Cable presets** stores named medium/color pairs in `UserData/RackTide/CableFlow/cable-presets.json`. Create, edit or remove presets there, then choose one when adding a connection. Initial defaults follow this scheme:
+**Cable presets** stores named medium/color pairs in `UserData/RackTide/CableFlow/cable-presets.json`. Create, edit or remove presets there, then choose one when adding a connection. Initial defaults follow this scheme; saved custom presets are preserved:
 
 | Preset | Medium | Color |
 | --- | --- | --- |
-| CAT6E Primary | UTP | `#FF0000` |
-| CAT6E Backup | UTP | `#0000FF` |
+| CAT6E Primary | UTP | `#1450FF` |
+| CAT6E Backup | UTP | `#0A0A0A` |
 | FIBER Primary | Fibre | `#00FF00` |
 | FIBER Backup | Fibre | `#00C2FF` |
 | QSFP Primary | QFibre | `#FF00D4` |
@@ -39,7 +41,7 @@ Primary and Backup are routing roles: the planner keeps them on matching reserve
 
 ## Overhead rules
 
-Overhead pieces appear as thin lines on the overview. Select a piece to zoom into its numbered clip lanes. Support-frame ConnectorLine chains remain routing joins and are not counted as parallel clip lanes; numbering follows the physical piece when it is rotated. The overview height filter is restored when you press Esc. Click a parallel line or its Lane button to set a rule for that lane. **Piece default** applies to lanes without an override; **Use piece default** removes a lane override. The height filter separates stacked trays. Names appear on hover rather than covering the overview. Choose allowed **UTP**, **Fibre**, **QFibre** media and **All cables**, **Customer** or **Non-customer**, then save. Unconfigured sections initially permit all categories; unchecking every medium or both classes blocks new planned cables on that section. Rules affect future plans and do not remove existing cables. Routing checks each lane's real anchors, including exact manual routes. Specific lane rules override the piece default. **Racks on this side only** reserves a lane for the endpoint rack nearest that overhead piece on the same side of its centreline, including when the piece is rotated. This keeps mirrored four-lane banks beside their respective rack rows. Each lane also selects Shared, Primary or Backup. Lane colors use both medium and role from saved presets: green/cyan for Fibre, pink/amber for QFibre by default. Shared or ambiguous rules show exact observed cable colors; unused shared lanes remain neutral. Shared permits any cable role; reserved lanes reject unclassified or mismatched cables. Preset role and medium/color travel with custom connections and copied template previews.
+Overhead pieces appear as thin lines on the overview. Select a piece to zoom into its numbered clip lanes. Support-frame ConnectorLine chains remain routing joins and are not counted as parallel clip lanes; numbering follows the physical piece when it is rotated. The overview height filter is restored when you press Esc. Click a parallel line or its Lane button to set a rule for that lane. **Piece default** applies to lanes without an override; **Use piece default** removes a lane override. The height filter separates stacked trays. Names appear on hover rather than covering the overview. Choose allowed **UTP**, **Fibre**, **QFibre** media and **All cables**, **Customer** or **Non-customer**, then save. Unconfigured sections initially permit all categories; unchecking every medium or both classes blocks new planned cables on that section. Rules affect future plans and do not remove existing cables. Routing checks each lane's real anchors, including exact manual routes. Short transitions connect a support frame to its own real clip lanes; reserved lanes cannot be bypassed along the frame. Specific lane rules override the piece default. **Racks on this side only** reserves a lane for the endpoint rack nearest that overhead piece on the same side of its centreline, including when the piece is rotated. This keeps mirrored four-lane banks beside their respective rack rows. Each lane also selects Shared, Primary or Backup. Lane colors use both medium and role from saved presets: green/cyan for Fibre, pink/amber for QFibre by default. Shared or ambiguous rules show exact observed cable colors; unused shared lanes remain neutral. Shared permits any cable role; reserved lanes reject unclassified or mismatched cables. Preset role and medium/color travel with custom connections and copied template previews.
 
 **Customer** means a cable with a physical customer wall-panel endpoint. A server assignment or customer VLAN does not change an internal cable into a customer wall lead. Internet panel leads are internal for this classification.
 
@@ -47,7 +49,7 @@ Rules persist in `UserData/RackTide/CableFlow/overhead-rules.json`. Section IDs 
 
 ## Execution and compatibility
 
-Unity reads and writes run on the game thread. Inventory capture is requested by the planner, sliced to a nominal 1 ms frame budget; there are no recurring scene-wide scans. Three native topology scalars are checked at most four times a second to invalidate stale captures after a late save restore or a cable/device count change. An open workspace requests the next sliced capture. Pure graph searches and hashing run on a worker. Applying inserts at most one module or cable per frame. A single native call can exceed that budget, which must be measured in live validation.
+Unity reads and writes run on the game thread. Inventory capture is requested by the planner, sliced to a nominal 1 ms frame budget; there are no recurring scene-wide scans. Three native topology scalars are checked at most four times a second to invalidate stale captures after a late save restore or a cable/device count change. An open workspace requests the next sliced capture. Pure graph searches and hashing run on a worker. Spatial indexes limit segment/riser searches to nearby real holders; server-only plans use a rack-hook graph. Each capture caches repeated parent/section metadata, while placement still validates fresh endpoints and holders. Applying inserts at most one module or cable per frame. A single native call can exceed that budget, which must be measured in live validation.
 
 The quote includes compatible modules and a 5% cable-length allowance. Completed cable length is charged at the captured game reel price, capped by the reviewed quote. Modules are charged after confirmed insertion. `wiring-*.jsonl` records operations locally. **Stop** cancels remaining work; completed wires and purchased modules remain. Failures are not retried automatically, because a native call may already have changed game state.
 

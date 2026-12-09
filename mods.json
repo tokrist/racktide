@@ -5,7 +5,7 @@
     {
       "id": "console",
       "name": "RackTide Console",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "project": "src/Console/RackPilot.csproj",
       "assembly": "RackPilot.dll",
       "workshopId": "3849340077"
@@ -13,7 +13,7 @@
     {
       "id": "swap",
       "name": "RackTide Swap",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "project": "src/Swap/QuickSwap.csproj",
       "assembly": "QuickSwap.dll",
       "workshopId": "3849340577"
@@ -21,7 +21,7 @@
     {
       "id": "cableflow",
       "name": "RackTide CableFlow",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "project": "src/CableFlow/RackAutoCable.Fix.csproj",
       "assembly": "RackAutoCable.Fix.dll",
       "workshopId": "3849340673",

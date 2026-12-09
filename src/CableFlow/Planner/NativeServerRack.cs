@@ -10,13 +10,17 @@ internal static class NativeServerRack
         NativeWorld.RequireWorld(true);
         var pm=PlayerManager.instance;
         if(pm==null||pm.isGamePaused||!pm.enabledPlayerMovement)throw new InvalidOperationException("Return to the game and aim at a rack.");
+        var rack=FindAimedRack(pm);
+        if(rack==null)throw new InvalidOperationException("Aim at a rack or its installed equipment within 6 metres.");
+        return "rack:"+(rack.rackMount?.uid??rack.GetInstanceID());
+    }
+    internal static Rack? FindAimedRack(PlayerManager pm)
+    {
         var camera=Camera.main;
-        if(camera==null||!Physics.Raycast(camera.ScreenPointToRay(new Vector3(Screen.width/2f,Screen.height/2f,0)),out var hit,6f))throw new InvalidOperationException("Aim at a rack within 6 metres.");
+        if(camera==null||!Physics.Raycast(camera.ScreenPointToRay(new Vector3(Screen.width/2f,Screen.height/2f,0)),out var hit,6f))return null;
         var aimed=pm.fpc?.m_RayLookAt?.interactable;
         var item=aimed?.TryCast<UsableObject>()??aimed?.TryCast<CableLink>()?.parentServer?.TryCast<UsableObject>()??aimed?.TryCast<CableLink>()?.parentSwitch?.TryCast<UsableObject>()??hit.collider?.GetComponentInParent<UsableObject>();
-        var rack=item?.currentRackPosition?.rack??aimed?.GetComponentInParent<Rack>()??aimed?.GetComponentInChildren<Rack>()??hit.collider?.GetComponentInParent<Rack>()??hit.collider?.GetComponentInChildren<Rack>();
-        if(rack==null)throw new InvalidOperationException("Aim at a rack or its installed equipment.");
-        return "rack:"+(rack.rackMount?.uid??rack.GetInstanceID());
+        return item?.currentRackPosition?.rack??aimed?.GetComponentInParent<Rack>()??aimed?.GetComponentInChildren<Rack>()??hit.collider?.GetComponentInParent<Rack>()??hit.collider?.GetComponentInChildren<Rack>();
     }
     public static IEnumerable<int> Disconnect(NativeWorld native,ExistingWire[] wires,Action<string> progress,Action<object> journal)
     {

@@ -36,7 +36,7 @@ internal sealed class NativeWorld
     static V3 Position(Component c){var p=c.transform.position;return new(p.x,p.y,p.z);}
     static bool Placed(Component c)=>c!=null&&c.gameObject.scene.IsValid()&&c.gameObject.scene.isLoaded&&c.gameObject.activeInHierarchy;
     static string Stable(string text)=>WorldInfo.Hash(text)[..24];
-    static string PointKey(Component c)=>string.Create(CultureInfo.InvariantCulture,$"{c.gameObject.scene.name}|{c.name}|{c.transform.position.x:F4}|{c.transform.position.y:F4}|{c.transform.position.z:F4}|{c.transform.eulerAngles.x:F3}|{c.transform.eulerAngles.y:F3}|{c.transform.eulerAngles.z:F3}");
+    static string PointKey(Component c){var t=c.transform;var p=t.position;var e=t.eulerAngles;return string.Create(CultureInfo.InvariantCulture,$"{c.gameObject.scene.name}|{c.name}|{p.x:F4}|{p.y:F4}|{p.z:F4}|{e.x:F3}|{e.y:F3}|{e.z:F3}");}
     static string Name(Component component,string fallback)
     {
         var interact=component.TryCast<Interact>();
@@ -134,37 +134,42 @@ internal sealed class NativeWorld
             yield return 0;
         }
         var nativeHolders=UObj.FindObjectsOfType<CableLink>();yield return 0;
+        var parentInfo=new Dictionary<nint,(string? Rack,Transform Owner,bool Connector)>();
+        var sectionIds=new Dictionary<nint,string>();
         foreach(var holder in nativeHolders)
         {
             if(!Placed(holder)||holder.typeOfLink!=CableLink.TypeOfLink.None||portByPointer.ContainsKey(holder.Pointer))continue;
-            var rack=holder.GetComponentInParent<Rack>();string? rackId=null;
-            if(rack!=null)rackByPointer.TryGetValue(rack.GetInstanceID(),out rackId);
-            var owner=holder.transform.parent??holder.transform;
-            if(rackId==null)
+            var transform=holder.transform;var parent=transform.parent??transform;
+            if(!parentInfo.TryGetValue(parent.Pointer,out var info))
             {
-                var candidate=owner;
-                for(var depth=0;depth<8&&candidate!=null;depth++,candidate=candidate.parent)
+                var rack=holder.GetComponentInParent<Rack>();string? capturedRack=null;
+                if(rack!=null)rackByPointer.TryGetValue(rack.GetInstanceID(),out capturedRack);
+                var found=parent;
+                if(capturedRack==null)
                 {
-                    if(candidate.name.Contains("overhead",StringComparison.OrdinalIgnoreCase)||candidate.name.StartsWith("CableHolder_",StringComparison.OrdinalIgnoreCase)){owner=candidate;break;}
+                    var candidate=parent;
+                    for(var depth=0;depth<8&&candidate!=null;depth++,candidate=candidate.parent)
+                        if(candidate.name.Contains("overhead",StringComparison.OrdinalIgnoreCase)||candidate.name.StartsWith("CableHolder_",StringComparison.OrdinalIgnoreCase)){found=candidate;break;}
                 }
+                var isConnector=false;for(var ancestor=parent;ancestor!=null;ancestor=ancestor.parent){isConnector|=OverheadLanes.IsConnectorName(ancestor.name);if(ancestor.Pointer==found.Pointer)break;}
+                parentInfo[parent.Pointer]=info=(capturedRack,found,isConnector);
             }
+            var rackId=info.Rack;var owner=info.Owner;
             // A physical overhead piece owns its hooks. Do not group all room
             // hooks under the scene root, or connect parallel overhead lanes.
-            var sectionId="section:"+Stable(PointKey(owner));
-            if(!sections.ContainsKey(sectionId))sections[sectionId]=new(sectionId,Name(owner,owner.name),Position(owner),rackId==null,owner.eulerAngles.y);
+            if(!sectionIds.TryGetValue(owner.Pointer,out var sectionId))
+            {
+                sectionIds[owner.Pointer]=sectionId="section:"+Stable(PointKey(owner));
+                if(!sections.ContainsKey(sectionId))sections[sectionId]=new(sectionId,Name(owner,owner.name),Position(owner),rackId==null,owner.eulerAngles.y);
+            }
             var id="holder:"+Stable(PointKey(holder)+"|"+sectionId);
             // Some native prefabs expose coincident equivalent hook components.
             // Alias equal position/orientation/section anchors rather than
             // invalidating the entire placed network.
-            if(Holders.ContainsKey(id)){holderByPointer[holder.transform.Pointer]=id;continue;}
-            Holders[id]=holder;holderByPointer[holder.transform.Pointer]=id;
-            var connector=false;
-            for(var ancestor=holder.transform;ancestor!=null;ancestor=ancestor.parent)
-            {
-                connector|=OverheadLanes.IsConnectorName(ancestor.name);
-                if(ancestor.Pointer==owner.Pointer)break;
-            }
-            var local=owner.InverseTransformPoint(holder.transform.position);
+            if(Holders.ContainsKey(id)){holderByPointer[transform.Pointer]=id;continue;}
+            Holders[id]=holder;holderByPointer[transform.Pointer]=id;
+            var connector=info.Connector||OverheadLanes.IsConnectorName(transform.name);
+            var local=owner.InverseTransformPoint(transform.position);
             holders.Add(new(id,rackId,sectionId,Position(holder),connector,new(local.x,local.y,local.z)));yield return 0;
         }
         var traces=new Dictionary<int,V3[]>();

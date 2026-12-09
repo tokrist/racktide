@@ -13,7 +13,7 @@ internal static class NativeCommit
         var player=pm?.playerClass??throw new InvalidOperationException("Player is unavailable.");
         if((int)pm!.objectInHand==6)throw new InvalidOperationException("Put down the cable reel before automatic cabling.");
         if(player.money+0.001<plan.Cost)throw new InvalidOperationException("Not enough money for the reviewed plan.");
-        var completed=0;
+        var completed=0;var capturedPorts=native.World.Ports.ToDictionary(p=>p.Id);var capturedHolders=native.World.Holders.ToDictionary(h=>h.Id);
         foreach(var wire in plan.Wires)
         {
             NativeWorld.RequireWorld(true);
@@ -44,10 +44,10 @@ internal static class NativeCommit
             }
             NativeWorld.RequireWorld(true);Available();
             if(player.money+0.001<wire.CableCost)throw new InvalidOperationException("Not enough money for the next cable.");
-            if(native.World.Ports.First(p=>p.Id==wire.A).Position.Distance(Point(a))>.005||native.World.Ports.First(p=>p.Id==wire.B).Position.Distance(Point(b))>.005)
+            if(capturedPorts[wire.A].Position.Distance(Point(a))>.005||capturedPorts[wire.B].Position.Distance(Point(b))>.005)
                 throw new InvalidOperationException("An endpoint moved. Create a new preview.");
             foreach(var key in wire.Holders)
-                if(!native.Holders.TryGetValue(key,out var hook)||hook==null||native.World.Holders.First(h=>h.Id==key).Position.Distance(Point(hook))>.005)
+                if(!native.Holders.TryGetValue(key,out var hook)||hook==null||capturedHolders[key].Position.Distance(Point(hook))>.005)
                     throw new InvalidOperationException("A cable holder moved or disappeared. Create a new preview.");
             var cp=CablePositions.instance;
             journal(new{operation="cable",status="started",wire.A,wire.B,wire.Color,wire.Medium,wire.Customer,cost=wire.CableCost});

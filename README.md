@@ -4,7 +4,7 @@
 
 [![Checks](https://github.com/tokrist/racktide/actions/workflows/ci.yml/badge.svg)](https://github.com/tokrist/racktide/actions/workflows/ci.yml)
 
-Three quality-of-life mods for Waseku's **Data Center**. Windows, Data Center 1.1.12b and MelonLoader 0.7.3 x64 are the tested environment.
+Three quality-of-life mods for Waseku's **Data Center**. Tested on Windows x64 with Data Center 1.2.1 / Unity 6000.6.10 and the MelonLoader 0.7.3 [compatibility repair](compat/loader/README.md). The stock 0.7.3 generator cannot read this game's metadata; install the separate loader repair once before updating the mods.
 
 | Mod | What it does | Required mods | Steam Workshop |
 | --- | --- | --- | --- |
