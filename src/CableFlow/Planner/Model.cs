@@ -76,6 +76,7 @@ public sealed record PlannedWire(string A, string B, string Color, Medium Medium
 public sealed record WireReview(int RequestIndex,int? WireIndex=null,string? Error=null,bool Skipped=false);
 public sealed record WiringPlan(string WorldHash, string RulesHash, PlannedWire[] Wires, string[] Skipped, string[] Errors,WireRequest[]? Requests=null,WireReview[]? Reviews=null)
 {
+    public string? RackScope {get;init;}
     public double Cost => Wires.Sum(w => w.CableCost+w.Modules.Sum(m=>m.Price));
     public bool CanApply => Wires.Length>0 && Errors.Length==0;
     public WiringPlan Remove(int index)

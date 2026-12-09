@@ -1,5 +1,12 @@
 # Changelog
 
+## CableFlow 3.1.3
+
+- Render the configured rack shortcut using an inactive native hint clone with its own text and the game's outlined keycap. Centre and fit multi-character keys such as F10 inside the border. Disable the native action resolver before activation; it cannot resolve mod-created actions reliably on the tested game. Stop failed hint creation once instead of recreating and discarding input assets every five seconds.
+- Capture only the selected rack, its equipment and actual local hooks for server connection/disconnection. Revalidate the same rack boundary before applying, including port occupancy, modules, holder movement, rules and funds. Local cable paths that leave the captured rack cannot become proven routing shortcuts.
+- Complete a wiring operation as soon as its native writes are confirmed. Refresh the full map on demand in the visible workspace instead of making a finished operation wait for another whole-room capture.
+- Yield between native port reads, including large and modded switches, and request unsorted scene anchors before sorting the detached snapshot. Expose rack capture, validation, commit and work-slice timings plus main-loop interval counters that allocate nothing on normal frames for diagnosing intermittent hitches.
+
 ## Console 0.3.4
 
 - Guard Console translation writes against duplicate native router references in the same ASN. A thread-bound enumeration scope retains all ASNs for route calculations and exposes each physical router once; normal game-window enumeration and registry keys are unchanged. Native AddRoute/RemoveRoute still perform propagation.

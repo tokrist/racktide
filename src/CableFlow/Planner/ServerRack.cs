@@ -14,6 +14,22 @@ public sealed class RackShortcutLatch
 // Detached planning only. Never guesses a distribution peer or edits uplinks.
 public static class ServerRack
 {
+    // Both native scoped captures and detached reference snapshots use these
+    // boundaries. A local cable's path must not skip an uncaptured foreign hook.
+    public static WorldInfo Scope(WorldInfo world,string rack)
+    {
+        var racks=world.Racks.Where(r=>r.Id==rack).ToArray();
+        if(racks.Length!=1)throw new ArgumentException("Select one placed rack.");
+        var devices=world.Devices.Where(d=>d.RackId==rack).ToArray();var deviceIds=devices.Select(d=>d.Id).ToHashSet();
+        var ports=world.Ports.Where(p=>deviceIds.Contains(p.DeviceId)).ToArray();var portIds=ports.Select(p=>p.Id).ToHashSet();
+        var holders=world.Holders.Where(h=>h.RackId==rack).ToArray();var holderIds=holders.Select(h=>h.Id).ToHashSet();
+        var wires=world.Wires.Where(w=>portIds.Contains(w.A)&&portIds.Contains(w.B))
+            .Select(w=>w.Holders.All(holderIds.Contains)?w:w with{Holders=Array.Empty<string>(),Direct=false}).ToArray();
+        var sections=holders.Select(h=>h.SectionId).ToHashSet();
+        var edges=wires.SelectMany(w=>w.Holders.Zip(w.Holders.Skip(1),(a,b)=>string.CompareOrdinal(a,b)<0?(a,b):(b,a)))
+            .Where(e=>e.Item1!=e.Item2).Distinct().OrderBy(e=>e.Item1,StringComparer.Ordinal).ThenBy(e=>e.Item2,StringComparer.Ordinal).Select(e=>new EdgeInfo(e.Item1,e.Item2)).ToArray();
+        return world with{Racks=racks,Devices=devices,Ports=ports,Holders=holders,Sections=world.Sections.Where(s=>sections.Contains(s.Id)).ToArray(),Wires=wires,Edges=edges,Lanes=Array.Empty<LaneInfo>()};
+    }
     // Keep the two local server links on separate real vertical hook columns.
     // A demonstrated separated pair wins over a geometry-only default; neither
     // device names nor a particular rack prefab are required.

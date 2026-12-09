@@ -38,6 +38,17 @@ static class WiringChecks
         var invalidRemove=false;try{doublePlan.Remove(-1);}catch(ArgumentException){invalidRemove=true;}Check(invalidRemove,"Stale or negative review row indices are rejected");
         var serverRack=world with{Devices=new[]{Node("sw1","r1"),Node("sw2","r1"),Node("server1","r1","server"),Node("server2","r1","server")},Ports=new[]{Port("s1a","server1",0,0),Port("s1b","server1",1,0),Port("s2a","server2",0,0),Port("s2b","server2",1,0),Port("sw1a","sw1",0,0),Port("sw1b","sw1",1,0),Port("sw2a","sw2",0,0),Port("sw2b","sw2",1,0)}};
         var serverRequests=ServerRack.Connect(serverRack,"r1",PresetCatalog.Defaults());
+        var scoped=ServerRack.Scope(serverRack,"r1");
+        Check(scoped.Racks.Length==1&&scoped.Devices.All(d=>d.RackId=="r1")&&scoped.Holders.All(h=>h.RackId=="r1")&&scoped.Lanes!.Length==0,"A rack operation excludes overhead and unrelated racks while retaining local anchors");
+        Check(ServerRack.Connect(scoped,"r1",PresetCatalog.Defaults()).SequenceEqual(serverRequests),"Scoped capture reserves the same server ports, colors and roles as a full capture");
+        var foreignChanged=serverRack with{Racks=serverRack.Racks.Select(r=>r.Id=="r2"?r with{Position=new(90,0,0)}:r).ToArray()};
+        Check(ServerRack.Scope(foreignChanged,"r1").Fingerprint()==scoped.Fingerprint(),"Unrelated rack movement does not invalidate a local server plan");
+        Check(ServerRack.Scope(serverRack with{Ports=serverRack.Ports.Select(p=>p.Id=="s1a"?p with{CableId=99}:p).ToArray()},"r1").Fingerprint()!=scoped.Fingerprint(),"A newly occupied local port invalidates the scoped review");
+        var escaped=ServerRack.Scope(serverRack with{Wires=new[]{new ExistingWire(99,"s1a","sw1a",Medium.Fibre,"#00FF00",5,new[]{"h1","h2","h1"})}},"r1");
+        Check(escaped.Wires.Single().Holders.Length==0&&escaped.Edges.Length==0,"A local cable that leaves its rack cannot prove a shortcut across uncaptured hooks");
+        Check((doublePlan with{RackScope="r1"}).Remove(0).RackScope=="r1","Removing a server plan row retains its capture boundary");
+        var monitor=new FrameMonitor();monitor.Begin(1000,true);monitor.Begin(1016,true);monitor.End(.2);monitor.Begin(1136,true);monitor.Begin(1137,false);monitor.Begin(10000,true);monitor.Begin(10016,true);
+        Check(monitor.Frames==3&&monitor.Over100Ms==1&&monitor.MaxFrameMs==120&&monitor.MaxModMs==.2,"Frame diagnostics distinguish a slow game update from CableFlow work and exclude paused gaps");
         Check(serverRequests.Length==4&&serverRequests.Select(r=>r.B).Distinct().Count()==4,"Server rack wiring reserves distinct physical ports on both local access switches");
         Check(serverRequests.Count(r=>r.Role==CableRole.Primary&&r.Color=="#00FF00")==2&&serverRequests.Count(r=>r.Role==CableRole.Backup&&r.Color=="#00C2FF")==2,"Server rack cabling takes medium, primary and backup colors from saved presets");
         var oneSwitch=serverRack with{Devices=serverRack.Devices.Where(d=>d.Id!="sw2").ToArray(),Ports=serverRack.Ports.Where(p=>p.DeviceId!="sw2").ToArray()};

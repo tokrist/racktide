@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.1.2
+# RackTide CableFlow 3.1.3
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -20,7 +20,9 @@ Existing wires are retained. A template reuses its explicit remote distribution 
 
 Select a rack in Console and use **Connect servers** to review missing server connections. **Disconnect servers** reviews removal of local server-to-switch cables, without a refund; installed modules remain. Both leave switch uplinks and external connections intact. Primary and Backup server links follow separate vertical hook columns, learned as a pair from existing separated wiring or chosen from the rack geometry. If the rack lacks a separate backup guide, review an explicit holder route instead.
 
-In the game, aim at a rack within 6 metres and press **F10** once. It fills missing server links, or disconnects local server cables when no missing links remain. The action runs once per press and uses saved Primary/Backup presets for each medium. It requires one or two compatible access switches in that rack; ambiguous racks require explicit port selection. `RackTide.CableFlow.ServerRackKey` changes the key; `None` disables the shortcut. It must differ from `PlannerKey`. The configured key also appears in the game's lower-right interaction hints when aiming at a rack. J is unchanged. Put down any cable reel before running the action. Co-op and the designer remain read-only.
+Server commands read only the selected rack's native equipment and guide hooks. Applying rechecks that same rack's fresh snapshot; occupancy, modules, movement, rules and funds are still validated. Completed wiring does not wait for a whole-room map refresh. The Cabling map refreshes when visible; the game shortcut does not open it. Runtime timing diagnostics distinguish rack capture, planning, validation, native commit and main-loop intervals from CableFlow's own work.
+
+In the game, aim at a rack within 6 metres and press **F10** once. It fills missing server links, or disconnects local server cables when no missing links remain. The action runs once per press and uses saved Primary/Backup presets for each medium. It requires one or two compatible access switches in that rack; ambiguous racks require explicit port selection. `RackTide.CableFlow.ServerRackKey` changes the key; `None` disables the shortcut. It must differ from `PlannerKey`. The configured key also appears in the game's lower-right interaction hints when aiming at a rack, centred inside the native outlined keycap. J is unchanged. Put down any cable reel before running the action. Co-op and the designer remain read-only.
 
 ## Map routes and cable presets
 

@@ -21,7 +21,7 @@
     {
       "id": "cableflow",
       "name": "RackTide CableFlow",
-      "version": "3.1.2",
+      "version": "3.1.3",
       "project": "src/CableFlow/RackAutoCable.Fix.csproj",
       "assembly": "RackAutoCable.Fix.dll",
       "workshopId": "3849340673",
