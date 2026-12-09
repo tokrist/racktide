@@ -1,4 +1,4 @@
-# RackTide Console 0.3.3
+# RackTide Console 0.3.4
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -41,6 +41,10 @@ The console opens once per game process in its own browser app window at **http:
 - Automatic policy changes and reviewed edits are journaled under `UserData/RackPilot/changes/`. Port overrides are kept in `UserData/RackPilot/port-policy.json`.
 
 Network configuration edits use single-use previews that expire after 60 seconds and are rejected if configuration changed. Timers and utilization do not invalidate configuration previews. The game handles firewall cluster and router ASN propagation. Co-op sessions are read-only.
+
+Translation review lists the affected ASN routers. Console enumerates each native router once during its own translation write, even if stale registry keys point to the same device. The native add/remove methods still handle propagation; the registry itself and game-window actions are not rewritten. Existing duplicate translations are retained until explicitly selected for deletion, and deletion still removes the first matching translation on each ASN peer. ASN zero remains local.
+
+Before a translation changes, Console checks the reviewed peer membership, raw rules, subnets and route-ID counters again. It verifies the expected per-peer result and, on mutation/verification failure, attempts to restore every peer's captured state. An incomplete rollback is reported explicitly; inspect the ASN group before saving in that case. These guards do not change the separate local-only subnet workflow.
 
 Changes affect the running game. Save from the game menu to persist them. Journals are configuration records, not complete game saves or an automatic save-file recovery system. The mod does not rewrite `.save` files directly.
 

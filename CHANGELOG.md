@@ -1,5 +1,12 @@
 # Changelog
 
+## Console 0.3.4 (candidate)
+
+- Guard Console translation writes against duplicate native router references in the same ASN. A thread-bound enumeration scope retains all ASNs for route calculations and exposes each physical router once; normal game-window enumeration and registry keys are unchanged. Native AddRoute/RemoveRoute still perform propagation.
+- Snapshot and verify every unique affected peer, including raw null/empty fields, subnet/rule order and route-ID allocators. Reject stale peer membership/configuration after review. Attempt all peer restores after partial native or postcondition failures, verify rollback and report any incomplete restoration.
+- Show affected ASN peers in the translation review. Preserve existing duplicate rule tables, the game's first-match peer deletion behavior and local-only ASN-zero/subnet operations. Blank IP arguments use the native game-window null representation.
+- Add portable fault-injection/alias regression checks. Native compilation and offline models are separate from the pending isolated game/save/reload gate for #36; this candidate is not yet a published release.
+
 ## Console 0.3.3 / CableFlow 3.1.2 / Swap 1.0.3
 
 - Rebuild for Data Center 1.2.1 / Unity 6000.6.10 and metadata 108. Add a reproducible, pinned local loader compatibility build with metadata preflight, bounded non-interactive generation and safe managed startup failure. See `compat/loader/README.md`; the loader repair is separate from Workshop mod DLLs.

@@ -269,7 +269,7 @@ public static partial class GameBridge
         if (Text(body, "operation") == "server.unassign") return UnassignPreview(body);
         var state = (State)Snapshot();
         var id = Text(body, "deviceId"); var operation = Text(body, "operation");
-        Action apply; object? before = null; object? after = null;
+        Action apply; object? before = null; object? after = null; object? routerScope = null;
         if (operation.StartsWith("firewall."))
         {
             var fw = Firewall(id); var index = body.TryGetProperty("index", out var idx) ? idx.GetInt32() : -1;
@@ -345,7 +345,13 @@ public static partial class GameBridge
                 before = row.Subnets.FirstOrDefault(x => x.Vlan == vlanToRemove) ?? throw new ArgumentException("Subnet no longer exists.");
                 if (row.Routes.Any(x => x.SourceVlan == vlanToRemove || x.TargetVlan == vlanToRemove)) throw new ArgumentException("Remove translations referencing this VLAN first.");
             }
-            apply = () =>
+            if (operation.StartsWith("router.route."))
+            {
+                var reviewed = RouterWrites.Review(router, operation, routeId, route);
+                routerScope = reviewed.Summary;
+                apply = () => reviewed.Apply(Router(id));
+            }
+            else apply = () =>
             {
                 var target = Router(id);
                 var oldSubnets = new Il2CppSystem.Collections.Generic.List<Il2Cpp.Router.OwnedSubnet>();
@@ -355,9 +361,6 @@ public static partial class GameBridge
                 var next = target.nextRouteId;
                 try
                 {
-                    if (operation is "router.route.delete" or "router.route.edit") target.RemoveRoute(routeId);
-                    if (operation is "router.route.add" or "router.route.edit")
-                        if (target.AddRoute(route!.SourceVlan, route.SourceIp, route.TargetVlan, route.TargetIp) < 0) throw new InvalidOperationException("The game rejected the translation.");
                     if (operation == "router.subnet.add" && !target.AddSubnet(subnet!.Vlan, subnet.Cidr)) throw new InvalidOperationException("The game rejected the subnet.");
                     if (operation == "router.subnet.delete") target.RemoveSubnet(vlanToRemove);
                 }
@@ -378,6 +381,6 @@ public static partial class GameBridge
             };
         }
         else throw new ArgumentException("Unknown operation.");
-        return Remember(state.Stamp, new { type = "rule", title = operation, device = Name(id), before, after }, apply);
+        return Remember(state.Stamp, new { type = "rule", title = operation, device = Name(id), before, after, routerScope }, apply);
     }
 }

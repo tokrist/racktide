@@ -16,7 +16,7 @@ namespace RackPilot;
 
 public sealed class Mod : MelonMod
 {
-    public const string Version = "0.3.3";
+    public const string Version = "0.3.4";
     const int Port = 8178;
     readonly ConcurrentQueue<Job> jobs = new();
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -26,8 +26,10 @@ public sealed class Mod : MelonMod
     readonly FeatureSafety policySafety = new("VLAN port policy", message => MelonLogger.Warning(message));
     readonly FeatureSafety mediaSafety = new("Cable media capture", message => MelonLogger.Warning(message));
     readonly FeatureSafety compatibilitySafety = new("Optional mod compatibility", message => MelonLogger.Warning(message));
+    readonly FeatureSafety routerSafety = new("ASN translation writes", message => MelonLogger.Warning(message));
     HarmonyLib.Harmony? loadHooks, inventoryHooks, mediaHooks;
     HarmonyLib.Harmony? compatibilityHooks;
+    HarmonyLib.Harmony? routerHooks;
     MelonPreferences_Entry<bool>? openBrowser;
     long openBrowserAfter;
     bool browserOpened;
@@ -58,6 +60,8 @@ public sealed class Mod : MelonMod
             inventoryHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".inventory");
             mediaHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".media");
             compatibilityHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".compatibility");
+            routerHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".routers");
+            routerSafety.Run(() => RouterWrites.Install(routerHooks), () => { RouterWrites.Stop(); routerHooks.UnpatchSelf(); });
             compatibilitySafety.Run(() => OptionalCompatibility.Install(compatibilityHooks), compatibilityHooks.UnpatchSelf);
             loadSafety.Run(() => LoadGuard.Install(loadHooks), loadHooks.UnpatchSelf);
             inventorySafety.Run(() => GameBridge.InventoryCache.InstallRackEvents(inventoryHooks), inventoryHooks.UnpatchSelf);
@@ -104,6 +108,7 @@ public sealed class Mod : MelonMod
         CablingModule.OpenConsole = null;
         loadHooks?.UnpatchSelf(); inventoryHooks?.UnpatchSelf(); mediaHooks?.UnpatchSelf();
         compatibilityHooks?.UnpatchSelf();
+        RouterWrites.Stop(); routerHooks?.UnpatchSelf();
         try { listener?.Close(); } catch { }
         while (jobs.TryDequeue(out var job)) job.Done.TrySetCanceled();
     }

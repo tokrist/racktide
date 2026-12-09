@@ -121,4 +121,5 @@ using (var metadata = new MemoryStream(new byte[3])) Check(!RackTide.Runtime.Met
 Check(RackTide.Runtime.MetadataPreflight.EngineSupported(6000,6), "Current Unity native layout is supported");
 Check(!RackTide.Runtime.MetadataPreflight.EngineSupported(6000,7) && !RackTide.Runtime.MetadataPreflight.EngineSupported(7000,0), "Unknown future engine layouts stop mod loading before native injection");
 Check(RackTide.Runtime.MetadataPreflight.EngineSupported(2022,3) && !RackTide.Runtime.MetadataPreflight.EngineSupported(0,0), "Known older and missing engine versions are distinguished");
-Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable, module-host, compatibility and frame-budget checks.");
+RouterTransactionChecks.Run(Check);
+Console.WriteLine($"PASS: {checks} input, IP, origin, placement, lifetime, capacity, VLAN, physical cable, module-host, compatibility, ASN transaction and frame-budget checks.");

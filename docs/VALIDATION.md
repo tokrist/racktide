@@ -1,5 +1,11 @@
 # Compatibility and validation
 
+## Console 0.3.4 candidate / issue 36
+
+The Console check executable passes 135 assertions, including 36 new game-independent ASN transaction checks: native-identity aliases (including separate managed wrappers), both add directions, edit/delete, existing duplicate tables, different/nonpositive ASNs, stale peer membership/configuration, raw null/empty fields, allocator corruption/overflow, partial native failures, postcondition failures and incomplete rollback. The full portable suite and all three native builds pass with zero build warnings/errors.
+
+Read-only inspection of the installed Data Center 1.2.1 binary supports the enumeration/propagation model and confirms that native snapshot restoration clamps allocators to at least one; such corrupt pre-write counters are rejected instead of promising an exact rollback. No game process was started or modified for this candidate. The scoped native Harmony return conversion, peer propagation, fault injection and changed/restored save-reload checks remain pending under the [issue 36 native procedure](NATIVE-NETWORK-VALIDATION.md#issue-36-asn-aliases-and-transaction-rollback). Portable results and compilation do not establish native behavior or persistence.
+
 ## Workshop dependency publisher
 
 Thirty-five additional portable checks exercise existing and missing dependencies, repeated reconciliation, a racing DuplicateRequest, receipt identity, genuine Steam errors, query failures and unconfirmed results. Two live `dependencies ... cableflow` runs against the existing CableFlow/Console pair returned `AlreadyPresent`, `verified=true` and `contentUploaded=false`. The dependency query requests fresh child IDs, validates its query handle/result count and fails closed if its bounded child buffer fills. No content was re-uploaded, item created or game state changed by this native check. The add/race/error branches use deterministic test callbacks rather than changing live Workshop requirements.

@@ -21,3 +21,15 @@ Use this procedure after changing Console firewall/router writes or updating the
 ## Cleanup and reporting
 
 Exit the game normally. Remove the temporary helper/config before normal play, keeping the test evidence locally. Recheck all production filenames and hashes, including unexpected new files. Report the operations, peer counts, reload controls, journal results and any setup/test errors. Leave untested operations explicit: the 0.2.11 check covered firewall rules and router translations, not native router subnet add/delete or co-op.
+
+## Issue 36: ASN aliases and transaction rollback
+
+The 0.3.4 candidate additionally requires the following native gate. Portable models and a successful build do not satisfy it.
+
+1. In the disposable session, record `NetworkMap.switches` keys grouped by native router pointer. Keep all original keys. If there is no natural alias, a temporary QA helper may add one additional test-only key for a known peer and remove only that added key in `finally`; never mutate the production save/session or ship this helper.
+2. With two peers in the same positive ASN, add a unique whole-VLAN translation from each direction through Console. Compare independent native lists/allocators before and after: one new entry per physical peer despite aliases. Repeat with explicit CIDRs. A third router in another ASN remains visible to native route calculations but its configuration must not change.
+3. Use the game window outside a Console write as a control: its enumeration is not globally replaced. Record the alias behavior rather than claiming the game's registry has been repaired. Confirm that the Console scope is gone after success and exceptions.
+4. Edit and delete through opposite peers. With a deliberately seeded duplicate table in the disposable fixture, deletion removes only the selected entry and the native first content match on each peer; unrelated and remaining duplicate entries stay. Repeat with ASN zero and confirm local-only changes.
+5. After review, alter a peer's ASN, rules or allocator, or add/remove a physical peer. Apply must reject before any mutation or rollback. An additional alias for an unchanged physical peer is not a membership change.
+6. With a removable QA hook, inject a native failure after one peer receives the new route. Independently compare every affected peer's raw rules/subnets, order, ASN and allocator to its pre-write state. Include null and empty IP fields. Verify all restores are attempted and incomplete restoration is visibly reported if a restore is deliberately made to fail. Remove every fault hook before the persistence tests.
+7. Save/reload changed and restored test copies and reconcile Console's before/after/error journals with the native observations. Recheck production hashes/file set and remove the QA helper/configuration. Do not mark the issue's native gate complete before these checks pass.
