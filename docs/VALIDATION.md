@@ -1,10 +1,21 @@
 # Compatibility and validation
 
-## Console 0.3.4 candidate / issue 36
+## Console 0.3.4 / issue 36
 
 The Console check executable passes 135 assertions, including 36 new game-independent ASN transaction checks: native-identity aliases (including separate managed wrappers), both add directions, edit/delete, existing duplicate tables, different/nonpositive ASNs, stale peer membership/configuration, raw null/empty fields, allocator corruption/overflow, partial native failures, postcondition failures and incomplete rollback. The full portable suite and all three native builds pass with zero build warnings/errors.
 
-Read-only inspection of the installed Data Center 1.2.1 binary supports the enumeration/propagation model and confirms that native snapshot restoration clamps allocators to at least one; such corrupt pre-write counters are rejected instead of promising an exact rollback. No game process was started or modified for this candidate. The scoped native Harmony return conversion, peer propagation, fault injection and changed/restored save-reload checks remain pending under the [issue 36 native procedure](NATIVE-NETWORK-VALIDATION.md#issue-36-asn-aliases-and-transaction-rollback). Portable results and compilation do not establish native behavior or persistence.
+Read-only inspection of the installed Data Center 1.2.1 binary supports the enumeration/propagation model and confirms that native snapshot restoration clamps allocators to at least one; such corrupt pre-write counters are rejected instead of promising an exact rollback.
+
+Native validation used Console runtime commit `edda4c38cae72381af03cc7c44fb0c57478eb6ed`, Data Center 1.2.1 / Unity 6000.6.10f1, the MelonLoader 0.7.3 compatibility build and an isolated copy of the complete production save. Two real routers were tested. A test-only additional registry key for one peer made a direct, unscoped native AddRoute produce one target entry and two peer entries; Console's native write produced exactly one entry per physical router. The control called the same native method as the game window; it was not a manual game-window edit. The temporary key was removed before persistence tests.
+
+- Both add directions, explicit CIDRs, edit and opposite-peer deletion passed independent native observations. Deleting a seeded duplicate retained the native first-match propagation behavior and the remaining duplicate.
+- In a separate round with the two routers in different ASNs, the active native scope retained both identities while only the selected router's configuration changed. ASN zero stayed local. The three-router arrangement is covered by the portable model; the native fixture had two routers.
+- A removable managed QA hook threw immediately after actual native propagation. All peers' raw null/empty fields, subnet/rule order and allocators returned exactly to their pre-write state. Another one-shot hook prevented one peer restore; the other peer still restored, the failure was explicitly reported as incomplete, and independent QA recovery restored the fixture afterward. The native verification-mismatch branch is covered by portable fault injection rather than a separate native corruption hook.
+- A changed peer allocator and changed ASN membership invalidated reviews without rewinding the newer state. Adding a registry alias for an unchanged physical peer after review remained valid and propagated once.
+- Changed and restored copies saved and reloaded through the native save system with matching native router tables and allocators. Successful add/delete kept the native monotonic counters; failed transactions restored their captured counters. Raw before/after/error journals remain private.
+- All 133 original save-related hashes and the file set stayed unchanged. Temporary aliases, hooks, helper DLL and config were removed. The final native run had no error or disabled-feature logs. Initial helper-only loading/observer setup errors were corrected before this clean run and are retained privately as diagnostics.
+
+The [issue 36 native procedure](NATIVE-NETWORK-VALIDATION.md#issue-36-asn-aliases-and-transaction-rollback) remains the repeatable gate after future game changes.
 
 ## Workshop dependency publisher
 

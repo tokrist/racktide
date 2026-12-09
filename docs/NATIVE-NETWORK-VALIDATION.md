@@ -24,7 +24,7 @@ Exit the game normally. Remove the temporary helper/config before normal play, k
 
 ## Issue 36: ASN aliases and transaction rollback
 
-The 0.3.4 candidate additionally requires the following native gate. Portable models and a successful build do not satisfy it.
+Console 0.3.4 additionally requires the following native gate. Portable models and a successful build do not satisfy it; the completed run and its exact native/model coverage are recorded in [VALIDATION.md](VALIDATION.md#console-034--issue-36).
 
 1. In the disposable session, record `NetworkMap.switches` keys grouped by native router pointer. Keep all original keys. If there is no natural alias, a temporary QA helper may add one additional test-only key for a known peer and remove only that added key in `finally`; never mutate the production save/session or ship this helper.
 2. With two peers in the same positive ASN, add a unique whole-VLAN translation from each direction through Console. Compare independent native lists/allocators before and after: one new entry per physical peer despite aliases. Repeat with explicit CIDRs. A third router in another ASN remains visible to native route calculations but its configuration must not change.
