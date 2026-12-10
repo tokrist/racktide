@@ -1,4 +1,4 @@
-# RackTide Console 1.2.0
+# RackTide Console 1.2.1
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -17,6 +17,7 @@ The console opens once per game process in its own browser app window at **http:
 ## Operation
 
 - Multi-floor saves show a floor filter and separate rack plans with their own pan/zoom views. Jumping to a rack selects its floor. Static wall patch-panel links retain their far endpoints across floors.
+- The Designer Room's rack and equipment are excluded from the live data-centre inventory by native mount identity. Use CableFlow's isolated designer workspace to edit them. Floor-plan dragging batches paint to animation frames and defers live rack updates until the drag ends.
 - SAN storage boxes and storage switches show power, capacity, disk and port details. A storage box's **SAN storage** table supports individual assignments, **Fill by link speed** and **Release all**. Batch changes free capacity before assigning it elsewhere and restore the original assignments on failure; an incomplete restoration is reported. Save in the game to persist successful changes.
 - **Cabling** hosts CableFlow 3 in the same Console window and theme. Console works without CableFlow; installing CableFlow enables its Cabling workspace. F9 selects this page without opening a separate planner window. Drafts remain when switching Console pages.
 - Topology starts at a readable scale around the main network rack. The searchable **Focus rack** navigator centres any rack without hiding connections. **Rack overview**: server groups expand on selection; Collapse racks restores the overview. **All devices** retains the full physical view. Overview rack groups wrap into three columns below the network backbone, with at most six backbone nodes per row. Bandwidth summaries appear after zooming in; physical cable endpoints and redundant branches are retained. Searching for a server/IP reveals the matching server.

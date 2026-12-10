@@ -38,6 +38,26 @@ public readonly record struct ShortcutSpec(ShortcutModifiers Modifiers,string Ke
 public static class SanRack
 {
     static bool SanKind(string kind)=>kind is "storagebox" or "storageswitch" or "hba";
+    // Right is viewed from the equipment's cable face. Use real port depth,
+    // rather than the rack pivot or a fixed world axis, for rotated/modded racks.
+    public static HashSet<string> Guide(WorldInfo world,string rack,CableRole role)
+    {
+        var r=world.Racks.Single(x=>x.Id==rack);var angle=r.Yaw*Math.PI/180;
+        V3 Local(V3 p){var x=p.X-r.Position.X;var z=p.Z-r.Position.Z;return new(x*Math.Cos(angle)-z*Math.Sin(angle),p.Y,x*Math.Sin(angle)+z*Math.Cos(angle));}
+        var all=world.Holders.Where(h=>h.RackId==rack&&!h.Connector).ToArray();
+        if(all.Length==0)throw new InvalidOperationException("This rack has no SAN cable guides.");
+        var center=(all.Min(h=>Local(h.Position).X)+all.Max(h=>Local(h.Position).X))/2;
+        var devices=world.Devices.Where(d=>d.RackId==rack&&SanKind(d.Kind)).ToDictionary(d=>d.Id);
+        var depth=world.Ports.Where(p=>devices.ContainsKey(p.DeviceId)).Select(p=>Local(p.Position).Z-Local(devices[p.DeviceId].Position).Z).Where(z=>Math.Abs(z)>.02).ToArray();
+        var right=depth.Length==0?1:-Math.Sign(depth.Sum());if(right==0)right=1;
+        var columns=all.GroupBy(h=>{var p=Local(h.Position);return(h.SectionId,X:Math.Round(p.X/.004),Z:Math.Round(p.Z/.004));})
+            .Select(g=>new{Section=g.Key.SectionId,Point=Local(g.First().Position),Ids=g.Select(h=>h.Id).ToHashSet(),Count=g.Count()})
+            .Where(c=>c.Count>=2&&right*(c.Point.X-center)>.01).ToArray();
+        var pair=columns.GroupBy(c=>c.Section).Where(g=>g.Count()>=2)
+            .OrderBy(g=>g.Min(c=>Math.Abs(c.Point.X-center))).Select(g=>g.OrderBy(c=>right*(c.Point.X-center)).ThenBy(c=>c.Point.Z).Take(2).ToArray()).FirstOrDefault();
+        if(pair==null)throw new InvalidOperationException("This rack needs two separate right-side SAN guides. Choose an explicit holder route.");
+        return role==CableRole.Any?pair.SelectMany(c=>c.Ids).ToHashSet():pair[role==CableRole.Backup?1:0].Ids;
+    }
     public static ExistingWire[] Connections(WorldInfo world,string rack)
     {
         var devices=world.Devices.ToDictionary(d=>d.Id);var ports=world.Ports.ToDictionary(p=>p.Id);
@@ -56,14 +76,14 @@ public static class SanRack
         if(boxes.Length>1)throw new ArgumentException("More than one storage box in this rack: connect the second one explicitly.");
         PortInfo[] Ports(DeviceInfo d)=>world.Ports.Where(p=>p.DeviceId==d.Id).OrderBy(p=>p.Index).ToArray();
         var fabric=switches.Select(Ports).ToArray();
-        CablePreset Preset(CableRole role)=>presets.FirstOrDefault(p=>p.Medium==Medium.Fibre&&p.Role==role)??throw new InvalidOperationException("Create a "+role+" preset for Fibre first.");
+        CablePreset Preset(CableRole role)=>presets.FirstOrDefault(p=>p.Medium==Medium.FC&&p.Role==role)??throw new InvalidOperationException("Create a "+role+" preset for FC first.");
         var result=new List<WireRequest>();
         void Wire(PortInfo source,PortInfo target,int side)
         {
             if(source.CableId>=0)return;
             if(target.CableId>=0)throw new InvalidOperationException($"{switches[side].Name} port {target.Index+1} is already in use; free it or connect explicitly.");
             var role=side==0?CableRole.Primary:CableRole.Backup;
-            result.Add(new(source.Id,target.Id,Color:Preset(role).Color,Medium:Medium.Fibre,Role:role));
+            result.Add(new(source.Id,target.Id,Color:Preset(role).Color,Medium:Medium.FC,Role:role));
         }
         if(boxes.Length==1)
         {

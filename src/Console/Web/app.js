@@ -90,6 +90,7 @@ function render(){
   $('#mode-banner').hidden=!messages.length;$('#mode-banner').textContent=messages.join(' ');
   if(p==='cabling'){graphView?.destroy();graphView=null;$('#content').innerHTML='';mainStamp='';return;}
   if(!state?.ready){graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];$('#stats').innerHTML='';$('#content').innerHTML='<div class="empty panel">Load your saved game. RackTide Console connects automatically.</div>';mainStamp='';return;}
+  if(p==='racks'&&floorViews.some(view=>view.interacting()))return;
   metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded,selectedFloor,topologyMode,[...expandedRacks].sort()]);
   let rebuilt=false;
   const editingSettings=document.activeElement?.matches('[data-settings-filter]')||p==='ports'&&document.activeElement?.closest('#port-workspace');
@@ -117,7 +118,7 @@ function metrics(){
   if($('#stats').innerHTML!==html)$('#stats').innerHTML=html;
 }
 function updateLive(){
-  document.querySelectorAll('[data-life]').forEach(el=>{const d=device(el.dataset.life);if(d){el.className='life '+lifeState(d);el.innerHTML=`${d.status==='broken'?'💥':'<i></i>'}<span>${d.status==='broken'?'Broken':duration(d.remainingSeconds)}</span>`;const card=el.closest('.rack-device');if(card)for(const value of ['healthy','warning','critical','broken'])card.classList.toggle('eol-'+value,lifeState(d)===value);}});
+  document.querySelectorAll('[data-life]').forEach(el=>{const d=device(el.dataset.life);if(d){const life=lifeState(d),cls='life '+life,html=`${d.status==='broken'?'💥':'<i></i>'}<span>${d.status==='broken'?'Broken':duration(d.remainingSeconds)}</span>`;if(el.className!==cls)el.className=cls;if(el.innerHTML!==html)el.innerHTML=html;const card=el.closest('.rack-device');if(card&&card.dataset.liveLife!==life){for(const value of ['healthy','warning','critical','broken'])card.classList.toggle('eol-'+value,life===value);card.dataset.liveLife=life;}}});
   document.querySelectorAll('[data-countdown]').forEach(el=>{const d=device(el.dataset.countdown);if(d)el.textContent=duration(d.remainingSeconds);});
   if(graphView){const inventory=graphInventory();graphView.update(inventory.links,inventory.devices);}
   document.querySelectorAll('dialog [data-cable-rate]').forEach(n=>{const l=state.links.find(l=>l.id===Number(n.dataset.cableRate));if(l)n.textContent=cableRate(l);});

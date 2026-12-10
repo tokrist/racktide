@@ -24,7 +24,7 @@ const CableFlowReview=(()=>{
   function compatibleMedia(world,request){
     const carries=(p,m)=>p&&(p.family<0||p.moduleId>=0?p.medium===m:world.modules.some(s=>s.family===p.family&&s.medium===m));
     const a=world.ports.find(p=>p.id===request.a),b=world.ports.find(p=>p.id===request.b);
-    return ['UTP','Fibre','QFibre'].filter(m=>carries(a,m)&&carries(b,m));
+    return ['UTP','Fibre','QFibre','FC'].filter(m=>carries(a,m)&&carries(b,m));
   }
   function edit(world,request,patch){
     const result={...copy(request),medium:patch.medium,color:patch.color,role:patch.role};

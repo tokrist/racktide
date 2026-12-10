@@ -94,7 +94,7 @@ public static partial class GameBridge
         RequireWrite(); var state = (State)Snapshot(); var id = Number(body, "cableId");
         var link = state.Links.FirstOrDefault(l => l.Id == id) ?? throw new ArgumentException("The cable no longer exists.");
         var medium = Text(body, "medium");
-        if (medium is not ("UTP" or "Fibre" or "QFibre" or "automatic")) throw new ArgumentException("Select UTP, Fibre, QFibre, or automatic detection.");
+        if (medium is not ("UTP" or "Fibre" or "QFibre" or "FC" or "automatic")) throw new ArgumentException("Select UTP, Fibre, QFibre, FC, or automatic detection.");
         return Remember(state.Stamp, new { type = "rule", title = "Record cable type", device = "Cable #" + id,
             before = new { link.Id, link.Media, link.MediaSource }, after = new { medium, note = "RackPilot record only; the physical cable and game rules are unchanged." } }, () => CableMedia.Set(link, medium));
     }

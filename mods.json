@@ -5,7 +5,7 @@
     {
       "id": "console",
       "name": "RackTide Console",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "project": "src/Console/RackPilot.csproj",
       "assembly": "RackPilot.dll",
       "workshopId": "3849340077"
@@ -21,7 +21,7 @@
     {
       "id": "cableflow",
       "name": "RackTide CableFlow",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "project": "src/CableFlow/RackAutoCable.Fix.csproj",
       "assembly": "RackAutoCable.Fix.dll",
       "workshopId": "3849340673",

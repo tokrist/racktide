@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.2.0
+# RackTide CableFlow 3.3.0
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -8,7 +8,7 @@ CableFlow plans and builds physical game cables using existing wiring as a refer
 
 ## Use
 
-1. Load a single-player saved game and open **Console → Cabling**, or press **F9** to select it in the same managed Console window. `RackTide.CableFlow.PlannerKey` changes the key; F8 remains available to Swap.
+1. Load a single-player saved game and open **Console → Cabling**, or press **F9** to select it in the same managed Console window. The Designer Room has its own isolated, free cabling context. `RackTide.CableFlow.PlannerKey` changes the key; F8 remains available to Swap.
 2. Select a rack on the **Workspace** map, expand a device and choose **Choose port on panel**. Sockets follow the prefab's actual rows and spacing, including modded switches. Choose source and destination sockets, choose a preset or medium/color/role, then **Add connection**. Occupied and already drafted ports are disabled. Drag to pan, wheel to zoom, or use the keyboard controls.
 3. To copy an existing pattern, select its rack and choose **Use as wiring reference**, then select another rack and **Copy wiring here**. Review the distribution peers or remap a peer by selecting its rack and compatible switch. Network equipment must have matching port layouts; server generations and counts may differ when the hardware family and ports match. Select an overhead piece on the same map to zoom into its numbered lanes. **Esc** clears the overhead selection and restores the previous map view. Empty SFP cages can receive compatible modules when the reviewed plan requires them.
 4. Review the cable routes, ports and new modules. Rejected connections remain in the table: **Edit cable** changes the compatible cable type, preset, color or role without selecting the ports again. It is also available in the draft's **Connections** dialog. Editing rechecks the route, modules and total while keeping the other connections and explicit waypoints. The maximum total stays beside **Apply wiring** below the table. Use a row's trash icon to remove that planned connection and update the total. **Apply wiring** rechecks the physical inventory. Preview expires after 90 seconds; changed equipment or policies require a new preview.
@@ -24,7 +24,7 @@ Select a rack in Console and use **Connect servers** to review missing server co
 
 Server commands read only the selected rack's native equipment and guide hooks. Applying rechecks that same rack's fresh snapshot; occupancy, modules, movement, rules and funds are still validated. Completed wiring does not wait for a whole-room map refresh. The Cabling map refreshes when visible; the game shortcut does not open it. Runtime timing diagnostics distinguish rack capture, planning, validation, native commit and main-loop intervals from CableFlow's own work.
 
-In the game, aim at a rack within 6 metres and press **F10** once. It fills missing server links, or disconnects local server cables when no missing links remain. The action runs once per press and uses saved Primary/Backup presets for each medium. It requires one or two compatible access switches in that rack; ambiguous racks require explicit port selection. `RackTide.CableFlow.ServerRackKey` changes the key; `None` disables the shortcut. It must differ from `PlannerKey`. The configured key also appears in the game's lower-right interaction hints when aiming at a rack, centred inside the native outlined keycap. J is unchanged. Put down any cable reel before running the action. Co-op and the designer remain read-only.
+In the game, aim at a rack within 6 metres and press **F10** once. It fills missing server links, or disconnects local server cables when no missing links remain. The action runs once per press and uses saved Primary/Backup presets for each medium. It requires one or two compatible access switches in that rack; ambiguous racks require explicit port selection. `RackTide.CableFlow.ServerRackKey` changes the key; `None` disables the shortcut. It must differ from `PlannerKey`. The configured key also appears in the game's lower-right interaction hints when aiming at a rack, centred inside the native outlined keycap. J is unchanged. Put down any cable reel before running the action. Co-op remains read-only. Put down held items before automatic wiring.
 
 ## Map routes and cable presets
 
@@ -42,6 +42,8 @@ Choose **Choose route** beside a draft connection, or **Edit route** in a previe
 | FIBER Backup | Fibre | `#00C2FF` |
 | QSFP Primary | QFibre | `#FF00D4` |
 | QSFP Backup | QFibre | `#FFC300` |
+| FC Primary | FC | `#00FF00` |
+| FC Secondary | FC | `#00C2FF` |
 
 Primary and Backup are routing roles: the planner keeps them on matching reserved lanes, or shared lanes. Templates infer the role from an unambiguous medium/color preset; custom connections choose it explicitly. Legacy default presets acquire their named role on upgrade. Conflicting presets with the same medium/color require an explicit choice. These roles do not prove that a link is logically redundant. Distribution peer, port, cable count and network configuration determine the physical and logical topology. Existing cables are not recolored by preset edits.
 
@@ -49,7 +51,7 @@ Primary and Backup are routing roles: the planner keeps them on matching reserve
 
 Storage switches, storage boxes and inserted HBA cards appear with their physical ports. **SAN wiring** previews missing local links; **Disconnect SAN** removes reviewed box/HBA-to-storage-switch cables while retaining network uplinks and storage assignments. Aim at a SAN rack and press **Alt+F10** to connect missing SAN links or disconnect them when already fully wired. `RackTide.CableFlow.SanRackKey` accepts another key/modifier combination or `None`.
 
-The automatic SAN pattern uses exactly two local storage switches (upper fabric A, lower fabric B), at most one storage box and the rack's HBA cards. Box jumpers use separate top copper-side rings; HBA links use separate columns on the opposite side. Fibre Primary/Backup colors come from saved presets. Automatic and manual SAN routes currently stay inside one rack. Rack copying supports different server/HBA counts and reuses the demonstrated SAN pattern; unused HBA cards do not change Ethernet copying.
+The automatic SAN pattern uses exactly two local storage switches (upper fabric A, lower fabric B), at most one storage box and the rack's HBA cards. All automatic SAN links use **FC**, on the rack's right frame as viewed from the physical cable face: the inner/left column is **Primary**, the outer/right column is **Secondary**. Secondary retains the existing Backup routing role. FC presets are independent of optical Ethernet Fibre presets; upgrade defaults copy the previous SAN colors without changing Ethernet presets. Automatic and manual SAN routes currently stay inside one rack. Rack copying supports different server/HBA counts and reuses the demonstrated SAN pattern; unused HBA cards do not change Ethernet copying.
 
 ## Overhead rules
 
@@ -71,10 +73,10 @@ The Console hosts the planner under `http://127.0.0.1:8178/cableflow/`, with the
 
 The original DLL name `RackAutoCable.Fix.dll` is retained for upgrade compatibility. If original RackAutoCable is installed, its J handler is disabled by default to avoid two competing cable builders. Set `RackTide.CableFlow.EnableLegacyRackAutoCable=true` in MelonLoader preferences to keep it; the previous sliced insertion/performance fix then remains active. CableFlow itself does not need that mod.
 
-Co-op and the designer room are read-only for automatic placement. Firewall, router, VLAN and LACP configuration are not edited by this planner; installed game/native automation handles those separately. CableFlow copies physical cable count and layout, not arbitrary network configuration.
+Designer cabling edits only the designer mount, charges no money and registers created cables for native template save/clear. Save the designer configuration to persist it. Co-op remains read-only for automatic placement. Firewall, router, VLAN and LACP configuration are not edited by this planner; installed game/native automation handles those separately. CableFlow copies physical cable count and layout, not arbitrary network configuration.
 
 ## Verification
 
 Portable planner checks cover overhead restrictions, automatic and exact manual routes, saved-trace recovery, preset validation, reservations, compatible module pricing, fingerprints, distribution peers and parallel templates. Native Release compilation passes. The earlier CableFlow 2.0 Data Center 1.1.12b live test captured 299 devices, 551 existing cables and 22,052 physical hooks, built 18 new cables and inserted four SFP modules. An isolated save/reload retained the first 17 cables, their exact colors and inserted modules. Blocking an overhead section prevented all four affected uplinks. Native preset create/edit/delete persisted correctly. All 133 original save-file hashes were unchanged. Browser tests verified waypoint editing, pan/zoom, preset editing and no console errors on fictional and real snapshots.
 
-Automatic discovery can reject a physically disconnected or unobserved layout; use the explicit map mode to supply its real holders. Co-op placement, the designer room and every third-party prefab have not been validated; co-op/designer writes remain disabled. A single native call can still take time, so no fixed frame-time guarantee is made.
+Automatic discovery can reject a physically disconnected or unobserved layout; use the explicit map mode to supply its real holders. Co-op placement and every third-party prefab have not been validated; co-op writes remain disabled. A single native call can still take time, so no fixed frame-time guarantee is made.

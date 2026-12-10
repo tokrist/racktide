@@ -31,6 +31,7 @@ internal sealed class NativeWorld
     nint mapPointer;int networkDevices,networkCables;
     public bool TopologyChanged()
     {
+        if(World!=null&&World.Designer!=NativeContext.Designer)return true;
         var map=NetworkMap.instance;
         return map==null||map.Pointer!=mapPointer||(map.devices?.Count??0)!=networkDevices||(map.cableConnections?.Count??0)!=networkCables;
     }
@@ -62,8 +63,8 @@ internal sealed class NativeWorld
         if(NetworkMap.instance==null||CablePositions.instance==null||WaypointInitializationSystem.Instance==null||
             WaypointInitializationSystem.Instance.isLoading||!WaypointInitializationSystem.Instance.HasCompletedPostLoadEvaluation)
             throw new InvalidOperationException("Load a saved game first.");
-        if(write&&(CoopSession.Instance?.IsActive==true||ComputerShop.designerRoomActive))
-            throw new InvalidOperationException("Automatic cabling is available in a single-player saved game.");
+        if(write&&CoopSession.Instance?.IsActive==true)
+            throw new InvalidOperationException("Automatic cabling is available only in single-player.");
     }
     public IEnumerable<int> Capture(string? rackScope=null)
     {
@@ -74,6 +75,7 @@ internal sealed class NativeWorld
         // wait on its managed cache instead of capturing the empty room.
         while(!RackPilot.GameBridge.InventoryCache.Stable)yield return 1;
         RequireWorld();
+        var designer=NativeContext.Designer;
         sourceRevision=RackPilot.GameBridge.InventoryCache.Revision;
         mapPointer=NetworkMap.instance.Pointer;networkDevices=NetworkMap.instance.devices?.Count??0;networkCables=NetworkMap.instance.cableConnections?.Count??0;
         var racks=new List<RackInfo>();var nodes=new List<DeviceInfo>();var ports=new List<PortInfo>();var holders=new List<HolderInfo>();
@@ -84,6 +86,7 @@ internal sealed class NativeWorld
         foreach(var rack in nativeRacks)
         {
             if(!Placed(rack))continue;
+            if(!NativeContext.Allows(rack))continue;
             var id="rack:"+(rack.rackMount?.uid??rack.GetInstanceID());
             if(rackScope!=null&&id!=rackScope)continue;
             scopedRack=rack;
@@ -109,7 +112,7 @@ internal sealed class NativeWorld
                     cage?(family==1?Medium.QFibre:Medium.Fibre):Medium.UTP;
                 // SAN ports (storage box, storage switch, HBA) take fibre directly, without modules.
                 var cableId=link.cableIDsOnLink;
-                if(san){medium=Medium.Fibre;family=-1;if(cableId<=0)cableId=-1;}
+                if(san){medium=Medium.FC;family=-1;if(cableId<=0)cableId=-1;}
                 Ports[portId]=link;portByPointer[link.Pointer]=portId;portTransformByPointer.Add(link.transform.Pointer);
                 var local=component.transform.InverseTransformPoint(link.transform.position);
                 var panel=new V3(local.x,local.y,local.z);
@@ -138,7 +141,7 @@ internal sealed class NativeWorld
             }
             yield return 0;
         }
-        if(rackScope==null)
+        if(rackScope==null&&!designer)
         {
         var customers=UObj.FindObjectsOfType<CustomerBase>();yield return 0;
         foreach(var customer in customers)
@@ -161,16 +164,19 @@ internal sealed class NativeWorld
         // fresh native endpoint/holder validation still apply.
         // The detached DTO is sorted below. Asking Unity to sort forty thousand
         // scene anchors first adds a single unbudgetable main-thread stall.
-        var nativeHolders=rackScope==null?UObj.FindObjectsByType<CableLink>(FindObjectsSortMode.None):scopedRack!.GetComponentsInChildren<CableLink>(true);yield return 0;
+        var nativeHolders=rackScope!=null?scopedRack!.GetComponentsInChildren<CableLink>(true):designer?nativeRacks.Where(r=>r!=null&&rackByPointer.ContainsKey(r.GetInstanceID())).SelectMany(r=>r.GetComponentsInChildren<CableLink>(true)).ToArray():UObj.FindObjectsByType<CableLink>(FindObjectsSortMode.None).ToArray();yield return 0;
         var parentInfo=new Dictionary<nint,(string? Rack,Transform Owner,bool Connector)>();
+        var ignoredParents=new HashSet<nint>();
         var sectionIds=new Dictionary<nint,string>();
         foreach(var holder in nativeHolders)
         {
             if(!Placed(holder)||holder.typeOfLink!=CableLink.TypeOfLink.None||portByPointer.ContainsKey(holder.Pointer))continue;
             var transform=holder.transform;var parent=transform.parent??transform;
+            if(ignoredParents.Contains(parent.Pointer))continue;
             if(!parentInfo.TryGetValue(parent.Pointer,out var info))
             {
                 var rack=holder.GetComponentInParent<Rack>();string? capturedRack=null;
+                if(rack!=null&&!rackByPointer.ContainsKey(rack.GetInstanceID())){ignoredParents.Add(parent.Pointer);yield return 0;continue;}
                 if(rack!=null)rackByPointer.TryGetValue(rack.GetInstanceID(),out capturedRack);
                 var found=parent;
                 if(capturedRack==null)
@@ -250,7 +256,7 @@ internal sealed class NativeWorld
         foreach(var item in shop)
         {
             if(item==null)continue;
-            if(availableXp<item.xpToUnlock)continue;
+            if(!designer&&availableXp<item.xpToUnlock)continue;
             var kind=(int)item.itemType;
             if(kind==8&&item.price>=0)modulePrices[item.itemID]=Math.Min(modulePrices.GetValueOrDefault(item.itemID,double.PositiveInfinity),item.price);
             if(kind==9)
@@ -261,7 +267,7 @@ internal sealed class NativeWorld
             if(kind==6)
             {
                 var spool=manager.GetCableSpinnerPrefab(item.itemID)?.GetComponent<CableSpinner>();
-                if(spool!=null&&spool.cableLenght>0&&spool.cableType is >=0 and <=2&&item.price>=0)
+                if(spool!=null&&spool.cableLenght>0&&spool.cableType is >=0 and <=3&&item.price>=0)
                 {var medium=(Medium)spool.cableType;cablePrices[medium]=Math.Min(cablePrices.GetValueOrDefault(medium,double.PositiveInfinity),item.price/spool.cableLenght);}
             }
             yield return 0;
@@ -270,11 +276,11 @@ internal sealed class NativeWorld
         {
             if(pair.Key<0||pair.Key>=(manager.sfpPrefabs?.Length??0))continue;
             var module=manager.GetSfpPrefab(pair.Key)?.GetComponent<SFPModule>();
-            if(module!=null)modules.Add(new(pair.Key,module.sfpType==3?1:0,module.sfpType switch{3=>Medium.QFibre,2=>Medium.Fibre,_=>Medium.UTP},module.speed,pair.Value));yield return 0;
+            if(module!=null)modules.Add(new(pair.Key,module.sfpType==3?1:0,module.sfpType switch{3=>Medium.QFibre,2=>Medium.Fibre,_=>Medium.UTP},module.speed,designer?0:pair.Value));yield return 0;
         }
         World=new(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,racks.OrderBy(r=>r.Id).ToArray(),nodes.OrderBy(n=>n.Id).ToArray(),
             ports.OrderBy(p=>p.Id).ToArray(),holders.OrderBy(h=>h.Id).ToArray(),sections.Values.OrderBy(s=>s.Id).ToArray(),
-            edges.OrderBy(e=>e.Item1).ThenBy(e=>e.Item2).Select(e=>new EdgeInfo(e.Item1,e.Item2)).ToArray(),wires.OrderBy(w=>w.Id).ToArray(),modules.ToArray(),cablePrices);
+            edges.OrderBy(e=>e.Item1).ThenBy(e=>e.Item2).Select(e=>new EdgeInfo(e.Item1,e.Item2)).ToArray(),wires.OrderBy(w=>w.Id).ToArray(),modules.ToArray(),designer?cablePrices.ToDictionary(p=>p.Key,_=>0d):cablePrices,Designer:designer);
         if(rackScope!=null)World=ServerRack.Scope(World,rackScope);
         // Loaded polyline projection is pure geometry work. Keep it off the
         // frame thread; native capture above only copies values.

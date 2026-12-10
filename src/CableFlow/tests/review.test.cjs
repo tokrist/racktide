@@ -1,6 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const review=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../Planner/Web/review.js'),'utf8')+';CableFlowReview');
 const world={ports:[{id:'a',family:0,moduleId:-1,medium:'Fibre'},{id:'b',family:0,moduleId:7,medium:'Fibre'}],modules:[{id:7,family:0,medium:'Fibre'},{id:9,family:1,medium:'QFibre'},{id:100,family:0,medium:'UTP'}],wires:[]};
+
+test('FC sockets expose only FC in cable editing',()=>{
+  const san={...world,ports:[{id:'hba',family:-1,moduleId:-1,medium:'FC'},{id:'switch',family:-1,moduleId:-1,medium:'FC'}]};
+  assert.deepEqual(Array.from(review.compatibleMedia(san,{a:'hba',b:'switch'})),['FC']);
+  assert.deepEqual(Array.from(review.compatibleMedia({...san,ports:[san.ports[0],{...san.ports[1],medium:'Fibre'}]},{a:'hba',b:'switch'})),[]);
+});
 const bad={a:'a',b:'b',medium:'UTP',color:'#0000FF',role:'Backup',via:['h1','h2'],exactRoute:true};
 const plan={requests:[bad],wires:[],errors:['a ↔ b: The ports cannot carry the selected cable medium.'],skipped:[],reviews:[{requestIndex:0,wireIndex:null,error:'The ports cannot carry the selected cable medium.'}]};
 test('a rejected cable remains an editable review row with its original endpoints and route',()=>{

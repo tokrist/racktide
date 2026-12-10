@@ -37,7 +37,7 @@ public static class Planner
                 var localServer=!request.ExactRoute&&(request.Via==null||request.Via.Length==0)&&da.RackId!=null&&da.RackId==db.RackId&&role!=CableRole.Any&&
                     (da.Kind=="server"&&db.Kind=="switch"||db.Kind=="server"&&da.Kind=="switch");
                 var route=!request.ExactRoute&&(request.Via==null||request.Via.Length==0)&&HolderGraph.DirectWithinRack(world,a,b,da,db,reference)?Array.Empty<string>():
-                    (localServer?(localGraph??=new HolderGraph(world,rules,true)):(graph??=graphFactory?.Invoke()??new HolderGraph(world,rules))).Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute,role);
+                    (localServer||HolderGraph.IsSan(da)&&HolderGraph.IsSan(db)?(localGraph??=new HolderGraph(world,rules,true)):(graph??=graphFactory?.Invoke()??new HolderGraph(world,rules))).Find(a,b,da,db,medium,customer,reference,request.Via,request.ExactRoute,role);
                 var modules=new List<InsertModule>();var wanted=reference?.Speed??0;
                 double Speed(PortInfo port)
                 {

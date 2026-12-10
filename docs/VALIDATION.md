@@ -1,5 +1,11 @@
 # Compatibility and validation
 
+## Console 1.2.1 / CableFlow 3.3.0 (in development)
+
+The local suite passes 541 checks and all native builds have zero warnings/errors against Data Center 1.2.1. New detached cases cover FC-only editing, preserving saved preset colors, idempotent FC preset migration, right-side fabric separation for box/HBA links, rotated and mirrored cable faces, missing Secondary guides, rejecting direct-route bypasses and the designer snapshot/zero-cost distinction. A pointer-event test exercises 100 drag moves with one queued animation-frame paint, the final camera position and teardown cancellation.
+
+Native designer save/clear, held-item preservation and performance measurements still require the disposable-save gate before release. The portable checks and compilation do not establish those native behaviors. A separate local AutoLACP compatibility candidate adapts its two obsolete native API calls to the current explicit `peersOnly=false` argument; that third-party DLL is not included in RackTide source or release packages.
+
 ## Console 0.3.5 / CableFlow 3.2.0 / PRs 41–44
 
 The combined portable suite passes 529 checks: 63 release-contract, 35 Workshop dependency, 157 Console C#, 12 loader compatibility, 51 Console JavaScript, 26 CableFlow JavaScript, 29 Swap, 11 CableFlow compatibility and 145 wiring checks. All three native mod builds, the window helper and the Workshop publisher build with zero warnings/errors against Data Center 1.2.1 / Unity 6000.6.10f1. An original RackAutoCable DLL was not installed, so its optional legacy signature comparison was skipped.

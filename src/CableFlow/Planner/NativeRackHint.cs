@@ -63,9 +63,10 @@ internal static class NativeRackHint
         {
             var pm=PlayerManager.instance;var ui=StaticUIElements.instance;
             var eligible=(key!=Key.None||sanKey!=Key.None)&&Application.isFocused&&pm!=null&&!pm.isGamePaused&&pm.enabledPlayerMovement&&
-                (int)pm.objectInHand!=6&&ui!=null&&ui.isKeyboardOrMouse&&NetworkMap.instance!=null&&
-                RackPilot.GameBridge.InventoryCache.Stable&&CoopSession.Instance?.IsActive!=true&&!ComputerShop.designerRoomActive;
+                !NativeContext.HasHeldItem(pm)&&ui!=null&&ui.isKeyboardOrMouse&&NetworkMap.instance!=null&&
+                RackPilot.GameBridge.InventoryCache.Stable&&CoopSession.Instance?.IsActive!=true;
             var aimedRack=eligible?NativeServerRack.FindAimedRack(pm!):null;
+            if(aimedRack!=null&&!NativeContext.Allows(aimedRack))aimedRack=null;
             var show=aimedRack!=null&&key!=Key.None;
             var showSan=aimedRack!=null&&sanKey!=Key.None&&!string.IsNullOrEmpty(sanLabel)&&HasSanSwitch(aimedRack);
             if(show&&hint==null&&ui!.keyHintCustomPrefab!=null&&ui.keyboardParent!=null)

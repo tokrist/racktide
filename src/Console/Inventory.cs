@@ -66,6 +66,7 @@ public static partial class GameBridge
     static string Medium(IEnumerable<Endpoint>? endpoints, int cableId)
     {
         var list = endpoints?.ToArray() ?? Array.Empty<Endpoint>();
+        if(list.Any(x=>x.Link.typeOfLink is CableLink.TypeOfLink.StorageBox or CableLink.TypeOfLink.StorageSwitch or CableLink.TypeOfLink.HBA))return "FC";
         // isSFPPort can become false after a module is inserted. Native module types:
         // 0 = RJ45, 2 = optical SFP, 3 = QSFP (1 is a cage capability, not a module).
         var moduleMedia = list.Select(x => Domain.SfpMedium(x.Link.insertedSFP?.sfpType ?? x.Link.sfpTypeInserted)).Where(x => x != null).Distinct().ToArray();
@@ -215,9 +216,10 @@ public static partial class GameBridge
         if (LoadGuard.Waiting || map == null || system == null || system.isLoading || !system.HasCompletedPostLoadEvaluation) { completed(Result("", false)); yield break; }
         captureStage = "scene bootstrap";
         foreach (var step in InventoryRegistry.Seed()) yield return step;
-        var registryItems = InventoryRegistry.Items; yield return 0;
+        var registryItems = InventoryRegistry.Items.Where(x=>x.Native!=null&&
+            (x.Native.currentRackPosition?.rack==null||!InventoryRegistry.IsDesignerRack(x.Native.currentRackPosition.rack))).ToArray(); yield return 0;
         captureStage = "rack mounts";
-        var nativeRacks = InventoryRegistry.Racks.Where(Placed).OrderBy(r => r.gameObject.scene.name).ThenBy(r => Math.Round(r.transform.position.z, 2)).ThenBy(r => r.transform.position.x).ToArray();
+        var nativeRacks = InventoryRegistry.Racks.Where(r=>Placed(r)&&!InventoryRegistry.IsDesignerRack(r)).OrderBy(r => r.gameObject.scene.name).ThenBy(r => Math.Round(r.transform.position.z, 2)).ThenBy(r => r.transform.position.x).ToArray();
         var mounts = new List<Domain.Mount>();
         for (var n = 0; n < nativeRacks.Length; n++)
         {

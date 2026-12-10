@@ -44,12 +44,15 @@ export function floorLayout(racks){
 export function mountFloorPlan(root,{camera:initial,onCamera=()=>{}}={}){
   const svg=root.querySelector('.floor-svg'),world=svg.querySelector('.floor-world');
   const content={width:Number(svg.dataset.width),height:Number(svg.dataset.height)};
-  let camera=initial?{...initial}:{x:0,y:0,scale:1,manual:false},width=0,height=0,drag=null,suppressClick=false;
+  let camera=initial?{...initial}:{x:0,y:0,scale:1,manual:false},width=0,height=0,drag=null,suppressClick=false,paintFrame=0;
   const events=new AbortController(),signal=events.signal;
   const fitScale=()=>Math.min(1,width/content.width,height/content.height);
   const paint=()=>{
+    if(paintFrame)return;
+    paintFrame=requestAnimationFrame(()=>{paintFrame=0;
     world.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);
     onCamera({...camera});
+    });
   };
   const fit=()=>{camera={x:(width-content.width*fitScale())/2,y:(height-content.height*fitScale())/2,scale:fitScale(),manual:false};paint();};
   const zoom=(factor,x=width/2,y=height/2)=>{
@@ -106,7 +109,7 @@ export function mountFloorPlan(root,{camera:initial,onCamera=()=>{}}={}){
     if(button.dataset.floorControl==='fit')fit();else zoom(button.dataset.floorControl==='in'?1.2:1/1.2);
   },{signal}));
   const observer=new ResizeObserver(resize);observer.observe(svg);resize();
-  return {camera:()=>({...camera}),destroy(){onCamera({...camera});events.abort();observer.disconnect();if(drag?.capture.hasPointerCapture(drag.id))drag.capture.releasePointerCapture(drag.id);drag=null;root.classList.remove('floor-dragging');}};
+  return {camera:()=>({...camera}),interacting:()=>drag!==null,destroy(){if(paintFrame)cancelAnimationFrame(paintFrame);paintFrame=0;onCamera({...camera});events.abort();observer.disconnect();if(drag?.capture.hasPointerCapture(drag.id))drag.capture.releasePointerCapture(drag.id);drag=null;root.classList.remove('floor-dragging');}};
 }
 export function duration(seconds) {
   if (!Number.isFinite(seconds)) return 'Unknown';

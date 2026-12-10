@@ -11,8 +11,9 @@ internal static class NativeCommit
         NativeWorld.RequireWorld(true);
         var pm=PlayerManager.instance;
         var player=pm?.playerClass??throw new InvalidOperationException("Player is unavailable.");
-        if((int)pm!.objectInHand==6)throw new InvalidOperationException("Put down the cable reel before automatic cabling.");
-        if(player.money+0.001<plan.Cost)throw new InvalidOperationException("Not enough money for the reviewed plan.");
+        NativeContext.RequireEmptyHands();
+        if(native.World.Designer!=NativeContext.Designer)throw new InvalidOperationException("The active room changed. Review again.");
+        if(!native.World.Designer&&player.money+0.001<plan.Cost)throw new InvalidOperationException("Not enough money for the reviewed plan.");
         var completed=0;var capturedPorts=native.World.Ports.ToDictionary(p=>p.Id);var capturedHolders=native.World.Holders.ToDictionary(h=>h.Id);
         foreach(var wire in plan.Wires)
         {
@@ -20,6 +21,8 @@ internal static class NativeCommit
             var a=native.Ports[wire.A];var b=native.Ports[wire.B];
             void Available()
             {
+                NativeContext.RequireEmptyHands();
+                if(native.World.Designer!=NativeContext.Designer)throw new InvalidOperationException("The active room changed. Remaining operations stopped.");
                 if(a==null||b==null||Busy(a)||Busy(b))throw new InvalidOperationException("An endpoint changed or became occupied. Remaining operations stopped.");
                 if(a.parentServer?.isBroken==true||b.parentServer?.isBroken==true||a.parentSwitch?.isBroken==true||b.parentSwitch?.isBroken==true)
                     throw new InvalidOperationException("An endpoint is broken.");
@@ -30,7 +33,7 @@ internal static class NativeCommit
                 NativeWorld.RequireWorld(true);Available();
                 var port=native.Ports[module.PortId];
                 if(port==null||(!port.isSFPPort&&!port.isFibrePort)||port.sfpTypeInserted>=0)throw new InvalidOperationException("The reviewed module slot changed. Remaining operations stopped.");
-                if(player.money+0.001<module.Price)throw new InvalidOperationException("Not enough money for the next module.");
+                if(!native.World.Designer&&player.money+0.001<module.Price)throw new InvalidOperationException("Not enough money for the next module.");
                 var manager=MainGameManager.instance;
                 var prefab=manager.GetSfpPrefab(module.Type)??throw new InvalidOperationException("Reviewed module prefab is unavailable.");
                 journal(new{operation="module",status="started",port=module.PortId,type=module.Type,cost=module.Price});
@@ -38,20 +41,29 @@ internal static class NativeCommit
                 var component=created?.GetComponent<SFPModule>()??throw new InvalidOperationException("Module creation failed. Inspect the port before retrying.");
                 created!.SetActive(true);component.InsertedInSFPPort(port,true);
                 if(port.insertedSFP==null||port.insertedSFP.Pointer!=component.Pointer)throw new InvalidOperationException("Module insertion was not confirmed. Inspect the port before retrying.");
-                player.UpdateCoin(-(float)module.Price,true,true);
+                if(!native.World.Designer)player.UpdateCoin(-(float)module.Price,true,true);
                 journal(new{operation="module",status="completed",port=module.PortId,type=module.Type,cost=module.Price});
                 progress($"Inserted module on {module.PortId}");yield return 0;
             }
             NativeWorld.RequireWorld(true);Available();
-            if(player.money+0.001<wire.CableCost)throw new InvalidOperationException("Not enough money for the next cable.");
+            if(!native.World.Designer&&player.money+0.001<wire.CableCost)throw new InvalidOperationException("Not enough money for the next cable.");
             if(capturedPorts[wire.A].Position.Distance(Point(a))>.005||capturedPorts[wire.B].Position.Distance(Point(b))>.005)
                 throw new InvalidOperationException("An endpoint moved. Create a new preview.");
             foreach(var key in wire.Holders)
                 if(!native.Holders.TryGetValue(key,out var hook)||hook==null||capturedHolders[key].Position.Distance(Point(hook))>.005)
                     throw new InvalidOperationException("A cable holder moved or disappeared. Create a new preview.");
             var cp=CablePositions.instance;
+            void PlaceCable()
+            {
+            using var state=new NativeCableState(cp);
+            cp.isSANCable=wire.Medium==Medium.FC;
             journal(new{operation="cable",status="started",wire.A,wire.B,wire.Color,wire.Medium,wire.Customer,cost=wire.CableCost});
             var id=cp.CreateNewCable();
+            if(native.World.Designer)
+            {
+                ComputerShop.designerRoomCableIds??=new();
+                if(!ComputerShop.designerRoomCableIds.Contains(id))ComputerShop.designerRoomCableIds.Add(id);
+            }
             // After a native operation starts, a failure is reported once and
             // never retried automatically: it may already have changed the game.
             cp.startSwitchID=a.switchID;cp.endSwitchID=b.switchID;
@@ -84,8 +96,10 @@ internal static class NativeCommit
             }
             var actualLength=Math.Max(.01,cp.currentCableLength>0?cp.currentCableLength:CablePositions.GetPathLength(positions));
             var actualCost=Math.Min(wire.CableCost,actualLength*native.World.CablePrices[wire.Medium]);
-            player.UpdateCoin(-(float)actualCost,true,true);
+            if(!native.World.Designer)player.UpdateCoin(-(float)actualCost,true,true);
             journal(new{operation="cable",status="completed",id,wire.A,wire.B,wire.Color,cost=actualCost,actualLength});
+            }
+            PlaceCable();
             progress($"Connected {++completed}/{plan.Wires.Length} cables");yield return 0;
         }
     }

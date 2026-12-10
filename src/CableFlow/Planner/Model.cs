@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RackAutoCableFix.Wiring;
 
-public enum Medium { UTP, Fibre, QFibre }
+public enum Medium { UTP, Fibre, QFibre, FC }
 public enum CableRole { Any, Primary, Backup }
 public sealed record V3(double X, double Y, double Z)
 {
@@ -20,7 +20,7 @@ public sealed record EdgeInfo(string A, string B);
 public sealed record ExistingWire(int Id, string A, string B, Medium Medium, string Color, double Speed, string[] Holders, bool Direct = false);
 public sealed record ModuleChoice(int Id, int Family, Medium Medium, double Speed, double Price);
 public sealed record WorldInfo(string Scene, RackInfo[] Racks, DeviceInfo[] Devices, PortInfo[] Ports, HolderInfo[] Holders,
-    SectionInfo[] Sections, EdgeInfo[] Edges, ExistingWire[] Wires, ModuleChoice[] Modules, Dictionary<Medium,double> CablePrices,LaneInfo[]? Lanes=null)
+    SectionInfo[] Sections, EdgeInfo[] Edges, ExistingWire[] Wires, ModuleChoice[] Modules, Dictionary<Medium,double> CablePrices,LaneInfo[]? Lanes=null,bool Designer=false)
 {
     public string Fingerprint() => Hash(JsonSerializer.Serialize(this));
     public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));

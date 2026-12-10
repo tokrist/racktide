@@ -15,12 +15,15 @@ public static partial class GameBridge
         static readonly Dictionary<int, Rack> racks = new();
         static readonly Dictionary<int, CustomerBase> customers = new();
         static bool seeded;
+        static ComputerShop[] designerShops = Array.Empty<ComputerShop>();
+        public static bool IsDesignerRack(Rack rack) => rack != null && rack.rackMount != null &&
+            designerShops.Any(s => s != null && s.IsDesignerRoomMount(rack.rackMount));
         public static long Searches { get; private set; }
         public static Item[] Items => items.Values.ToArray();
         public static Rack[] Racks => racks.Values.ToArray();
         public static CustomerBase[] Customers => customers.Values.ToArray();
 
-        public static void Reset() { seeded = false; items.Clear(); racks.Clear(); customers.Clear(); Colors.Clear(); sanSkipLogged.Clear(); }
+        public static void Reset() { seeded = false; designerShops = Array.Empty<ComputerShop>(); items.Clear(); racks.Clear(); customers.Clear(); Colors.Clear(); sanSkipLogged.Clear(); }
         static void TrackItem(UsableObject item)
         {
             if (item == null || !Placed(item)) return;
@@ -30,6 +33,7 @@ public static partial class GameBridge
         public static IEnumerable<int> Seed()
         {
             if (seeded) yield break;
+            Searches++; designerShops = UObj.FindObjectsOfType<ComputerShop>().Where(s=>s!=null&&s.rackMountInTheEditRoom!=null).ToArray(); yield return 0;
             Searches++; var nativeItems = UObj.FindObjectsOfType<UsableObject>(); yield return 0;
             foreach (var item in nativeItems) { TrackItem(item); yield return 0; }
             Searches++; var nativeRacks = UObj.FindObjectsOfType<Rack>(); yield return 0;

@@ -8,10 +8,12 @@ internal static class NativeServerRack
     public static string AimedRack()
     {
         NativeWorld.RequireWorld(true);
+        NativeContext.RequireEmptyHands();
         var pm=PlayerManager.instance;
         if(pm==null||pm.isGamePaused||!pm.enabledPlayerMovement)throw new InvalidOperationException("Return to the game and aim at a rack.");
         var rack=FindAimedRack(pm);
         if(rack==null)throw new InvalidOperationException("Aim at a rack or its installed equipment within 6 metres.");
+        NativeContext.RequireRack(rack);
         return "rack:"+(rack.rackMount?.uid??rack.GetInstanceID());
     }
     internal static Rack? FindAimedRack(PlayerManager pm)
@@ -25,11 +27,13 @@ internal static class NativeServerRack
     public static IEnumerable<int> Disconnect(NativeWorld native,ExistingWire[] wires,Action<string> progress,Action<object> journal,bool san=false)
     {
         NativeWorld.RequireWorld(true);
-        if((int)PlayerManager.instance.objectInHand==6)throw new InvalidOperationException("Put down the cable reel first.");
+        NativeContext.RequireEmptyHands();
         var ports=native.World.Ports.ToDictionary(p=>p.Id);var devices=native.World.Devices.ToDictionary(d=>d.Id);var done=0;
         foreach(var wire in wires)
         {
             NativeWorld.RequireWorld(true);
+            NativeContext.RequireEmptyHands();
+            if(native.World.Designer!=NativeContext.Designer)throw new InvalidOperationException("The active room changed. Review again.");
             var pa=ports[wire.A];var pb=ports[wire.B];
             var hub=san?"storageswitch":"switch";
             var server=devices[pa.DeviceId].Kind!=hub?pa:pb;var peer=server==pa?pb:pa;
@@ -42,6 +46,7 @@ internal static class NativeServerRack
             // network, route and rope cleanup, as the original rack action did.
             link.SecondActionOnClick();
             if(link.cableIDsOnLink==wire.Id||remote.cableIDsOnLink==wire.Id||CablePositions.instance.IsCableComplete(wire.Id))throw new InvalidOperationException("Cable removal was not confirmed. Inspect the rack before retrying.");
+            if(native.World.Designer)ComputerShop.designerRoomCableIds?.Remove(wire.Id);
             journal(new{operation="disconnect",status="completed",wire.Id});progress($"Disconnected {++done}/{wires.Length} {(san?"SAN":"server")} cables");yield return 0;
         }
     }

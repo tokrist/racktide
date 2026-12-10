@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,rackFloors,rackFloor,compatibleSnapshotVersion,lifeState,powerState,supportsPower,isSanDevice,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,routeVlanLabel} from '../Web/ui.js';
+import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,isSanDevice,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,routeVlanLabel} from '../Web/ui.js';
 import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable,placeCableTooltip} from '../Web/topology.js';
 import {denseTopology} from './topology-fixtures.js';
 import {topologyStructure,topologyOverview,compactTopology} from '../Web/layout.js';
@@ -29,6 +29,27 @@ test('compact rack overview wraps large networks without overlapping equipment o
   }
 });
 test('SAN 1.2 releases retain the existing snapshot contract',()=>{for(const v of ['0.2.0','0.2.1','0.2.99','0.3.0','1.2.0','1.2.1','1.2.99'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.4.0','1.1.0','1.3.0','2.0.0',null,'0.2.invalid','1.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
+
+test('floor-plan drag coalesces fast pointer events and cancels pending paint on teardown',()=>{
+  const saved={requestAnimationFrame:globalThis.requestAnimationFrame,cancelAnimationFrame:globalThis.cancelAnimationFrame,ResizeObserver:globalThis.ResizeObserver};
+  const frames=new Map(),handlers=new Map();let sequence=0,writes=0,transform='',captured=false;
+  globalThis.requestAnimationFrame=fn=>{frames.set(++sequence,fn);return sequence;};globalThis.cancelAnimationFrame=id=>frames.delete(id);
+  globalThis.ResizeObserver=class{observe(){}disconnect(){}};
+  const world={setAttribute(name,value){if(name==='transform'){writes++;transform=value;}}};
+  const svg={dataset:{width:'1600',height:'800'},querySelector:()=>world,getBoundingClientRect:()=>({width:800,height:400}),setAttribute(){},addEventListener:(name,fn)=>handlers.set(name,fn),closest:()=>null,setPointerCapture(){captured=true;},hasPointerCapture:()=>captured,releasePointerCapture(){captured=false;}};
+  const root={querySelector:()=>svg,querySelectorAll:()=>[],classList:{add(){},remove(){}}};
+  const flush=()=>{const pending=[...frames.values()];frames.clear();for(const fn of pending)fn();};
+  try{
+    const view=mountFloorPlan(root);flush();assert.equal(writes,1);
+    handlers.get('pointerdown')({button:0,pointerId:1,clientX:0,clientY:0,target:svg});
+    for(let i=1;i<=100;i++)handlers.get('pointermove')({pointerId:1,clientX:i,clientY:i/2,preventDefault(){}});
+    assert.equal(view.interacting(),true);assert.equal(writes,1);assert.equal(frames.size,1);
+    flush();assert.equal(writes,2);assert.equal(transform,'translate(100 50) scale(0.5)');
+    handlers.get('pointerup')({pointerId:1});assert.equal(view.interacting(),false);
+    handlers.get('wheel')({deltaY:10,clientX:0,clientY:0,preventDefault(){}});assert.equal(frames.size,1);
+    view.destroy();assert.equal(frames.size,0);
+  }finally{Object.assign(globalThis,saved);}
+});
 
 test('allocation route resolves customer names, parallel cable media and live power independently of the preview',()=>{
   const allocation={customerId:0,path:[{id:'Base_1',name:'Base_1',incomingVlan:238,outgoingVlan:238},{id:'r',name:'old router',incomingVlan:238,outgoingVlan:500},{id:'s',name:'Server',incomingVlan:500,outgoingVlan:500}]};

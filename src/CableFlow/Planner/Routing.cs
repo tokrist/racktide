@@ -6,6 +6,7 @@ public sealed class HolderGraph
 {
     public static bool DirectWithinRack(WorldInfo world,PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,ExistingWire? reference)
     {
+        if(IsSan(da)||IsSan(db))return false;
         if(da.RackId==null||da.RackId!=db.RackId)return false;
         if(reference?.Direct==true)return true;
         if(reference!=null)return false;
@@ -27,7 +28,8 @@ public sealed class HolderGraph
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,(int Cross,double Center)> sectionSides=new();
     readonly HashSet<string> regulatedClipSections;
     readonly Dictionary<(string,CableRole),HashSet<string>> serverGuides=new();
-    readonly Dictionary<string,int> rackColumn=new();
+    readonly Dictionary<(string,CableRole),HashSet<string>> sanGuides=new();
+
     public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,bool rackOnly=false)
     {
         this.world=world;this.rules=rules; holders=world.Holders.Where(h=>!rackOnly||h.RackId!=null).ToDictionary(h=>h.Id);
@@ -80,26 +82,7 @@ public sealed class HolderGraph
                 }
         }
         LearnRisers();
-        BuildRackColumns();
-    }
-    void BuildRackColumns()
-    {
-        var racks=world.Racks.ToDictionary(r=>r.Id);
-        foreach(var section in holders.Values.Where(h=>h.RackId!=null&&!h.Connector).GroupBy(h=>(h.RackId!,h.SectionId)))
-        {
-            if(!racks.TryGetValue(section.Key.Item1,out var rack))continue;
-            var angle=rack.Yaw*Math.PI/180;var center=RackCenter(rack.Id);
-            double Width(HolderInfo h)=>(h.Position.X-rack.Position.X)*Math.Cos(angle)-(h.Position.Z-rack.Position.Z)*Math.Sin(angle)-center;
-            var columns=section.GroupBy(h=>Math.Round(Width(h)/.01)).Where(g=>g.Count()>=2).OrderBy(g=>Math.Abs(g.Key)).ToArray();
-            if(columns.Length!=2||Math.Abs(columns[1].Key-columns[0].Key)>6)continue;
-            foreach(var h in columns[0])rackColumn[h.Id]=-1;
-            foreach(var h in columns[1])rackColumn[h.Id]=1;
-        }
-    }
-    bool ColumnAllows(string id,CableRole role)
-    {
-        if(role==CableRole.Any||!rackColumn.TryGetValue(id,out var column))return true;
-        return role==CableRole.Primary?column>0:column<0;
+
     }
     static double At(V3 p,int axis)=>axis==0?p.X:axis==1?p.Y:p.Z;
     void LearnRisers()
@@ -191,46 +174,6 @@ public sealed class HolderGraph
     bool FrameBypass(string a,string b)=>holders[a].Connector&&holders[b].Connector&&
         holders[a].SectionId==holders[b].SectionId&&regulatedClipSections.Contains(holders[a].SectionId);
     public static bool IsSan(DeviceInfo d)=>d.Kind is "storagebox" or "storageswitch" or "hba";
-    readonly Dictionary<string,int> copperSide=new();
-    // Sign of the holder across the rack front: -1 one side frame, +1 the other.
-    int Side(string rackId,V3 p)
-    {
-        var lateral=Lateral(rackId,p);
-        return lateral<RackCenter(rackId)?-1:1;
-    }
-    double Lateral(string rackId,V3 p)
-    {
-        var r=world.Racks.First(x=>x.Id==rackId);var yaw=r.Yaw*Math.PI/180;
-        return (p.X-r.Position.X)*Math.Cos(yaw)-(p.Z-r.Position.Z)*Math.Sin(yaw);
-    }
-    readonly Dictionary<string,double> rackCenter=new();
-    // The rack pivot need not be its centre: use the middle of its own hooks.
-    double RackCenter(string rackId)
-    {
-        lock(rackCenter)
-        {
-            if(rackCenter.TryGetValue(rackId,out var c))return c;
-            var l=holders.Values.Where(h=>h.RackId==rackId).Select(h=>Lateral(rackId,h.Position)).ToArray();
-            return rackCenter[rackId]=l.Length==0||l.Max()-l.Min()<.3?0:(l.Min()+l.Max())/2;
-        }
-    }
-    int CopperSide(string rackId)
-    {
-        lock(copperSide)
-        {
-            if(copperSide.TryGetValue(rackId,out var known))return known;
-            var votes=world.Wires.Where(w=>w.Medium==Medium.UTP).SelectMany(w=>w.Holders).Where(h=>holders.TryGetValue(h,out var hi)&&hi.RackId==rackId)
-                .Sum(h=>Side(rackId,holders[h].Position));
-            if(votes!=0)return copperSide[rackId]=Math.Sign(votes);
-            var center=RackCenter(rackId);
-            var switchIds=world.Devices.Where(d=>d.RackId==rackId&&d.Kind=="switch").Select(d=>d.Id).ToHashSet();
-            var portBias=world.Ports.Where(p=>switchIds.Contains(p.DeviceId)&&p.Medium==Medium.UTP).Sum(p=>Lateral(rackId,p.Position)-center);
-            if(Math.Abs(portBias)>.01)return copperSide[rackId]=Math.Sign(portBias);
-            var sanSwitchIds=world.Devices.Where(d=>d.RackId==rackId&&d.Kind=="storageswitch").Select(d=>d.Id).ToHashSet();
-            var sanBias=world.Ports.Where(p=>sanSwitchIds.Contains(p.DeviceId)).Sum(p=>Lateral(rackId,p.Position)-center);
-            return copperSide[rackId]=Math.Abs(sanBias)>.01?Math.Sign(sanBias):0;
-        }
-    }
     public string[] Find(PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,Medium medium,bool customer,ExistingWire? reference,string[]? via=null,bool exact=false,CableRole role=CableRole.Any)
     {
         HashSet<string>? guide=null;
@@ -241,37 +184,13 @@ public sealed class HolderGraph
         }
         var otherSide=(guide==null?lanes:Array.Empty<LaneInfo>()).Where(l=>
             (rules.GetValueOrDefault(l.Id)??rules.GetValueOrDefault(l.SectionId))?.SameSide==true&&!OnRackSide(l,da,db)).Select(l=>l.Id).ToHashSet();
-        // SAN cables stay inside their rack (never the overhead ring) and use
-        // the rack side opposite to the copper already laid there.
         if(IsSan(da)!=IsSan(db))throw new InvalidOperationException("SAN ports can only connect to other SAN ports.");
         var sanRack=IsSan(da)?(da.RackId!=null&&da.RackId==db.RackId?da.RackId:throw new InvalidOperationException("SAN cables are planned only inside one rack.")):null;
-        var sanSide=sanRack==null?0:-CopperSide(sanRack);
-        // The topmost clip row on that side sits beside the top equipment; SAN
-        // cables start from the second row down.
-        var sanTop=sanRack==null?double.PositiveInfinity:holders.Values.Where(h=>h.RackId==sanRack&&!h.Connector&&(sanSide==0||Side(sanRack,h.Position)==sanSide)).Select(h=>h.Position.Y).DefaultIfEmpty(double.PositiveInfinity).Max();
-        // Storage box <-> storage switch links are short jumpers between
-        // neighbouring units: they pass through the topmost copper-side rings
-        // (inner column for Primary / fabric A, outer column for Backup / fabric B).
-        var boxLink=sanRack!=null&&(da.Kind=="storagebox"&&db.Kind=="storageswitch"||da.Kind=="storageswitch"&&db.Kind=="storagebox");
-        var copper=boxLink?CopperSide(sanRack!):0;
-        string? boxRing=null;
-        if(boxLink)
-        {
-            var boxCandidates=holders.Values.Where(h=>h.RackId==sanRack&&!h.Connector&&(copper==0||Side(sanRack!,h.Position)==copper)).ToArray();
-            if(boxCandidates.Length>0)
-            {
-                var topRow=boxCandidates.Max(h=>Math.Round(h.Position.Y/.02));
-                var topRings=boxCandidates.Where(h=>Math.Round(h.Position.Y/.02)==topRow);
-                var center=RackCenter(sanRack!);
-                boxRing=(role==CableRole.Primary
-                    ?topRings.OrderBy(h=>Math.Abs(Lateral(sanRack!,h.Position)-center))
-                    :topRings.OrderByDescending(h=>Math.Abs(Lateral(sanRack!,h.Position)-center))).First().Id;
-            }
-        }
-        if(boxLink&&boxRing==null)throw new InvalidOperationException("No rack-side ring for the storage box link.");
-        bool SanAllows(string id)=>sanRack==null||(exact&&holders[id].RackId==sanRack)||(boxLink?id==boxRing:
-            holders[id].RackId==sanRack&&(sanSide==0||Side(sanRack,holders[id].Position)==sanSide)&&holders[id].Position.Y<sanTop-.05);
-        bool Permitted(string id)=>SanAllows(id)&&(guide!=null?guide.Contains(id):sanRack==null||boxLink||ColumnAllows(id,role))&&Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
+        if(sanRack!=null&&medium!=Medium.FC)throw new InvalidOperationException("SAN connections require FC cable.");
+        HashSet<string>? sanGuide=null;
+        if(sanRack!=null&&!exact&&!sanGuides.TryGetValue((sanRack,role),out sanGuide))sanGuides[(sanRack,role)]=sanGuide=SanRack.Guide(world,sanRack,role);
+        bool Permitted(string id)=>(sanRack==null||holders[id].RackId==sanRack&&(sanGuide==null||sanGuide.Contains(id)))&&
+            (guide==null||guide.Contains(id))&&Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
         bool RegulatedClip(string id)=>laneByHolder.TryGetValue(id,out var lane)&&regulatedClipSections.Contains(holders[id].SectionId);
         var endpointRacks=world.Racks.Where(r=>r.Id==da.RackId||r.Id==db.RackId).ToArray();
         var needsClip=reference?.Holders.Any(RegulatedClip)==true||da.RackId!=db.RackId&&endpointRacks.Any(r=>
