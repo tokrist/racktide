@@ -1,6 +1,6 @@
 # Changelog
 
-## Console 1.2.0 (unreleased)
+## Console 1.2.0
 
 - Use the 1.2.x series for the Console SAN update, following the established first major release. Subsequent fixes in this series increment the patch number.
 - Accept 1.2.x snapshots in the Console UI and show the same version in its footer. The snapshot contract and data paths remain compatible; the already published 0.3.5 release is retained below.
