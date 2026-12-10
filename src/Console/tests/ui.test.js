@@ -28,7 +28,7 @@ test('compact rack overview wraps large networks without overlapping equipment o
     assert.deepEqual(graph.edges.flatMap(e=>e.links.map(l=>l.id)).sort((a,b)=>a-b),raw.links.map(l=>l.id).sort((a,b)=>a-b));
   }
 });
-test('patch releases retain snapshot compatibility',()=>{for(const v of ['0.2.0','0.2.1','0.2.99','0.3.0'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.4.0',null,'0.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
+test('SAN 1.2 releases retain the existing snapshot contract',()=>{for(const v of ['0.2.0','0.2.1','0.2.99','0.3.0','1.2.0','1.2.1','1.2.99'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.4.0','1.1.0','1.3.0','2.0.0',null,'0.2.invalid','1.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
 
 test('allocation route resolves customer names, parallel cable media and live power independently of the preview',()=>{
   const allocation={customerId:0,path:[{id:'Base_1',name:'Base_1',incomingVlan:238,outgoingVlan:238},{id:'r',name:'old router',incomingVlan:238,outgoingVlan:500},{id:'s',name:'Server',incomingVlan:500,outgoingVlan:500}]};

@@ -19,3 +19,7 @@ Keep Console and Swap independently installable. CableFlow 3 requires Console 0.
 Fixes should describe the trigger, observed result and intended result. Add a regression check when it can catch the bug meaningfully. Run checks appropriate to the changed code. For game writes, test on a backed-up save and restore temporary assignments, policies, power and payment state.
 
 Submit a focused pull request with validation evidence and known limitations. Update `CHANGELOG.md`, the affected mod version and `mods.json` together. Maintainers review before merge; the CI token has read-only repository permissions.
+
+## Release versions
+
+Console's SAN update uses version **1.2.0**, with follow-up fixes numbered **1.2.1**, **1.2.2** and so on. Its first major release is already established; keep new Console versions on the 1.x line. CableFlow and Swap have independent version numbers. Preserve published release tags and checksums when preparing the next release.
