@@ -6,7 +6,7 @@ public static class Domain
     public const int MaxVlan = 4094;
     // Data Center's native 10G copper port speed is 2.0 (stock and NextGenHardware).
     public static double Gbps(double nativeSpeed) => Math.Round(nativeSpeed * 5, 6);
-    public static string? CableMedium(int cableType) => cableType switch { 0 => "UTP", 1 => "Fibre", 2 => "QFibre", 3 => "FC", _ => null };
+    public static string? CableMedium(int cableType) => cableType switch { 0 => "UTP", 1 => "Fibre", 2 => "QFibre", _ => null };
     public static string? SfpMedium(int family) => family switch { 0 => "UTP", 2 => "Fibre", 3 => "QFibre", _ => null };
     public static bool NeedsPowerChange(bool current, bool broken, bool requested)
     {

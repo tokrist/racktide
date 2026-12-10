@@ -5,6 +5,18 @@ using System.Text.Json;
 namespace RackAutoCableFix.Wiring;
 
 public enum Medium { UTP, Fibre, QFibre, FC }
+public static class CableCatalog
+{
+    // Native SAN mode uses the ordinary type-1 fibre reel. FC is a distinct
+    // endpoint/route medium in our planner, not a fourth native reel prefab.
+    public static void RecordReel(Dictionary<Medium,double> prices,int nativeType,double length,double price)
+    {
+        if(nativeType is <0 or >2||length<=0||price<0||!double.IsFinite(length)||!double.IsFinite(price))return;
+        void Record(Medium medium)=>prices[medium]=Math.Min(prices.GetValueOrDefault(medium,double.PositiveInfinity),price/length);
+        Record((Medium)nativeType);
+        if(nativeType==1)Record(Medium.FC);
+    }
+}
 public enum CableRole { Any, Primary, Backup }
 public sealed record V3(double X, double Y, double Z)
 {

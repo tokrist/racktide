@@ -87,7 +87,7 @@ export function placeCableTooltip(anchor,size,bounds){
   const y=anchor.y+gap+size.height<=bounds.height-margin?anchor.y+gap:anchor.y-gap-size.height;
   return {x:Math.max(margin,Math.min(bounds.width-size.width-margin,x)),y:Math.max(margin,Math.min(bounds.height-size.height-margin,y))};
 }
-const color=l=>({UTP:'#6f9ac2',Fibre:'#bd92ed',QFibre:'#edb263'})[l.media]||'#9daab9';
+const color=l=>({UTP:'#6f9ac2',Fibre:'#bd92ed',QFibre:'#edb263',FC:'#76c9a0'})[l.media]||'#9daab9';
 const locationOf=n=>n.rackName?`${n.rackName} · U${n.u}${n.height>1?'–'+(n.u+n.height-1):''}`:n.handle?'Unracked':kindName(n.kind);
 const powerOf=n=>n.isRackSummary||['customer','internet','patchpanel'].includes(n.kind)?null:powerState(n);
 const nodeSubtitle=n=>n.isRackSummary?n.summaryLabel:n.ip||kindName(n.kind);

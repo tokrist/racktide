@@ -36,7 +36,7 @@ Check(Domain.Lifetime(15,100,false)=="warning","15% boundary");
 Check(Domain.Lifetime(10,100,false)=="warning","10% remains warning until expiry");
 Check(Domain.Lifetime(1,100,false)=="warning","One second remaining is not expired");
 Check(Domain.Lifetime(90,100,true)=="broken","Broken is a separate state");
-Check(Domain.CableMedium(0)=="UTP" && Domain.CableMedium(1)=="Fibre" && Domain.CableMedium(2)=="QFibre" && Domain.CableMedium(3)=="FC" && Domain.CableMedium(99)==null,"Native reel medium mapping includes FC as a separate SAN cable");
+Check(Domain.CableMedium(0)=="UTP" && Domain.CableMedium(1)=="Fibre" && Domain.CableMedium(2)=="QFibre" && Domain.CableMedium(3)==null && Domain.CableMedium(99)==null,"Native reels retain their three media; SAN endpoint metadata identifies FC separately");
 Check(Domain.CableIdentity(2,"a",1,"b",2)==Domain.CableIdentity(2,"b",2,"a",1),"Cable identity survives reversed endpoints");
 Check(Domain.CableIdentity(2,"a",1,"b",2)!=Domain.CableIdentity(2,"a",1,"c",2),"Cable history does not follow a reused ID to new endpoints");
 Check(Domain.Lifetime(0,100,false)=="critical","Expired is critical");

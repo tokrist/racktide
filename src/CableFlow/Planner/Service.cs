@@ -84,11 +84,9 @@ internal static class WiringService
             try{var saved=JsonSerializer.Deserialize<CablePreset[]>(File.ReadAllText(presetFile),Json)??throw new ArgumentException("Invalid preset file.");var valid=Array.Empty<CablePreset>();foreach(var item in saved)valid=PresetCatalog.Save(valid,item);presets=valid;}
             catch(Exception ex){MelonLogger.Warning("CableFlow presets were not loaded: "+ex.Message);}
         }
-        var fcPresets=PresetCatalog.WithFcDefaults(presets);
-        if(!fcPresets.SequenceEqual(presets))
-        {
-            var temporary=presetFile+".tmp";File.WriteAllText(temporary,JsonSerializer.Serialize(fcPresets,Json));File.Move(temporary,presetFile,true);presets=fcPresets;
-        }
+        // Defaults are materialized with the next explicit preset edit, just
+        // like a new installation; loading the planner does not rewrite files.
+        presets=PresetCatalog.WithFcDefaults(presets);
         RackPilot.CablingModule.Register(Handle);
         MelonLogger.Msg($"CableFlow is available in Console > Cabling ({hotkey}). Capture and preview do not alter game cabling.");
     }
@@ -356,7 +354,7 @@ internal static class WiringService
                             if(!lane&&!native.World.Sections.Any(s=>s.Id==key&&s.Overhead))throw new ArgumentException("Unknown overhead section or lane.");
                             var inherit=lane&&body.TryGetProperty("inherit",out var inherited)&&inherited.GetBoolean();
                             var rule=inherit?null:body.GetProperty("rule").Deserialize<SectionRule>(Json)??throw new ArgumentException("Invalid overhead rule.");
-                            if(rule!=null&&(!Enum.IsDefined(typeof(CableRole),rule.Role)||rule.Media==null||rule.Media.Length>3||rule.Media.Any(m=>!Enum.IsDefined(typeof(Medium),m))))throw new ArgumentException("Invalid medium.");
+                            if(rule!=null&&(!Enum.IsDefined(typeof(CableRole),rule.Role)||rule.Media==null||rule.Media.Length>Enum.GetValues<Medium>().Length||rule.Media.Any(m=>!Enum.IsDefined(typeof(Medium),m))))throw new ArgumentException("Invalid medium.");
                             var nextRules=new Dictionary<string,SectionRule>(rules);
                             if(inherit)nextRules.Remove(key);else nextRules[key]=rule!;
                             // Persist atomically before accepting the in-memory

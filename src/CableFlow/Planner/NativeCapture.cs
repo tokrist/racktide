@@ -267,8 +267,7 @@ internal sealed class NativeWorld
             if(kind==6)
             {
                 var spool=manager.GetCableSpinnerPrefab(item.itemID)?.GetComponent<CableSpinner>();
-                if(spool!=null&&spool.cableLenght>0&&spool.cableType is >=0 and <=3&&item.price>=0)
-                {var medium=(Medium)spool.cableType;cablePrices[medium]=Math.Min(cablePrices.GetValueOrDefault(medium,double.PositiveInfinity),item.price/spool.cableLenght);}
+                if(spool!=null)CableCatalog.RecordReel(cablePrices,spool.cableType,spool.cableLenght,item.price);
             }
             yield return 0;
         }

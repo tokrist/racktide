@@ -7,6 +7,13 @@ static class WiringChecks
     {
         var count=0;
         void Check(bool valid,string name){if(!valid)throw new Exception(name);count++;Console.WriteLine("PASS "+name);}
+        var reelPrices=new Dictionary<Medium,double>();
+        CableCatalog.RecordReel(reelPrices,0,100,200);CableCatalog.RecordReel(reelPrices,2,100,900);
+        Check(!reelPrices.ContainsKey(Medium.FC),"Copper and quad fibre reels cannot supply FC pricing");
+        CableCatalog.RecordReel(reelPrices,1,100,400);CableCatalog.RecordReel(reelPrices,1,200,600);
+        Check(reelPrices[Medium.FC]==3&&reelPrices[Medium.Fibre]==3,"Native type-1 fibre supplies the same cheapest reel price to Fibre and FC");
+        CableCatalog.RecordReel(reelPrices,3,100,1);CableCatalog.RecordReel(reelPrices,1,0,1);CableCatalog.RecordReel(reelPrices,1,100,-1);
+        Check(reelPrices[Medium.FC]==3&&reelPrices.Count==4,"Unknown native reel types and invalid prices do not create a cheap FC fallback");
         var rackA=new RackInfo("r1","R100",new(0,0,0));var rackB=new RackInfo("r2","R101",new(10,0,0));
         DeviceInfo Node(string id,string rack,string kind="switch")=>new(id,id,kind,kind=="server"?"Server":"Switch",rack,new(rack=="r1"?0:10,1,0));
         PortInfo Port(string id,string node,int index,double x,int cable=-1)=>new(id,node,index,Medium.Fibre,0,2,5,cable,new(x,1,0));
