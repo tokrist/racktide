@@ -94,6 +94,23 @@ internal static class NativeCommit
                 if(a.parentSwitch!=null&&!a.parentSwitch.isOn)a.parentSwitch.HandleNewCableWhileOff(id);
                 if(b.parentSwitch!=null&&!b.parentSwitch.isOn)b.parentSwitch.HandleNewCableWhileOff(id);
             }
+            // NativeCableState restores CablePositions.lastCompletedCableId before
+            // yielding, so WaypointInitializationSystem.OnUpdate will not pick up
+            // this cable on the next frame. Register it synchronously while the
+            // transient endpoint/speed/SAN fields on CablePositions are still set,
+            // so packet spawners, route evaluation and save serialization include it.
+            var waypoints=WaypointInitializationSystem.Instance;
+            var registeredCables=waypoints?.cables
+                ??throw new InvalidOperationException("The game cable registry is unavailable.");
+            // IL2CPP marshals a missing Nullable<CableInfo> as a null wrapper.
+            // Use the same dictionary check the game's update loop uses.
+            if(!registeredCables.ContainsKey(id))
+            {
+                waypoints!.CreateCableWithSpawners(id,positions);
+                waypoints.RequestRouteEvaluation();
+            }
+            if(!registeredCables.ContainsKey(id))
+                throw new InvalidOperationException("Cable route registration was not confirmed. Inspect the cable before retrying.");
             var actualLength=Math.Max(.01,cp.currentCableLength>0?cp.currentCableLength:CablePositions.GetPathLength(positions));
             var actualCost=Math.Min(wire.CableCost,actualLength*native.World.CablePrices[wire.Medium]);
             if(!native.World.Designer)player.UpdateCoin(-(float)actualCost,true,true);

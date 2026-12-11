@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-## Console 1.2.1 / CableFlow 3.3.0 (in development)
+## Console 1.2.1 / CableFlow 3.3.0
 
 The local suite passes 544 checks and all native builds have zero warnings/errors against Data Center 1.2.1. New detached cases cover FC-only editing, preserving saved preset colors, idempotent FC preset migration, right-side fabric separation for box/HBA links, rotated and mirrored cable faces, missing Secondary guides, rejecting direct-route bypasses and the designer snapshot/zero-cost distinction. A pointer-event test exercises 100 drag moves with one queued animation-frame paint, the final camera position and teardown cancellation.
 
@@ -16,6 +16,12 @@ A disposable copy of the complete current save was checked on Windows x64, Data 
 - The final native replay logged no errors. All 133 original save-file hashes and the file set stayed unchanged. The game was closed and the temporary isolation helper/configuration removed. Test saves, raw captures and the local third-party repair are not published.
 
 Early private fixture attempts needed corrected designer-shop references, rack instantiation and native item parenting/IDs. Those setup failures preceded the final replay and are not counted as successful mod tests. Co-op remains read-only. Logical SAN storage allocation/throughput was not exercised with the empty-disk designer fixture.
+
+The cable persistence regression was retested on a separate copy of the current single-player save. The initial #47 patch failed on the first newly placed cable because IL2CPP returned a null wrapper for the missing cable. The corrected patch uses the game waypoint registry's membership check.
+
+- F10 disconnected and rebuilt 12 server links in one rack. The Console planner's review and apply flow rebuilt another 12 in a second rack. Each new link registered once.
+- After a named save, full game exit and reload, all 24 new cables retained their native IDs, endpoints and waypoint counts. The CableFlow rescan found all 12 blue and all 12 black cables. The full set of 668 native cable IDs matched the pre-reload save.
+- All 12 tested servers returned to 12,000 IOPS each, matching their baseline. The persistence replay covered Ethernet server links. The 133 original save-related files matched their pre-test checksums, and the temporary test helper was removed.
 
 ## Console 0.3.5 / CableFlow 3.2.0 / PRs 41–44
 

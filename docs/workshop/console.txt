@@ -2,7 +2,7 @@
 Manage your Data Center from a local web window.
 
 [list]
-[*]Rack floor plan and equipment positions.
+[*]Draggable rack floor plan and equipment positions. The live overview excludes the Designer Room rack.
 [*]Draggable topology with expandable rack groups, rack focus, cable types and bandwidth.
 [*]Power controls and EOL countdowns.
 [*]Customer assignment, free or manual IP addresses.

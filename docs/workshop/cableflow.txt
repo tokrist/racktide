@@ -3,17 +3,17 @@ Plan and build physical cables inside RackTide Console.
 
 [list]
 [*]Floor filters for multi-floor saves, manual Rescan, and saved server wiring order.
-[*]Local SAN rack wiring for storage boxes, two storage switches and server HBA cards; configurable Alt+F10 shortcut.
+[*]FC SAN rack wiring for storage boxes, storage switches and server HBA cards. Primary and Secondary use separate right-side guides. The shortcut defaults to Alt+F10.
 [*]One physical map for rack wiring and overhead pieces. Select a rack to copy its wiring or connect ports.
 [*]Select devices and physical ports for custom connections.
 [*]Choose distribution switches and preserve parallel connections.
 [*]Drag and zoom maps; mark ordered cable-route waypoints.
-[*]Save UTP, Fibre and QFibre presets with color and Primary/Backup roles.
+[*]Save UTP, Fibre, QFibre and FC presets with color and Primary/Backup roles.
 [*]Zoom to numbered parallel lanes; choose media, Customer/Non-customer leads and Shared/Primary/Backup reservations.
 [/list]
 
 [h2]Use[/h2]
-Load a single-player save and choose [b]Console → Cabling[/b], or press [b]F9[/b]. Review routes, modules and maximum price, then apply. Stop keeps completed cables and cancels remaining work. Save in the game to persist them. Co-op and designer-room placement are disabled.
+Load a single-player save and choose [b]Console → Cabling[/b], or press [b]F9[/b]. Review routes, modules and maximum price, then apply. Stop keeps completed cables and cancels remaining work. Save in the game to persist the cables. The Designer Room has its own cabling workspace with free placement. Co-op is read-only.
 
 [h2]Install and upgrade[/h2]
 [b]Requires RackTide Console 0.3 or newer[/b], Windows x64 and MelonLoader 0.7.3. Tested with Data Center 1.2.1 / Unity 6000.6.10. The stock MelonLoader 0.7.3 generator needs the separate [url=https://github.com/tokrist/racktide/releases/tag/cableflow-v3.1.2]Loader Compatibility repair[/url] before this game version can load mods. Apply it once with the game closed; Workshop updates only the mod files. Subscribe to both items. Close the game and merge each item's Mods directory into the game folder, or use your existing Workshop sync tool.

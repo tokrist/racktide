@@ -1,11 +1,12 @@
 # Changelog
 
-## Console 1.2.1 / CableFlow 3.3.0 (unreleased)
+## Console 1.2.1 / CableFlow 3.3.0
 
 - Enable isolated Designer Room cabling with free placement, real designer cable registration and room-change validation. Exclude the designer rack/equipment from Console's live data-centre inventory; identify it by its native mount rather than its label.
 - Separate FC from optical Ethernet Fibre in capture, presets, cable editing and topology. Route automatic box/HBA SAN links on the right frame, with Primary on the inner/left column and Secondary on the outer/right column. Preserve existing Ethernet presets and their colors.
 - Reject automatic cabling while holding an item, including mismatched native hand flags used by inventory mods. Recheck before each native write and restore transient cable-placement state before yielding.
 - Plan SAN shortcuts/previews from the selected rack, cache its fabric guide choices, batch floor-plan paint to animation frames and defer live rack DOM changes during dragging.
+- Register newly placed cables with the game's waypoint system before restoring transient placement state. This restores routing, packet spawners and save persistence for cables placed with F10 or the Console planner.
 
 ## Console 1.2.0
 
