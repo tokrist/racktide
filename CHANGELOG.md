@@ -1,5 +1,9 @@
 # Changelog
 
+## CableFlow 3.3.1
+
+- Connect multiple storage boxes automatically in one SAN rack. When ports are limited, connect each device once before adding a second fabric link. Preview the reduced plan and retain existing cables.
+
 ## Console 1.2.1 / CableFlow 3.3.0
 
 - Enable isolated Designer Room cabling with free placement, real designer cable registration and room-change validation. Exclude the designer rack/equipment from Console's live data-centre inventory; identify it by its native mount rather than its label.
