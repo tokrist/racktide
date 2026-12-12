@@ -311,7 +311,7 @@ static class WiringChecks
             var sWorld=world with{Racks=new[]{rackS},Devices=devs,Ports=ports.ToArray(),Holders=sanHolders.ToArray(),
                 Sections=new[]{new SectionInfo("cu-side","Copper side",new(29.68,2,.1),false),new SectionInfo("san-side","SAN side",new(30.32,2,.1),false)},
                 Edges=Array.Empty<EdgeInfo>(),Wires=wires.ToArray(),Lanes=null,CablePrices=new(){{Medium.FC,2}}};
-            var add=SanRack.Connect(sWorld,"rs",sanPresets);
+            var add=SanRack.Connect(sWorld,"rs",sanPresets).Wires;
             var targets=add.Select(r=>r.B).ToHashSet();
             Check(add.Length==4&&targets.SetEquals(new[]{"swA:5","swA:4","swB:5","swB:4"}),"New HBA servers take the free storage switch ports, never ports already cabled");
             Check(add.Single(r=>r.A=="n1:0").B=="swA:5"&&add.Single(r=>r.A=="n2:1").B=="swB:4","Free SAN ports are handed out top to bottom from the last free port down");
@@ -333,13 +333,13 @@ static class WiringChecks
                 Ports=first.Ports.Concat(Enumerable.Range(0,4).Select(i=>P("box-2",i,y:2.3))).ToArray()
             };
             var twoFresh=AddSecondBox(freshBoxWorld);
-            var freshRequests=SanRack.Connect(twoFresh,"rs",sanPresets);
+            var freshRequests=SanRack.Connect(twoFresh,"rs",sanPresets).Wires;
             Check(freshRequests.Length==12&&freshRequests.Select(r=>r.B).Distinct().Count()==12&&
                 freshRequests.Single(r=>r.A=="box:0").B=="swA:0"&&freshRequests.Single(r=>r.A=="box-2:0").B=="swA:2"&&
                 freshRequests.Single(r=>r.A=="box-2:2").B=="swB:2",
                 "Two storage boxes use distinct low ports on both fabrics, starting with the upper box");
             var addBoxWorld=AddSecondBox(sWorld);
-            var addBox=SanRack.Connect(addBoxWorld,"rs",sanPresets);
+            var addBox=SanRack.Connect(addBoxWorld,"rs",sanPresets).Wires;
             var addBoxPlan=Planner.Build(addBoxWorld,new Dictionary<string,SectionRule>(),addBox,sanPresets);
             Check(addBoxPlan.CanApply&&addBoxPlan.Wires.Length==8&&addBox.All(r=>!r.A.StartsWith("box:"))&&
                 addBox.Select(r=>r.B).ToHashSet().SetEquals(new[]{"swA:2","swA:3","swA:4","swA:5","swB:2","swB:3","swB:4","swB:5"})&&
@@ -349,7 +349,7 @@ static class WiringChecks
             {
                 Ports=addBoxWorld.Ports.Where(p=>p.DeviceId!="n2").Select(p=>p.Id=="swA:2"?p with{CableId=999}:p).ToArray()
             };
-            var sparseRequests=SanRack.Connect(sparseBox,"rs",sanPresets);
+            var sparseRequests=SanRack.Connect(sparseBox,"rs",sanPresets).Wires;
             Check(sparseRequests.Single(r=>r.A=="box-2:0").B=="swA:3"&&
                 sparseRequests.Single(r=>r.A=="box-2:1").B=="swA:4"&&sparseRequests.Single(r=>r.A=="n1:0").B=="swA:5",
                 "An already occupied low port is skipped when extending a wired SAN rack");
@@ -357,17 +357,35 @@ static class WiringChecks
             {
                 Ports=addBoxWorld.Ports.Select(p=>p.DeviceId=="swB"&&p.Index is 2 or 3 or 4?p with{CableId=999}:p).ToArray()
             };
-            var insufficientBackup=false;
-            try{SanRack.Connect(fullBackup,"rs",sanPresets);}
-            catch(InvalidOperationException e){insufficientBackup=e.Message=="No free port on swB for box-2.";}
-            Check(insufficientBackup,"A full secondary fabric rejects the plan and names the switch and second storage box");
             var fullSan=sWorld with{Ports=sWorld.Ports.Select(p=>p.DeviceId=="swA"&&p.Index is 2 or 3 or 4 or 5?p with{CableId=999}:p).ToArray()};
-            var noPort=false;try{SanRack.Connect(fullSan,"rs",sanPresets);}catch(InvalidOperationException e){noPort=e.Message.Contains("No free port");}
-            Check(noPort,"A full storage switch reports no free port instead of a collision");
+            var limitedHbas=SanRack.Connect(fullSan,"rs",sanPresets);
+            Check(limitedHbas.CapacityNote!=null&&limitedHbas.Wires.Select(r=>r.A).ToHashSet().SetEquals(new[]{"n1:1","n2:1"})&&
+                limitedHbas.Wires.All(r=>r.Role==CableRole.Backup),"With a full Primary switch each unwired HBA gets one Backup link");
+            var limitedBackup=SanRack.Connect(fullBackup,"rs",sanPresets);
+            Check(limitedBackup.CapacityNote!=null&&limitedBackup.Wires.Select(r=>r.A.Split(':')[0]).Distinct().Count()==3,
+                "A scarce fabric gives each unwired device a connection before a second fabric link");
+            var manyBoxes=Enumerable.Range(0,15).Select(i=>Dev("b"+i,"storagebox",2.5-i*.06)).ToArray();
+            var denseSan=sWorld with
+            {
+                Designer=true,Devices=devs.Take(2).Concat(manyBoxes).ToArray(),Wires=Array.Empty<ExistingWire>(),
+                Ports=manyBoxes.SelectMany(d=>Enumerable.Range(0,8).Select(i=>P(d.Id,i,y:d.Position.Y)))
+                    .Concat(Enumerable.Range(0,16).SelectMany(i=>new[]{P("swA",i,y:3),P("swB",i,y:2.9)})).ToArray()
+            };
+            var dense=SanRack.Connect(denseSan,"rs",sanPresets);
+            Check(dense.CapacityNote?.Contains("90 FC ports")==true&&dense.Wires.Length==30&&
+                dense.Wires.GroupBy(w=>w.A.Split(':')[0]).All(g=>g.Count()==2&&g.Any(w=>w.Role==CableRole.Primary)&&g.Any(w=>w.Role==CableRole.Backup))&&
+                !dense.Wires.Any(w=>w.B.EndsWith(":15")),
+                "Fifteen eight-port boxes on two sixteen-port fabrics receive one link per fabric and leave the last switch port free");
+            var wiredPorts=dense.Wires.SelectMany(w=>new[]{w.A,w.B}).ToHashSet();
+            var alreadyReduced=denseSan with{Ports=denseSan.Ports.Select(p=>wiredPorts.Contains(p.Id)?p with{CableId=500}:p).ToArray()};
+            var preservesReduced=false;
+            try{SanRack.Connect(alreadyReduced,"rs",sanPresets,allowEmpty:true);}
+            catch(InvalidOperationException e){preservesReduced=e.Message.Contains("No additional SAN cables");}
+            Check(preservesReduced,"Running the SAN toggle again does not treat a reduced plan as fully wired and disconnect it");
             var san=SanRack.Connections(sWorld,"rs");
             Check(san.Length==8&&san.All(w=>w.Id is 100 or 101 or 110 or 111 or 200 or 201 or 210 or 211),"SAN disconnect lists box and HBA cables to the storage switches in the rack");
             var wiredSan=sWorld with{Ports=sWorld.Ports.Select(p=>p.DeviceId is "n1" or "n2"?p with{CableId=300}:p).ToArray()};
-            Check(SanRack.Connect(wiredSan,"rs",sanPresets,allowEmpty:true).Length==0,"SAN toggle receives an empty request list when all SAN ports are already wired");
+            Check(SanRack.Connect(wiredSan,"rs",sanPresets,allowEmpty:true).Wires.Length==0,"SAN toggle receives an empty request list when all SAN ports are already wired");
             var altF10=ShortcutSpec.Parse("Alt+F10",new(ShortcutModifiers.None,"None"));
             Check(altF10.Modifiers==ShortcutModifiers.Alt&&altF10.KeyName=="F10"&&altF10.Display=="Alt+F10"&&altF10.Matches(ShortcutModifiers.Alt)&&!altF10.Matches(ShortcutModifiers.None),"Alt+F10 parses cleanly and does not trigger without Alt");
             var shiftF10=ShortcutSpec.Parse("Shift+F10",altF10);
@@ -404,7 +422,7 @@ static class WiringChecks
             var rsoWorld=world with{Racks=new[]{offPivotRack},Devices=rsoDevs,Ports=rsoPorts,Holders=rsoHolders,
                 Sections=new[]{new SectionInfo("l-side","Left",new(40.01,1.7,.1),false),new SectionInfo("r-side","Right",new(40.65,1.7,.1),false)},
                 Wires=Array.Empty<ExistingWire>(),Edges=Array.Empty<EdgeInfo>(),Lanes=null,CablePrices=new(){{Medium.FC,2}}};
-            var emptyCopperSan=Planner.Build(rsoWorld,new Dictionary<string,SectionRule>(),SanRack.Connect(rsoWorld,"rso",sanPresets),sanPresets);
+            var emptyCopperSan=Planner.Build(rsoWorld,new Dictionary<string,SectionRule>(),SanRack.Connect(rsoWorld,"rso",sanPresets).Wires,sanPresets);
             Check(emptyCopperSan.CanApply&&emptyCopperSan.Wires.Length==4,"SAN plan routes cleanly even before any copper cables are laid");
             Check(emptyCopperSan.Wires.Single(w=>w.A=="sbox:0").Holders.All(h=>h.StartsWith("r-in-"))&&
                 emptyCopperSan.Wires.Single(w=>w.A=="sbox:1").Holders.All(h=>h.StartsWith("r-out-")),"Box jumpers keep Primary and Secondary on the right even with an off-centre rack pivot");
@@ -416,7 +434,7 @@ static class WiringChecks
             {
                 V3 Rotate(V3 p){var a=yaw*Math.PI/180;var x=p.X-40;return new(40+x*Math.Cos(a)+p.Z*Math.Sin(a),p.Y,-x*Math.Sin(a)+p.Z*Math.Cos(a));}
                 var sanTurned=rsoWorld with{Racks=new[]{offPivotRack with{Yaw=yaw}},Devices=rsoDevs.Select(d=>d with{Position=Rotate(d.Position)}).ToArray(),Ports=rsoPorts.Select(p=>p with{Position=Rotate(p.Position)}).ToArray(),Holders=rsoHolders.Select(h=>h with{Position=Rotate(h.Position)}).ToArray()};
-                var plan=Planner.Build(sanTurned,new Dictionary<string,SectionRule>(),SanRack.Connect(sanTurned,"rso",sanPresets),sanPresets);
+                var plan=Planner.Build(sanTurned,new Dictionary<string,SectionRule>(),SanRack.Connect(sanTurned,"rso",sanPresets).Wires,sanPresets);
                 Check(plan.CanApply&&plan.Wires.Where(w=>w.Role==CableRole.Primary).All(w=>w.Holders.All(h=>h.StartsWith("r-in-")))&&plan.Wires.Where(w=>w.Role==CableRole.Backup).All(w=>w.Holders.All(h=>h.StartsWith("r-out-"))),"SAN guide directions follow rack rotation "+yaw);
             }
             var frontFace=rsoWorld with{Ports=rsoPorts.Select(p=>p with{Position=p.Position with{Z=.3}}).ToArray()};
@@ -428,7 +446,7 @@ static class WiringChecks
             var wrongMedium=Planner.Build(rsoWorld,new Dictionary<string,SectionRule>(),new[]{new WireRequest("shba:0","sswA:1",Color:"#00FF00",Medium:Medium.Fibre)},sanPresets);
             Check(!wrongMedium.CanApply,"Ordinary optical Ethernet fibre cannot be selected for FC-only SAN sockets");
             var designer=rsoWorld with{Designer=true,CablePrices=new(){{Medium.FC,0}}};
-            var designerPlan=Planner.Build(designer,new Dictionary<string,SectionRule>(),SanRack.Connect(designer,"rso",sanPresets),sanPresets);
+            var designerPlan=Planner.Build(designer,new Dictionary<string,SectionRule>(),SanRack.Connect(designer,"rso",sanPresets).Wires,sanPresets);
             Check(designerPlan.CanApply&&designerPlan.Cost==0&&designer.Fingerprint()!=rsoWorld.Fingerprint(),"Designer previews are free and cannot reuse a live-room snapshot hash");
             var legacy=new[]{new CablePreset("fiber-primary","FIBER Primary",Medium.Fibre,"#112233",CableRole.Primary),new CablePreset("fiber-backup","FIBER Backup",Medium.Fibre,"#445566",CableRole.Backup)};
             var upgraded=PresetCatalog.WithFcDefaults(legacy);

@@ -36,6 +36,12 @@ public readonly record struct ShortcutSpec(ShortcutModifiers Modifiers,string Ke
 // Boxes take free ports from the low end of each switch; HBAs take the high end.
 public static class SanRack
 {
+    public sealed record ConnectionPlan(WireRequest[] Wires,string? CapacityNote);
+    sealed record DevicePorts(PortInfo[][] ByFabric,bool FromHighEnd)
+    {
+        public IEnumerable<PortInfo> All => ByFabric.SelectMany(p=>p);
+    }
+
     static bool SanKind(string kind)=>kind is "storagebox" or "storageswitch" or "hba";
     // Right is viewed from the equipment's cable face. Use real port depth,
     // rather than the rack pivot or a fixed world axis, for rotated/modded racks.
@@ -64,7 +70,7 @@ public static class SanRack
         bool ToSwitch(string a,string b)=>devices[ports[b].DeviceId].Kind=="storageswitch"&&devices[ports[a].DeviceId].Kind!="storageswitch";
         return world.Wires.Where(w=>Local(w.A)&&Local(w.B)&&(ToSwitch(w.A,w.B)||ToSwitch(w.B,w.A))).ToArray();
     }
-    public static WireRequest[] Connect(WorldInfo world,string rack,IReadOnlyList<CablePreset> presets,bool allowEmpty=false)
+    public static ConnectionPlan Connect(WorldInfo world,string rack,IReadOnlyList<CablePreset> presets,bool allowEmpty=false)
     {
         if(!world.Racks.Any(r=>r.Id==rack))throw new ArgumentException("Select a placed rack.");
         var inRack=world.Devices.Where(d=>d.RackId==rack).ToArray();
@@ -75,31 +81,68 @@ public static class SanRack
         var portsByDevice=world.Ports.ToLookup(p=>p.DeviceId);
         PortInfo[] Ports(DeviceInfo d)=>portsByDevice[d.Id].OrderBy(p=>p.Index).ToArray();
         var free=switches.Select(d=>new LinkedList<PortInfo>(Ports(d).Where(p=>p.CableId<0))).ToArray();
+        var devices=boxes.Select(box=>
+        {
+            var ports=Ports(box);var half=ports.Length/2;
+            return new DevicePorts(new[]{ports[..half],ports[half..]},false);
+        }).Concat(hbas.Select(hba=>
+        {
+            var ports=Ports(hba);
+            return new DevicePorts(new[]{ports.Take(1).ToArray(),ports.Skip(1).Take(1).ToArray()},true);
+        })).ToArray();
+        var needed=Enumerable.Range(0,2).Select(side=>devices.Sum(d=>d.ByFabric[side].Count(p=>p.CableId<0))).ToArray();
+        var remaining=free.Select(p=>p.Count).ToArray();
+        var selected=new HashSet<string>();
+        string? note=null;
+        if(needed[0]<=remaining[0]&&needed[1]<=remaining[1])
+        {
+            selected.UnionWith(devices.SelectMany(d=>d.All).Where(p=>p.CableId<0).Select(p=>p.Id));
+        }
+        else
+        {
+            bool Covered(PortInfo port)=>port.CableId>=0||selected.Contains(port.Id);
+            void Reserve(DevicePorts device,int side)
+            {
+                if(remaining[side]==0)return;
+                var port=device.ByFabric[side].FirstOrDefault();
+                if(port==null||device.ByFabric[side].Any(Covered))return;
+                selected.Add(port.Id);
+                remaining[side]--;
+            }
+            // Give unwired devices their first connection before using switch
+            // ports for redundancy. Devices with only one fabric get priority.
+            foreach(var device in devices.OrderBy(d=>d.ByFabric.Count(f=>f.Length>0)))
+            {
+                if(device.All.Any(Covered))continue;
+                var side=remaining[0]>=remaining[1]?0:1;
+                Reserve(device,side);
+                if(!device.All.Any(Covered))Reserve(device,1-side);
+            }
+            foreach(var device in devices)
+                for(var side=0;side<2;side++)Reserve(device,side);
+            var disconnected=devices.Count(d=>d.All.Any()&&!d.All.Any(Covered));
+            note=$"Limited FC switch capacity. {needed.Sum()-selected.Count} FC ports will remain unwired.";
+            if(disconnected>0)note+=$" Devices without any SAN link: {disconnected}.";
+        }
+        if(selected.Count==0)
+        {
+            if(note!=null)throw new InvalidOperationException("No additional SAN cables fit the reduced plan. "+note);
+            if(!allowEmpty)throw new InvalidOperationException("Nothing to connect: the SAN ports in this rack are already cabled.");
+        }
         CablePreset Preset(CableRole role)=>presets.FirstOrDefault(p=>p.Medium==Medium.FC&&p.Role==role)??throw new InvalidOperationException("Create a "+role+" preset for FC first.");
-        var result=new List<WireRequest>();
-        void Wire(DeviceInfo device,PortInfo source,int side,bool fromHighEnd)
+        var result=new List<WireRequest>(selected.Count);
+        foreach(var device in devices)
+        for(var side=0;side<2;side++)
         {
-            if(source.CableId>=0)return;
-            var available=free[side];
-            var target=fromHighEnd?available.Last:available.First;
-            if(target==null)throw new InvalidOperationException($"No free port on {switches[side].Name} for {device.Name}.");
-            available.Remove(target);
             var role=side==0?CableRole.Primary:CableRole.Backup;
-            result.Add(new(source.Id,target.Value.Id,Color:Preset(role).Color,Medium:Medium.FC,Role:role));
+            var available=free[side];
+            foreach(var source in device.ByFabric[side].Where(p=>selected.Contains(p.Id)))
+            {
+                var target=(device.FromHighEnd?available.Last:available.First)!;
+                available.Remove(target);
+                result.Add(new(source.Id,target.Value.Id,Color:Preset(role).Color,Medium:Medium.FC,Role:role));
+            }
         }
-        foreach(var box in boxes)
-        {
-            var boxPorts=Ports(box);
-            for(var i=0;i<boxPorts.Length;i++)
-                Wire(box,boxPorts[i],i<boxPorts.Length/2?0:1,fromHighEnd:false);
-        }
-        foreach(var hba in hbas)
-        {
-            var hp=Ports(hba);
-            for(var side=0;side<2&&side<hp.Length;side++)
-                Wire(hba,hp[side],side,fromHighEnd:true);
-        }
-        if(result.Count==0&&!allowEmpty)throw new InvalidOperationException("Nothing to connect: the SAN ports in this rack are already cabled.");
-        return result.ToArray();
+        return new(result.ToArray(),note);
     }
 }

@@ -42,7 +42,7 @@ function renderDraft(){
 }
 function renderPlan(){
   const p=state.plan;if(!p&&state.busy){window.CableFlowWorkspace?.showPlan();return;}$('#plan').hidden=!p;if(!p){drawMap($('#route-map'),false);window.CableFlowWorkspace?.showPlan();return;}
-  $('#plan-summary').textContent=`${p.wires.length} cables · ${p.skipped.length} existing connections skipped`;
+  $('#plan-summary').textContent=`${p.wires.length} cables · ${p.skipped.length} existing connections skipped`+(p.capacityNote?` · ${p.capacityNote}`:'');
   $('#plan-cost').textContent=world?.designer?'Designer · no charge':'$'+p.cost.toFixed(2);
   const rows=CableFlowReview.rows(p);
   $('#plan-errors').textContent=p.errors.length?`${p.errors.length} connection${p.errors.length===1?' needs':'s need'} changes. Edit the cable or route below.`:'';

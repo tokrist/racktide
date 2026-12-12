@@ -201,9 +201,15 @@ internal static class WiringService
         reusedCapture=!san&&action!="disconnect"&&next!=null&&next.CanReuse();
         if(next==null||!reusedCapture){next=new NativeWorld();status="Reading rack cabling…";foreach(var step in next.Capture(rack))yield return step;rackNative=next;}
         var savedRules=new Dictionary<string,SectionRule>(rules);var savedPresets=presets.ToArray();var order=bottomUp;
-        var task=action=="disconnect"?Task.FromResult(Array.Empty<WireRequest>()):san?Task.Run(()=>SanRack.Connect(next.World,rack,savedPresets,allowEmpty:action=="toggle")):Task.Run(()=>ServerRack.Connect(next.World,rack,savedPresets,order));
+        var task=Task.Run(()=>
+        {
+            if(action=="disconnect")return (Wires:Array.Empty<WireRequest>(),CapacityNote:(string?)null);
+            if(!san)return (Wires:ServerRack.Connect(next.World,rack,savedPresets,order),CapacityNote:(string?)null);
+            var connections=SanRack.Connect(next.World,rack,savedPresets,allowEmpty:action=="toggle");
+            return (connections.Wires,connections.CapacityNote);
+        });
         oneAtATime=true;while(!task.IsCompleted)yield return 0;oneAtATime=false;
-        var requested=task.GetAwaiter().GetResult();var remove=san?SanRack.Connections(next.World,rack):ServerRack.Connections(next.World,rack);var what=san?"SAN":"server";
+        var (requested,capacityNote)=task.GetAwaiter().GetResult();var remove=san?SanRack.Connections(next.World,rack):ServerRack.Connections(next.World,rack);var what=san?"SAN":"server";
         if(action=="disconnect"||action=="toggle"&&requested.Length==0&&remove.Length>0)
         {
             if(reusedCapture)
@@ -221,13 +227,16 @@ internal static class WiringService
             rackNative=null;native=null;revision++;serverRackMilliseconds=operation.ElapsedMilliseconds;yield break;
         }
         if(requested.Length==0)throw new InvalidOperationException(san?"No missing SAN connections in this rack.":"No missing compatible server connections in this rack.");
-        var building=Task.Run(()=>{var clock=Stopwatch.StartNew();var built=Planner.Build(next.World,savedRules,requested,savedPresets,()=>next.Graph(savedRules),next.Hash) with{RackScope=rack};return(built,clock.ElapsedMilliseconds);});
+        var building=Task.Run(()=>{var clock=Stopwatch.StartNew();var built=Planner.Build(next.World,savedRules,requested,savedPresets,()=>next.Graph(savedRules),next.Hash) with{RackScope=rack,CapacityNote=capacityNote};return(built,clock.ElapsedMilliseconds);});
         oneAtATime=true;status=$"Finding {what} cable routes…";while(!building.IsCompleted)yield return 0;oneAtATime=false;
         (plan,planMilliseconds)=building.GetAwaiter().GetResult();planId=Guid.NewGuid().ToString("N");expires=DateTime.UtcNow.AddSeconds(90);status=$"Review the {what} wiring plan.";
         if(action=="toggle")
         {
             if(!plan.CanApply)throw new InvalidOperationException(string.Join(" ",plan.Errors));
-            foreach(var step in Apply(planId))yield return step;Notice((san?"SAN cabling complete. ":"Server cabling complete. ")+NativeContext.Persistence);
+            foreach(var step in Apply(planId))yield return step;
+            var message=(san?"SAN cabling complete. ":"Server cabling complete. ")+NativeContext.Persistence;
+            if(capacityNote!=null)message+=" "+capacityNote;
+            Notice(message);
         }
         serverRackMilliseconds=operation.ElapsedMilliseconds;
     }
@@ -250,7 +259,7 @@ internal static class WiringService
         // therefore run outside the game's main thread.
         var task=Task.Run(()=>
         {
-            var requested=path=="/api/san-rack"?SanRack.Connect(captured.World,body.GetProperty("rack").GetString()??"",savedPresets):path=="/api/template"?Planner.FromRack(captured.World,body.Deserialize<TemplateRequest>(Json)??throw new ArgumentException("Invalid rack template."),order):
+            var requested=path=="/api/template"?Planner.FromRack(captured.World,body.Deserialize<TemplateRequest>(Json)??throw new ArgumentException("Invalid rack template."),order):
                 body.GetProperty("wires").Deserialize<WireRequest[]>(Json)??throw new ArgumentException("Invalid wiring request.");
             var clock=Stopwatch.StartNew();var built=Planner.Build(captured.World,savedRules,requested,savedPresets,()=>captured.Graph(savedRules),captured.Hash);return (built,clock.ElapsedMilliseconds);
         });
@@ -283,6 +292,7 @@ internal static class WiringService
         rackNative=null;
         native=null;revision++;
         status="Cabling complete. "+NativeContext.Persistence;
+        if(accepted.CapacityNote!=null)status+=" "+accepted.CapacityNote;
     }
     static object State(string? knownRevision)
     {

@@ -2,7 +2,7 @@
 
 ## CableFlow 3.3.1
 
-- Connect multiple storage boxes automatically in one SAN rack. Boxes take the lowest free ports on each fabric and HBAs take the highest. Existing cables remain in place.
+- Connect multiple storage boxes automatically in one SAN rack. When ports are limited, connect each device once before adding a second fabric link. Preview the reduced plan and retain existing cables.
 
 ## Console 1.2.1 / CableFlow 3.3.0
 
