@@ -31,10 +31,9 @@ public readonly record struct ShortcutSpec(ShortcutModifiers Modifiers,string Ke
     public bool Matches(ShortcutModifiers active)=>!IsNone&&active==Modifiers;
 }
 
-// SAN rack template: one storage box, two storage switches (upper = fabric A,
+// SAN rack template: storage boxes, two storage switches (upper = fabric A,
 // lower = fabric B) and servers with HBA cards, all inside one rack.
-// Box ports: first half -> A ports 1.., second half -> B ports 1..
-// Servers top to bottom: HBA port 1 -> A, port 2 -> B, from the last switch port down.
+// Boxes take free ports from the low end of each switch; HBAs take the high end.
 public static class SanRack
 {
     static bool SanKind(string kind)=>kind is "storagebox" or "storageswitch" or "hba";
@@ -69,45 +68,36 @@ public static class SanRack
     {
         if(!world.Racks.Any(r=>r.Id==rack))throw new ArgumentException("Select a placed rack.");
         var inRack=world.Devices.Where(d=>d.RackId==rack).ToArray();
-        var boxes=inRack.Where(d=>d.Kind=="storagebox").ToArray();
+        var boxes=inRack.Where(d=>d.Kind=="storagebox").OrderByDescending(d=>d.Position.Y).ThenBy(d=>d.Id,StringComparer.Ordinal).ToArray();
         var switches=inRack.Where(d=>d.Kind=="storageswitch").OrderByDescending(d=>d.Position.Y).ThenBy(d=>d.Id).ToArray();
         var hbas=inRack.Where(d=>d.Kind=="hba").OrderByDescending(d=>d.Position.Y).ThenBy(d=>d.Id).ToArray();
         if(switches.Length!=2)throw new ArgumentException("A SAN rack needs exactly two storage switches (found "+switches.Length+").");
-        if(boxes.Length>1)throw new ArgumentException("More than one storage box in this rack: connect the second one explicitly.");
-        PortInfo[] Ports(DeviceInfo d)=>world.Ports.Where(p=>p.DeviceId==d.Id).OrderBy(p=>p.Index).ToArray();
-        var fabric=switches.Select(Ports).ToArray();
+        var portsByDevice=world.Ports.ToLookup(p=>p.DeviceId);
+        PortInfo[] Ports(DeviceInfo d)=>portsByDevice[d.Id].OrderBy(p=>p.Index).ToArray();
+        var free=switches.Select(d=>new LinkedList<PortInfo>(Ports(d).Where(p=>p.CableId<0))).ToArray();
         CablePreset Preset(CableRole role)=>presets.FirstOrDefault(p=>p.Medium==Medium.FC&&p.Role==role)??throw new InvalidOperationException("Create a "+role+" preset for FC first.");
         var result=new List<WireRequest>();
-        void Wire(PortInfo source,PortInfo target,int side)
+        void Wire(DeviceInfo device,PortInfo source,int side,bool fromHighEnd)
         {
             if(source.CableId>=0)return;
-            if(target.CableId>=0)throw new InvalidOperationException($"{switches[side].Name} port {target.Index+1} is already in use; free it or connect explicitly.");
+            var available=free[side];
+            var target=fromHighEnd?available.Last:available.First;
+            if(target==null)throw new InvalidOperationException($"No free port on {switches[side].Name} for {device.Name}.");
+            available.Remove(target);
             var role=side==0?CableRole.Primary:CableRole.Backup;
-            result.Add(new(source.Id,target.Id,Color:Preset(role).Color,Medium:Medium.FC,Role:role));
+            result.Add(new(source.Id,target.Value.Id,Color:Preset(role).Color,Medium:Medium.FC,Role:role));
         }
-        if(boxes.Length==1)
+        foreach(var box in boxes)
         {
-            var bp=Ports(boxes[0]);var half=bp.Length/2;
-            for(var i=0;i<bp.Length;i++)
-            {
-                var side=i<half?0:1;var slot=i<half?i:i-half;
-                if(slot>=fabric[side].Length)throw new InvalidOperationException("Not enough storage switch ports for the box.");
-                Wire(bp[i],fabric[side][slot],side);
-            }
+            var boxPorts=Ports(box);
+            for(var i=0;i<boxPorts.Length;i++)
+                Wire(box,boxPorts[i],i<boxPorts.Length/2?0:1,fromHighEnd:false);
         }
-        // Each unwired HBA port takes the next free switch port from the last one down,
-        // so servers added later never collide with ports already cabled.
-        var reserved=boxes.Length==1?(Ports(boxes[0]).Length+1)/2:0;
-        var free=fabric.Select(f=>new Queue<PortInfo>(f.Where(p=>p.Index>=reserved&&p.CableId<0).OrderByDescending(p=>p.Index))).ToArray();
-        for(var k=0;k<hbas.Length;k++)
+        foreach(var hba in hbas)
         {
-            var hp=Ports(hbas[k]);
+            var hp=Ports(hba);
             for(var side=0;side<2&&side<hp.Length;side++)
-            {
-                if(hp[side].CableId>=0)continue;
-                if(free[side].Count==0)throw new InvalidOperationException($"No free port on {switches[side].Name} for {hbas[k].Name}.");
-                Wire(hp[side],free[side].Dequeue(),side);
-            }
+                Wire(hba,hp[side],side,fromHighEnd:true);
         }
         if(result.Count==0&&!allowEmpty)throw new InvalidOperationException("Nothing to connect: the SAN ports in this rack are already cabled.");
         return result.ToArray();

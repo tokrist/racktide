@@ -327,6 +327,40 @@ static class WiringChecks
                 new WireRequest("box:2","swB:0",Color:"#00AAFF",Medium:Medium.FC,Role:CableRole.Backup)},sanPresets);
             Check(boxPlan.CanApply&&boxPlan.Wires.Single(w=>w.A=="box:0").Holders.All(h=>h.StartsWith("san-in-"))&&
                 boxPlan.Wires.Single(w=>w.A=="box:2").Holders.All(h=>h.StartsWith("san-out-")),"Storage box links use the same separate right-side FC columns as HBAs");
+            WorldInfo AddSecondBox(WorldInfo first)=>first with
+            {
+                Devices=first.Devices.Prepend(Dev("box-2","storagebox",2.3)).ToArray(),
+                Ports=first.Ports.Concat(Enumerable.Range(0,4).Select(i=>P("box-2",i,y:2.3))).ToArray()
+            };
+            var twoFresh=AddSecondBox(freshBoxWorld);
+            var freshRequests=SanRack.Connect(twoFresh,"rs",sanPresets);
+            Check(freshRequests.Length==12&&freshRequests.Select(r=>r.B).Distinct().Count()==12&&
+                freshRequests.Single(r=>r.A=="box:0").B=="swA:0"&&freshRequests.Single(r=>r.A=="box-2:0").B=="swA:2"&&
+                freshRequests.Single(r=>r.A=="box-2:2").B=="swB:2",
+                "Two storage boxes use distinct low ports on both fabrics, starting with the upper box");
+            var addBoxWorld=AddSecondBox(sWorld);
+            var addBox=SanRack.Connect(addBoxWorld,"rs",sanPresets);
+            var addBoxPlan=Planner.Build(addBoxWorld,new Dictionary<string,SectionRule>(),addBox,sanPresets);
+            Check(addBoxPlan.CanApply&&addBoxPlan.Wires.Length==8&&addBox.All(r=>!r.A.StartsWith("box:"))&&
+                addBox.Select(r=>r.B).ToHashSet().SetEquals(new[]{"swA:2","swA:3","swA:4","swA:5","swB:2","swB:3","swB:4","swB:5"})&&
+                addBoxPlan.Wires.All(w=>w.Medium==Medium.FC&&w.Holders.All(h=>h.StartsWith(w.Role==CableRole.Primary?"san-in-":"san-out-"))),
+                "Adding a second storage box preserves existing links and keeps both new FC fabrics separated from HBA port allocation");
+            var sparseBox=addBoxWorld with
+            {
+                Ports=addBoxWorld.Ports.Where(p=>p.DeviceId!="n2").Select(p=>p.Id=="swA:2"?p with{CableId=999}:p).ToArray()
+            };
+            var sparseRequests=SanRack.Connect(sparseBox,"rs",sanPresets);
+            Check(sparseRequests.Single(r=>r.A=="box-2:0").B=="swA:3"&&
+                sparseRequests.Single(r=>r.A=="box-2:1").B=="swA:4"&&sparseRequests.Single(r=>r.A=="n1:0").B=="swA:5",
+                "An already occupied low port is skipped when extending a wired SAN rack");
+            var fullBackup=addBoxWorld with
+            {
+                Ports=addBoxWorld.Ports.Select(p=>p.DeviceId=="swB"&&p.Index is 2 or 3 or 4?p with{CableId=999}:p).ToArray()
+            };
+            var insufficientBackup=false;
+            try{SanRack.Connect(fullBackup,"rs",sanPresets);}
+            catch(InvalidOperationException e){insufficientBackup=e.Message=="No free port on swB for box-2.";}
+            Check(insufficientBackup,"A full secondary fabric rejects the plan and names the switch and second storage box");
             var fullSan=sWorld with{Ports=sWorld.Ports.Select(p=>p.DeviceId=="swA"&&p.Index is 2 or 3 or 4 or 5?p with{CableId=999}:p).ToArray()};
             var noPort=false;try{SanRack.Connect(fullSan,"rs",sanPresets);}catch(InvalidOperationException e){noPort=e.Message.Contains("No free port");}
             Check(noPort,"A full storage switch reports no free port instead of a collision");
