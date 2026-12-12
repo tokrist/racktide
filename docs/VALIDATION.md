@@ -1,5 +1,13 @@
 # Compatibility and validation
 
+## CableFlow 3.3.1
+
+The local suite passes 550 checks and builds without warnings or errors against Data Center 1.2.1 / Unity 6000.6.10f1 with the MelonLoader 0.7.3 compatibility build. The new planner cases cover multiple boxes, occupied ports, constrained fabrics and a repeated shortcut on a reduced rack plan.
+
+The native test used a disposable save and a Designer Room rack with fifteen eight-port storage boxes and two sixteen-port storage switches. The Console review and apply flow built thirty complete SAN links at zero cable cost. Each box received one green Primary and one cyan Backup cable, and each switch retained one free port. Pressing Alt+F10 again reported the capacity limit and retained all thirty native cable IDs.
+
+After a full restart, the named save retained the native rack template with seventeen devices and thirty wires. Deploying it into an empty rack restored both colors, the route waypoint counts and the free port on each switch. This fixture had no HBA server. The game was closed, the temporary helper was removed and all 133 original save-related files matched their pre-test checksums.
+
 ## Console 1.2.1 / CableFlow 3.3.0
 
 The local suite passes 544 checks and all native builds have zero warnings/errors against Data Center 1.2.1. New detached cases cover FC-only editing, preserving saved preset colors, idempotent FC preset migration, right-side fabric separation for box/HBA links, rotated and mirrored cable faces, missing Secondary guides, rejecting direct-route bypasses and the designer snapshot/zero-cost distinction. A pointer-event test exercises 100 drag moves with one queued animation-frame paint, the final camera position and teardown cancellation.
