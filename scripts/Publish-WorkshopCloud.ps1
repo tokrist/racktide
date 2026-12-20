@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([Parameter(Mandatory)][string]$Tag,[string]$WorkRoot,[switch]$ValidateOnly)
+param([Parameter(Mandatory)][string]$Tag,[string]$WorkRoot,[switch]$ValidateOnly,[switch]$VerifyLoginOnly)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'WorkshopRelease.ps1')
@@ -24,6 +24,7 @@ $steamRoot=Join-Path $WorkRoot 'steamcmd'
 $null=New-Item -ItemType Directory -Path $steamRoot
 function Invoke-CloudSteamCmd([string[]]$Arguments,[string]$Stage,[switch]$FirstInstall) {
  $start=[Diagnostics.ProcessStartInfo]::new((Join-Path $steamRoot 'steamcmd.exe'))
+ foreach($key in @('GITHUB_TOKEN','STEAM_CONFIG_VDF_BASE64','STEAM_USERNAME')){$null=$start.Environment.Remove($key)}
  $start.WorkingDirectory=$steamRoot;$start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
  foreach($argument in $Arguments){$start.ArgumentList.Add($argument)}
  $process=[Diagnostics.Process]::Start($start)
@@ -31,9 +32,20 @@ function Invoke-CloudSteamCmd([string[]]$Arguments,[string]$Stage,[switch]$First
   $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
   if(!$process.WaitForExit(900000)){$process.Kill($true);throw "SteamCMD $Stage timed out."}
   $output=$stdout.GetAwaiter().GetResult()+$stderr.GetAwaiter().GetResult()
-  if($process.ExitCode -ne 0 -and !($FirstInstall -and $process.ExitCode -eq 7)){throw "SteamCMD $Stage failed: $(Get-SteamCmdFailure $output) (exit $($process.ExitCode)). Raw authentication output was not logged."}
+  if($process.ExitCode -ne 0 -and !($FirstInstall -and $process.ExitCode -eq 7)){
+   $reason=Get-SteamCmdFailure $output
+   if($reason -eq 'unclassified-steamcmd-error' -and $Stage -in @('login-test','workshop-upload')){
+    $reason=Get-SteamLoginResult $output (Read-ConnectionLog)
+   }
+   throw "SteamCMD $Stage failed: $reason (exit $($process.ExitCode)). Raw authentication output was not logged."
+  }
   return $output
  }finally{$process.Dispose()}
+}
+function Read-ConnectionLog {
+ $log=Join-Path $steamRoot 'logs/connection_log.txt'
+ if(Test-Path -LiteralPath $log){return Get-Content -LiteralPath $log -Raw}
+ return ''
 }
 try {
  # Only Valve's official SteamCMD distribution is installed on the ephemeral runner.
@@ -47,17 +59,26 @@ try {
  $null=Invoke-CloudSteamCmd @('+quit') 'bootstrap'
  $configDirectory=Join-Path $steamRoot 'config';$null=New-Item -ItemType Directory -Force -Path $configDirectory
  [IO.File]::WriteAllBytes((Join-Path $configDirectory 'config.vdf'),[Convert]::FromBase64String($env:STEAM_CONFIG_VDF_BASE64))
- $login=@('+@ShutdownOnFailedCommand','1','+@NoPromptForPassword','1','+login',$env:STEAM_USERNAME)
- $loginOutput=Invoke-CloudSteamCmd ($login+@('+quit')) 'cached-login'
- if($loginOutput -notmatch '(?i)Waiting for user info[. ]+OK'){throw "SteamCMD cached-login was not confirmed: $(Get-SteamCmdFailure $loginOutput)."}
- Write-Output 'SteamCMD cached login confirmed on the GitHub runner.'
- $commands=@($login)
- foreach($package in $plan.packages){$commands+=@('+workshop_build_item',(Join-Path $WorkRoot ($package.id+'.vdf')))}
- $output=Invoke-CloudSteamCmd ($commands+@('+quit')) 'workshop-upload'
+ # Discard bootstrap evidence. Only receipts from this invocation count.
+ foreach($file in @('connection_log.txt','workshop_log.txt')){
+  $logPath=Join-Path $steamRoot "logs/$file"
+  if(Test-Path -LiteralPath $logPath){Clear-Content -LiteralPath $logPath}
+ }
+ # Authenticate once. Redirected Windows output may omit the last line of
+ # a separate login process even when Steam accepted the cached session.
+ $commands=New-WorkshopSteamCommand $env:STEAM_USERNAME $WorkRoot $plan.packages -VerifyLoginOnly:$VerifyLoginOnly
+ $stage=if($VerifyLoginOnly){'login-test'}else{'workshop-upload'}
+ $output=Invoke-CloudSteamCmd $commands $stage
+ $login=Get-SteamLoginResult $output (Read-ConnectionLog)
+ if($VerifyLoginOnly){
+  if($login -notin @('authenticated-log','authenticated-console')){throw "SteamCMD login test failed: $login. No Workshop update requested."}
+  Write-Output "SteamCMD login verified ($login). No Workshop update requested."
+  return
+ }
  $workshopLogPath=Join-Path $steamRoot 'logs/workshop_log.txt'
  $workshopLog=if(Test-Path -LiteralPath $workshopLogPath){Get-Content -LiteralPath $workshopLogPath -Raw}else{''}
  foreach($package in $plan.packages){
-  if(!(Test-SteamWorkshopReceipt $output $workshopLog ([string]$package.workshopId))){throw "No SteamCMD success receipt for $($package.id): $(Get-SteamCmdFailure $output). The same fixed item ID can be retried."}
+  if(!(Test-SteamWorkshopReceipt $output $workshopLog ([string]$package.workshopId))){throw "No SteamCMD success receipt for $($package.id): $(Get-SteamCmdFailure $output), login: $login. The same fixed item ID can be retried."}
   Write-Output "Updated $($package.name) $($package.version): $($package.workshopId)"
  }
 } finally {

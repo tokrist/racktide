@@ -4,6 +4,28 @@ $count=0
 function Check([bool]$Value,[string]$Name){if(!$Value){throw "FAIL: $Name"};$script:count++}
 function Reject([scriptblock]$Action,[string]$Name){$rejected=$false;try{& $Action}catch{$rejected=$true};Check $rejected $Name}
 $checkedCommit='a'*40
+$items=@(@{id='console'},@{id='swap'},@{id='cableflow'})
+$testCommand=New-WorkshopSteamCommand 'test_user' $PSScriptRoot $items -VerifyLoginOnly
+Check (($testCommand -join ' ') -ceq '+@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 +login test_user +quit') 'login probe cannot publish'
+$uploadCommand=New-WorkshopSteamCommand 'test_user' $PSScriptRoot $items
+Check (@($uploadCommand|Where-Object {$_ -eq '+login'}).Count -eq 1 -and $uploadCommand[-1] -eq '+quit') 'single login for the batch'
+Check (@($uploadCommand|Where-Object {$_ -eq '+workshop_build_item'}).Count -eq 3) 'complete Workshop batch'
+foreach($item in $items){
+ Check ((Join-Path $PSScriptRoot ($item.id+'.vdf')) -in $uploadCommand) "include $($item.id) in batch"
+}
+Reject {New-WorkshopSteamCommand '+quit' $PSScriptRoot $items} 'unsafe account option'
+Reject {New-WorkshopSteamCommand 'test_user' $PSScriptRoot @(@{id='../foreign'})} 'unknown Workshop package'
+$ok="[Logging On, 4, 3] [U:1:123] RecvMsgClientLogOnResponse() : [U:1:123] 'OK'"
+$denied=$ok.Replace("'OK'","'InvalidPassword'")
+Check ((Get-SteamLoginResult '' $ok) -eq 'authenticated-log') 'redirected output missing, fresh Steam log confirms the account'
+Check ((Get-SteamLoginResult 'Waiting for user info...OK' '') -eq 'authenticated-console') 'console-only login receipt'
+Check ((Get-SteamLoginResult 'Waiting for user info...OK' "$ok`n$denied") -eq 'InvalidPassword') 'a subsequent login failure wins'
+Check ((Get-SteamLoginResult '' ($ok.Replace('[U:1:123]','[A:1:123]'))) -eq 'unexpected-account-type') 'anonymous session rejected'
+Check ((Get-SteamLoginResult 'Connecting anonymously...Waiting for user info...OK' '') -eq 'unexpected-account-type') 'anonymous console receipt rejected'
+Check ((Get-SteamLoginResult '' '') -eq 'no-login-receipt') 'exit code alone cannot prove login'
+Check ((Get-SteamLoginResult 'Connected OK' 'processing complete') -eq 'no-login-receipt') 'transport is not authorization'
+Check ((Get-SteamLoginResult '' ($ok.Replace("'OK'","'Expired'"))) -eq 'cached-session-rejected') 'renewal diagnostic'
+Check ((Get-SteamLoginResult 'private' ($ok.Replace("'OK'","'unknown-private-data'"))) -eq 'steam-logon-rejected') 'unknown responses stay private'
 Check ('WebView2Loader.dll' -notin (Get-ConsoleWindowFiles '1.2.1')) 'old Console releases keep the previous window allowlist'
 Check ('WebView2Loader.dll' -in (Get-ConsoleWindowFiles '1.2.2')) 'overlay packages require the loader'
 Check ('Microsoft.Web.WebView2.WinForms.dll' -in (Get-ConsoleWindowFiles '1.2.2')) 'overlay packages require the embedded browser control'

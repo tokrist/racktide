@@ -14,7 +14,15 @@ The dispatcher needs `actions: write` to start the main-branch workflow; publish
 2. Verify `steamcmd +login <username> +quit` works using that authorized session without another password/Guard prompt. Keep Steam Guard enabled.
 3. In the repository's [steam-workshop environment](https://github.com/tokrist/racktide/settings/environments), add environment secrets `STEAM_USERNAME` and `STEAM_CONFIG_VDF_BASE64`. The latter is the base64 encoding of that separate SteamCMD directory's `config/config.vdf`. It contains authentication material: enter it directly in GitHub Secrets, never chat, issues, commits, screenshots or artifacts.
 4. Restrict the environment's deployment branch to `main`. Enable repository Actions variable `WORKSHOP_CLOUD_ENABLED=true` only after authentication is configured.
-5. From [Steam Workshop Actions](https://github.com/tokrist/racktide/actions/workflows/workshop.yml), choose **Run workflow**, branch `main`, the release tag and `dry_run=true`. Then run with `dry_run=false` to verify authenticated publication. A dry run proves package preparation, not a successful Steam login or upload.
+5. From [Steam Workshop Actions](https://github.com/tokrist/racktide/actions/workflows/workshop.yml), choose **Run workflow**, branch `main` and the latest stable release tag. Keep the default settings for package validation. Select `check_login` for a Steam sign-in test. This takes precedence over `dry_run` and never issues a Workshop update. The test signs in with the publishing account and may interrupt another Steam session.
+
+| dry_run | check_login | Operation |
+|---|---|---|
+| true | false | Validate packages without Steam |
+| either | true | Validate packages and test the saved Steam login |
+| false | false | Publish the verified packages to the three existing items |
+
+Stable release events select the last row automatically. The publisher logs in once for the whole batch and verifies a receipt for each item. A missing console line alone cannot block a successful upload. The sign-in test accepts a fresh Steam account logon acknowledgement or the SteamCMD user-info confirmation. A failed or inconclusive test displays only a diagnostic category. If the session is rejected, repeat steps 1–3 and rerun the sign-in test before publishing.
 
 To base64-encode **your separate SteamCMD session** locally, use PowerShell and keep the result private:
 
