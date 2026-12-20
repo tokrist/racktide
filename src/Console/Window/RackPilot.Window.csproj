@@ -1,4 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><OutputType>WinExe</OutputType><AssemblyName>RackPilot.Window</AssemblyName><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><RuntimeIdentifier>win-x64</RuntimeIdentifier><ApplicationIcon>../../../assets/brand/racktide.ico</ApplicationIcon><Product>RackTide Console</Product><Description>RackTide Console managed window</Description></PropertyGroup>
-  <ItemGroup><Content Include="../../../assets/brand/racktide.ico" Link="racktide.ico" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <PropertyGroup>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ConsoleDisplay.cs" Link="ConsoleDisplay.cs" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" GeneratePathProperty="true" />
+    <Content Include="$(PkgMicrosoft_Web_WebView2)/LICENSE.txt;$(PkgMicrosoft_Web_WebView2)/NOTICE.txt"
+             Link="WebView2-%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../../assets/brand/racktide.ico" Link="racktide.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The SDK adds WPF references even for a WinForms-only host. -->
+  <Target Name="RemoveUnusedWpfControl" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
 </Project>

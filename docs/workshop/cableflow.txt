@@ -5,6 +5,8 @@ Plan and build physical cables inside RackTide Console.
 [*]Floor filters for multi-floor saves, manual Rescan, and saved server wiring order.
 [*]FC SAN rack wiring for storage boxes, storage switches and server HBA cards. Primary and Secondary use separate right-side guides. The shortcut defaults to Alt+F10.
 [*]Connect multiple storage boxes in one rack. If switch ports are limited, the plan gives each device a link before using spare ports for a second fabric.
+[*]Copy a rack wired to neighbouring switches onto another pair of racks. Review the suggested switches and retain the cable colours and guides on matching layouts.
+[*]With Console 1.2.2, aim at a rack with empty hands and hold F7 for two seconds to connect missing server cables. F10 still toggles connections.
 [*]One physical map for rack wiring and overhead pieces. Select a rack to copy its wiring or connect ports.
 [*]Select devices and physical ports for custom connections.
 [*]Choose distribution switches and preserve parallel connections.

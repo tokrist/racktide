@@ -8,7 +8,7 @@ Three quality-of-life mods for Waseku's **Data Center**. Tested on Windows x64 w
 
 | Mod | What it does | Required mods | Steam Workshop |
 | --- | --- | --- | --- |
-| **RackTide Console** | Live rack drawings, physical topology, EOL, power controls, customer/IP assignments and reviewed network edits in a local web window. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077) |
+| **RackTide Console** | Live rack drawings, physical topology, EOL, power controls, customer/IP assignments and reviewed network edits in an overlay or separate window. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077) |
 | **RackTide Swap** | Replace a rack-mounted switch using an owned spare or a paid same-model replacement, keeping its cables, modules and configuration. Default hotkey: **F8**. | MelonLoader | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340577) |
 | **RackTide CableFlow** | Physical wiring inside **Console → Cabling**, rack templates, map routes, presets and overhead policies. **F9** selects Cabling. | MelonLoader + Console 0.3+ | [Subscribe](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673) |
 
@@ -20,9 +20,9 @@ Console and Swap work independently. CableFlow 3 requires Console 0.3+ and runs 
 
 1. Install MelonLoader 0.7.3 x64 for Data Center and close the game.
 2. Download a RackTide release ZIP. Extract it into the directory containing `Data Center.exe`; merge its `Mods` directory with the existing one.
-3. Start Data Center through Steam and load your save. Console opens its own window at `http://127.0.0.1:8178/` and closes it with the game.
+3. Start Data Center through Steam and load your save. Press **F7** to open Console over the game. Choose **Window** for a separate window. The choice is saved.
 
-Console also needs the .NET 8 Windows runtime and Chrome or Edge. It is local-only, English and refreshes automatically. Its light/dark switch follows Windows until overridden and remembers manual choices. It does not expose a server on your LAN or use a cloud service. Game edits apply to the running game; save in the game to persist them.
+Console also needs the x64 .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime. It is local-only, English and refreshes automatically. Its light/dark switch follows Windows until overridden and remembers manual choices. It does not expose a server on your LAN or use a cloud service. Game edits apply to the running game; save in the game to persist them.
 
 **Upgrading from RackPilot, QuickSwap or RackAutoCable Fix:** the DLL filenames and preference/data directories stay unchanged: `RackPilot.dll`, `QuickSwap.dll` and `RackAutoCable.Fix.dll`. Replace those files; do not keep an extra renamed copy. Your existing preferences, journals and policies remain available.
 

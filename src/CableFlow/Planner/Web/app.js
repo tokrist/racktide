@@ -86,7 +86,7 @@ function drawMap(svg,overhead){
 }
 async function poll(){
   try{
-    if(window.parent!==window&&window.parent.document.querySelector('#cabling-workspace')?.hidden)return;
+    if(window.parent!==window&&(window.parent.document.documentElement.hasAttribute('data-console-hidden')||window.parent.document.querySelector('#cabling-workspace')?.hidden))return;
     const r=await fetch('/cableflow/api/state?world='+revision);if(!r.ok)throw Error('Game connection unavailable');const s=await r.json();state=s;orderLabels();
     $('#status').textContent=s.status;$('#cancel').hidden=!s.busy;$('#rescan').disabled=s.busy;if(s.error)showError(s.error);else if(lastPlan!==s.planId||lastBusy&&!s.busy)showError('');
     if(s.world){world=s.world;revision=s.revision;populate();}

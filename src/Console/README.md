@@ -1,4 +1,4 @@
-# RackTide Console 1.2.1
+# RackTide Console 1.2.2
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -8,11 +8,13 @@ Data Center 1.2.1 uses Unity 6000.6 / IL2CPP metadata 108. MelonLoader 0.7.3's b
 
 Close the game. Run `Install.ps1` with PowerShell, or copy `RackPilot.dll` to the game’s `Mods` directory and the `RackPilot` folder beside it. Keep the helper’s EXE, DLL, runtime configuration and dependency JSON together. Do not copy the source files into Mods.
 
-This machine’s game directory is `D:\Steam\steamapps\common\Data Center`. The helper requires .NET 8 Desktop-compatible Windows runtime (the standard .NET 8 runtime is sufficient) and Chrome or Edge. These are already present on the tested machine. The mod uses the game’s existing MelonLoader .NET 6 environment.
+The helper requires the x64 .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime. The mod uses the game's existing MelonLoader .NET 6 environment.
 
 Start the game **through Steam**, then Continue or load a save. Directly launching the game executable can produce Steam’s “No licenses” error on this installation.
 
-The console opens once per game process in its own browser app window at **http://127.0.0.1:8178/**. The helper owns a separate browser profile and closes that window after the game process exits. It leaves existing browser profiles, windows and tabs alone. A manually opened tab is not owned by the helper and remains open.
+Press **F7** in the game to open Console. Choose **In game** (default) or **Window** in the top bar. The choice is saved in `UserData/RackPilot/display-mode.txt`. Switching modes keeps the same page and wiring draft. Use **F7** again to return to the game. In overlay mode, **Esc** closes the current dialog or selection first, then dismisses the overlay.
+
+The overlay follows the Windows game client area. Use windowed or borderless mode for reliable display. In exclusive fullscreen, use **Window** or switch the game to borderless mode. The helper closes with the game and has its own browser profile. If WebView2 initialization fails it tries Chrome or Edge in a separate window. The local page at **http://127.0.0.1:8178/** also works in a regular browser without the host controls.
 
 ## Operation
 
@@ -59,11 +61,14 @@ In `UserData/MelonPreferences.cfg`, keep one `[RackPilot]` section:
 
 ```toml
 [RackPilot]
+ConsoleKey = "F7"
 OpenBrowserOnStart = true
 AutoAccessVlan = true
 ```
 
-Change preferences with the game closed, then restart. Setting `AutoAccessVlan = false` stops future automatic updates; it does not undo policies already saved in the game. Setting `OpenBrowserOnStart = false` stops automatic window creation.
+Change preferences with the game closed, then restart. Set `ConsoleKey` to an unused F1–F12 key or `None`. If AutoLabels uses F7, change its `PreviewKey` or choose a different Console key. With CableFlow 3.3.2 installed, hold the Console key for two seconds while aiming at a rack to connect missing server cables. Holding never disconnects cables.
+
+Setting `AutoAccessVlan = false` stops future automatic updates and leaves existing policies intact. `OpenBrowserOnStart` controls automatic launch in **Window** mode only. **In game** waits for the Console or CableFlow shortcut.
 
 The web assets are embedded. Optional files in `UserData/RackPilot/web/` override the embedded web files for local development. Remove an override to use the embedded version again.
 
@@ -88,6 +93,8 @@ Use .NET SDK 8 and the game’s generated MelonLoader interop assemblies:
 ```powershell
 dotnet build RackPilot.csproj -c Release '-p:GameRoot=D:/Steam/steamapps/common/Data Center'
 dotnet publish Window/RackPilot.Window.csproj -c Release --self-contained false -o window-release
+# Windows UI test with a mock game. Close Data Center first to free port 8178.
+dotnet run --project Window.Tests -c Release -- overlay window-release/RackPilot.Window.exe Web
 dotnet run --project tests/GuardTests.csproj -c Release
 node --test tests/ui.test.js tests/columns.test.js
 ```

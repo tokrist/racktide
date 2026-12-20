@@ -4,6 +4,9 @@ $count=0
 function Check([bool]$Value,[string]$Name){if(!$Value){throw "FAIL: $Name"};$script:count++}
 function Reject([scriptblock]$Action,[string]$Name){$rejected=$false;try{& $Action}catch{$rejected=$true};Check $rejected $Name}
 $checkedCommit='a'*40
+Check ('WebView2Loader.dll' -notin (Get-ConsoleWindowFiles '1.2.1')) 'old Console releases keep the previous window allowlist'
+Check ('WebView2Loader.dll' -in (Get-ConsoleWindowFiles '1.2.2')) 'overlay packages require the loader'
+Check ('Microsoft.Web.WebView2.WinForms.dll' -in (Get-ConsoleWindowFiles '1.2.2')) 'overlay packages require the embedded browser control'
 $checkedRun=@{name='Checks';status='completed';conclusion='success';event='push';head_branch='main';head_sha=$checkedCommit}
 Check (Test-WorkshopMainChecks @([pscustomobject]$checkedRun) $checkedCommit) 'successful main push checks'
 $checkedRun.event='workflow_dispatch'

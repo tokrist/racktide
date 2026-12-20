@@ -6,6 +6,7 @@
     <Compile Include="../Planner/Model.cs" Link="Wiring/Model.cs" />
     <Compile Include="../Planner/Routing.cs" Link="Wiring/Routing.cs" />
     <Compile Include="../Planner/Planner.cs" Link="Wiring/Planner.cs" />
+    <Compile Include="../Planner/RackPairs.cs" Link="Wiring/RackPairs.cs" />
     <Compile Include="../Planner/LocalAccess.cs" Link="Wiring/LocalAccess.cs" />
     <Compile Include="../Planner/TraceRecovery.cs" Link="Wiring/TraceRecovery.cs" />
     <Compile Include="../Planner/Presets.cs" Link="Wiring/Presets.cs" />

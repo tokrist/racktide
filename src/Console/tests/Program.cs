@@ -3,6 +3,36 @@ var checks = 0;
 void Check(bool ok, string name) { checks++; if (!ok) throw new Exception(name); }
 void Reject(Action run, string name) { var rejected = false; try { run(); } catch (ArgumentException) { rejected = true; } Check(rejected, name); }
 Check(Guard.Ip("0.0.0.0") == 0, "IPv4 zero");
+var display = Directory.CreateTempSubdirectory("racktide-display-pref-");
+Check(ConsoleDisplay.Shortcut(" f2 ") == "F2", "Configurable Console function key");
+Check(ConsoleDisplay.Shortcut("none") == "None", "The Console shortcut can be disabled");
+Check(ConsoleDisplay.Shortcut("F0") == "F7" && ConsoleDisplay.Shortcut(null) == "F7", "Default shortcut is F7");
+var gesture = new ConsoleShortcut();
+ConsoleGesture Press(long now, bool down = false, bool up = false, bool active = true, bool cf = true)
+    => gesture.Poll(active, down, !up, up, now, cf);
+Check(Press(0,true)==ConsoleGesture.None && Press(1999,up:true)==ConsoleGesture.Show,"Tap waits for release");
+Check(Press(3000,true)==ConsoleGesture.None && Press(5000)==ConsoleGesture.Cable && Press(8000)==ConsoleGesture.None &&
+    Press(9000,up:true)==ConsoleGesture.None,"Hold cables once without opening Console");
+Check(Press(10000,true)==ConsoleGesture.None && Press(11111,active:false)==ConsoleGesture.None &&
+    Press(13000,up:true)==ConsoleGesture.None,"Modifiers and focus loss cancel the gesture");
+Check(Press(14000,true,true)==ConsoleGesture.Show,"Same-frame tap");
+Check(Press(15000,true)==ConsoleGesture.None && Press(17000,up:true)==ConsoleGesture.Cable,"Release on threshold");
+Check(Press(18000,true,cf:false)==ConsoleGesture.None && Press(21000,up:true,cf:false)==ConsoleGesture.Show,"Console works alone");
+try
+{
+    Check(!ConsoleDisplay.ReadWindowed(display.FullName), "First launch defaults to in-game overlay");
+    ConsoleDisplay.Save(display.FullName, true);
+    Check(ConsoleDisplay.ReadWindowed(display.FullName), "Separate window survives a restart");
+    ConsoleDisplay.Save(display.FullName, false);
+    Check(!ConsoleDisplay.ReadWindowed(display.FullName), "Overlay preference survives a restart");
+    File.WriteAllText(Path.Combine(display.FullName, "display-mode.txt"), "bad value");
+    Check(!ConsoleDisplay.ReadWindowed(display.FullName), "Unknown setting falls back to overlay");
+    var web = display.CreateSubdirectory("web");
+    File.WriteAllText(Path.Combine(web.FullName, "index.html"), "<small>Data Center · 1.2.2</small>");
+    Check(ConsoleDisplay.MatchingWebFolder(display.FullName, "1.2.2"), "Matching local Console UI is available");
+    Check(!ConsoleDisplay.MatchingWebFolder(display.FullName, "1.2.3"), "Stale local UI cannot mask packaged controls");
+}
+finally { display.Delete(true); }
 Check(Guard.Ip("255.255.255.255") == uint.MaxValue, "IPv4 upper bound");
 Check(Guard.Ip("10.0.0.2") < Guard.Ip("10.0.0.10"), "Allocation uses numeric IP order");
 foreach (var value in new[] {"10.0.0", "10.0.0.256", "10.-1.0.1", "10.0.0.1.2", "10.0. 1.2", "<script>", "::1"}) Reject(() => Guard.Ip(value), "Reject IPv4: " + value);

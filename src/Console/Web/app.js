@@ -68,8 +68,44 @@ async function api(path,body){
   const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||`HTTP ${res.status}`);return data;
 }
 function toast(message,error=false){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').className=error?'error':'';$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,7000);}
+// Only the packaged WebView exposes display controls. Ordinary browser tabs
+// keep their own shortcuts and do not receive host messages.
+const displayHost=window.chrome?.webview;
+let displayMode='',hostVisible=true;
+const consoleKey=()=>session?.consoleKey??'F7';
+function displayKey(event){
+  if(!displayMode||!hostVisible||event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.shiftKey||event.metaKey)return;
+  if(event.key==='Escape'){
+    const doc=event.target.ownerDocument||document;
+    if(displayMode!=='overlay'||doc.querySelector('dialog[open], [aria-expanded="true"].column-filter')||
+      event.target.matches?.('select, input[type="search"]:not(:placeholder-shown)'))return;
+  }else if(event.key!==consoleKey()&&!(event.key==='F9'&&session?.cablingAvailable))return;
+  event.preventDefault();
+  if(event.repeat)return;
+  if(event.key==='F9'&&consoleKey()!=='F9')location.hash='cabling';
+  else displayHost.postMessage('hide');
+}
+if(displayHost){
+  displayHost.addEventListener('message',({data})=>{
+    if(!['overlay','window'].includes(data?.display))return;
+    const wasHidden=!hostVisible;
+    hostVisible=data.visible;
+    document.documentElement.toggleAttribute('data-console-hidden',!hostVisible);
+    displayMode=data.display;
+    $('#console-display').hidden=false;
+    $('#return-game').hidden=displayMode!=='overlay';
+    document.querySelectorAll('[data-display]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.display===displayMode)));
+    if(data.error)toast(data.error,true);
+    if(data.cabling)location.hash='cabling';
+    if(wasHidden&&hostVisible)poll();
+  });
+  document.querySelectorAll('[data-display]').forEach(button=>button.addEventListener('click',()=>displayHost.postMessage(button.dataset.display)));
+  $('#return-game').addEventListener('click',()=>displayHost.postMessage('hide'));
+  window.addEventListener('keydown',displayKey);
+  displayHost.postMessage('ready');
+}
 async function poll(){
-  if(pollBusy)return;pollBusy=true;
+  if(pollBusy||!hostVisible)return;pollBusy=true;
   try{
     if(!session||Date.now()-sessionAt>900){const next=await api('session');if(session?.instance&&next.instance!==session.instance){mainStamp='';preview=null;floorViews.forEach(view=>view.destroy());floorViews=[];floorCameras.clear();$('#cabling-workspace').replaceChildren();}if(next.requestedPage==='cabling'&&next.navigationRevision>0&&next.navigationRevision!==session?.navigationRevision)location.hash='cabling';session=next;sessionAt=Date.now();}
     const data=await api('snapshot');if(!compatibleSnapshotVersion(data.version))throw new Error('The UI and game mod versions are incompatible. Install the matching RackTide Console package and restart the game.');
@@ -78,11 +114,26 @@ async function poll(){
   }catch(e){lastError=e.message;}finally{pollBusy=false;render();}
 }
 function render(){
+  if(displayHost){
+    const key=consoleKey(),cap=$('#return-game kbd');
+    if(cap.textContent!==key){
+      cap.textContent=key;cap.hidden=key==='None';
+      $('#return-game').title=cap.hidden?'Back to game':'Back to game ('+key+')';
+    }
+  }
   const p=page();document.body.classList.toggle('topology-page',p==='topology');$('#page-title').textContent=pages[p];document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+p));
   document.body.classList.toggle('cabling-page',p==='cabling');
   const cabling=$('#cabling-workspace');cabling.hidden=p!=='cabling';$('#stats').hidden=p==='cabling';
   if(p==='cabling'){
-    if(session?.cablingAvailable){if(!cabling.querySelector('iframe'))cabling.innerHTML='<iframe src="/cableflow/" title="CableFlow cabling planner"></iframe>';}
+    if(session?.cablingAvailable){
+      if(!cabling.querySelector('iframe')){
+        const frame=document.createElement('iframe');
+        frame.src='/cableflow/';
+        frame.title='CableFlow cabling planner';
+        if(displayHost)frame.addEventListener('load',()=>frame.contentWindow.addEventListener('keydown',displayKey));
+        cabling.replaceChildren(frame);
+      }
+    }
     else cabling.innerHTML='<div class="empty panel">Install RackTide CableFlow and restart the game to use Cabling. <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3849340673" target="_blank" rel="noopener">Steam Workshop ↗</a></div>';
   }
   $('#connection').textContent=lastError?'Disconnected':state?.ready?'Connected to game':'Waiting for a saved game';$('#connection').className=lastError?'disconnected':state?.ready?'connected':'';

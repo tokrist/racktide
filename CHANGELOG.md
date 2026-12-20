@@ -1,5 +1,16 @@
 # Changelog
 
+## Console 1.2.2
+
+- Press **F7** to open or hide Console over the game. Switch between **In game** and **Window** in the top bar. The selection persists across sessions. Switching keeps the current page and CableFlow draft.
+- The Windows helper follows the game window and stops polling while hidden. It uses .NET 8 Desktop Runtime and WebView2.
+
+## CableFlow 3.3.2
+
+- Hold the Console shortcut (default **F7**) for two seconds to connect missing server cables in the rack under the crosshair. This requires Console 1.2.2. **F10** still toggles connections.
+
+- Copy a server rack wired to neighbouring switches onto another matching rack pair (#49). Review the suggested switches, change them if needed and check compatible port capacity before applying. Matching rows retain their cable colours and physical guides.
+
 ## CableFlow 3.3.1
 
 - Connect multiple storage boxes automatically in one SAN rack. When ports are limited, connect each device once before adding a second fabric link. Preview the reduced plan and retain existing cables.

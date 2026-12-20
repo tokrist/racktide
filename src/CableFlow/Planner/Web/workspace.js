@@ -94,6 +94,30 @@ if(typeof document!=='undefined')(() => {
     actions.innerHTML=`${draft.length?`<button id="visual-drafts">${draft.length} connections</button><button id="visual-review-custom" class="primary-action" ${state.busy?'disabled':''}>Review wiring</button>`:''}<button id="visual-add" class="primary-action" ${!a||!b||a===b||state.busy?'disabled':''}>Add connection</button>`;
     document.querySelectorAll('#style-dialog [data-color],#draft-dialog [data-color]').forEach(n=>{if(/^#[0-9a-f]{6}$/i.test(n.dataset.color))n.style.backgroundColor=n.dataset.color;});
   }
+  let suggested=new Map(),copyRevision=0;
+  async function copyHere(){
+    const request=++copyRevision,source=reference,destination=selectedRack,snapshot=world;
+    if(!source||source===destination)return;
+    target='';suggested.clear();refresh();
+    const response=await fetch('/cableflow/api/template-peers?'+new URLSearchParams({source,target:destination}));
+    const matches=await response.json();
+    if(request!==copyRevision||reference!==source||selectedRack!==destination)return;
+    if(snapshot!==world)throw Error('The captured equipment changed. Select the destination again.');
+    if(!response.ok)throw Error(matches.error||'Unable to check neighbouring switches.');
+    target=destination;tf().targetRack.value=target;
+    suggested=new Map(Object.entries(matches));
+    for(const select of tf().querySelectorAll('[data-peer]')){
+      const id=select.dataset.peer;
+      select.value=suggested.get(id)||id;
+    }
+    refresh();
+  }
+  function peerCard(select){
+    const id=select.dataset.peer,node=nodes().get(select.value);
+    const label=suggested.get(id)===select.value?'Matching neighbour':select.value===id?'Original switch':'Selected switch';
+    const free=world.ports.filter(p=>p.deviceId===select.value&&p.cableId<0).length;
+    return `<button type="button" class="pick-card" data-pick-peer="${esc(id)}"><small>${esc(nodes().get(id)?.name)} →</small><strong>${esc(node?.name||'Select switch on map')}</strong><small>${label} · ${free} free ports</small></button>`;
+  }
   function paintEquipment(){
     const entity=entities().find(r=>r.id===selectedRack);
     if(!entity){equipment.innerHTML='<div class="selection-empty">Select a rack on the map to inspect its devices and ports.</div>';return;}
@@ -101,7 +125,7 @@ if(typeof document!=='undefined')(() => {
     const allowed=role==='peer'?new Set([...tf().querySelector(`[data-peer="${CSS.escape(peerKey)}"]`)?.options||[]].map(o=>o.value)):null;
     const ref=world.racks.find(r=>r.id===reference);
     const peers=[...tf().querySelectorAll('[data-peer]')];
-    equipment.innerHTML=`<h3>${esc(entity.name)}</h3>${entity.external?'':`<div class="rack-copy-actions"><button id="visual-reference">${selectedRack===reference?'Clear reference':'Use as wiring reference'}</button>${ref&&selectedRack!==reference?`<button id="visual-copy-target">Copy ${esc(ref.name)} wiring here</button>`:''}</div>`}${reference&&target?`<details class="copy-peer-options"><summary>Distribution switches · ${esc(ref?.name)} → ${esc(world.racks.find(r=>r.id===target)?.name)}</summary>${peers.map(s=>`<button type="button" class="pick-card" data-pick-peer="${esc(s.dataset.peer)}"><small>${esc(nodes().get(s.dataset.peer)?.name)}</small><strong>${esc(nodes().get(s.value)?.name||'Select switch on map')}</strong></button>`).join('')}<button id="visual-review-template" ${state.busy?'disabled':''}>Review copied wiring</button></details>`:''}${!entity.external&&items.some(d=>d.kind==='storageswitch')?`<div class="rack-server-actions"><button id="visual-san-connect" title="Box → ports 1.. of both storage switches; servers top→bottom: HBA 1 → upper switch, HBA 2 → lower switch, from the last port down" ${state.busy?'disabled':''}>SAN wiring</button><button id="visual-san-disconnect" ${state.busy||!localSanCables().length?'disabled':''}>Disconnect SAN</button>${state.shortcuts?.sanRack&&state.shortcuts.sanRack!=='None'?`<small>In game: ${esc(state.shortcuts.sanRack)} while aiming at a SAN rack</small>`:''}</div>`:''}${!entity.external&&items.some(d=>d.kind==='server')?`<div class="rack-server-actions"><button type="button" data-server-order title="Which server receives switch port 1">${state.bottomUp?'Order: bottom → top':'Order: top → bottom'}</button><button id="visual-servers-connect" ${state.busy?'disabled':''}>Connect servers</button><button id="visual-servers-disconnect" ${state.busy||!localServerCables().length?'disabled':''}>Disconnect servers</button>${state.shortcuts?.serverRack&&state.shortcuts.serverRack!=='None'?`<small>In game: ${esc(state.shortcuts.serverRack)} while aiming at a rack</small>`:''}</div>`:''}<input id="canvas-device-search" type="search" placeholder="Find device…" aria-label="Find device in selected rack" value="${esc(deviceQuery)}"><div class="equipment-list">${items.map(d=>`<details class="equipment-card" data-equipment="${esc(d.id)}" data-equipment-search="${esc((d.name+' '+d.model).toLowerCase())}" ${expandedDevice===d.id?'open':''} ${deviceQuery&&!(d.name+' '+d.model).toLowerCase().includes(deviceQuery)?'hidden':''}><summary><strong>${esc(d.name)}</strong><small>${esc(kind(d))} · ${esc(d.model)}</small></summary>${role==='peer'?`<button data-choose-peer="${esc(d.id)}" ${allowed?.has(d.id)?'':'disabled'}>Use switch</button>`:physicalPreview(d)}</details>`).join('')||'<p class="muted">This rack is empty.</p>'}</div>`;
+    equipment.innerHTML=`<h3>${esc(entity.name)}</h3>${entity.external?'':`<div class="rack-copy-actions"><button id="visual-reference">${selectedRack===reference?'Clear reference':'Use as wiring reference'}</button>${ref&&selectedRack!==reference&&selectedRack!==target&&role!=='peer'?`<button id="visual-copy-target">Copy ${esc(ref.name)} wiring here</button>`:''}</div>`}${reference&&target?`<details class="copy-peer-options" ${selectedRack===target?'open':''}><summary>Distribution switches · ${esc(ref?.name)} → ${esc(world.racks.find(r=>r.id===target)?.name)}</summary>${peers.map(peerCard).join('')}<button id="visual-review-template" ${state.busy||peers.some(s=>!s.value)?'disabled':''}>Review copied wiring</button></details>`:''}${!entity.external&&items.some(d=>d.kind==='storageswitch')?`<div class="rack-server-actions"><button id="visual-san-connect" title="Box → ports 1.. of both storage switches; servers top→bottom: HBA 1 → upper switch, HBA 2 → lower switch, from the last port down" ${state.busy?'disabled':''}>SAN wiring</button><button id="visual-san-disconnect" ${state.busy||!localSanCables().length?'disabled':''}>Disconnect SAN</button>${state.shortcuts?.sanRack&&state.shortcuts.sanRack!=='None'?`<small>In game: ${esc(state.shortcuts.sanRack)} while aiming at a SAN rack</small>`:''}</div>`:''}${!entity.external&&items.some(d=>d.kind==='server')?`<div class="rack-server-actions"><button type="button" data-server-order title="Which server receives switch port 1">${state.bottomUp?'Order: bottom → top':'Order: top → bottom'}</button><button id="visual-servers-connect" ${state.busy?'disabled':''}>Connect servers</button><button id="visual-servers-disconnect" ${state.busy||!localServerCables().length?'disabled':''}>Disconnect servers</button>${state.shortcuts?.serverRack&&state.shortcuts.serverRack!=='None'?`<small>In game: ${esc(state.shortcuts.serverRack)} while aiming at a rack</small>`:''}</div>`:''}<input id="canvas-device-search" type="search" placeholder="Find device…" aria-label="Find device in selected rack" value="${esc(deviceQuery)}"><div class="equipment-list">${items.map(d=>`<details class="equipment-card" data-equipment="${esc(d.id)}" data-equipment-search="${esc((d.name+' '+d.model).toLowerCase())}" ${expandedDevice===d.id?'open':''} ${deviceQuery&&!(d.name+' '+d.model).toLowerCase().includes(deviceQuery)?'hidden':''}><summary><strong>${esc(d.name)}</strong><small>${esc(kind(d))} · ${esc(d.model)}</small></summary>${role==='peer'?`<button data-choose-peer="${esc(d.id)}" ${allowed?.has(d.id)?'':'disabled'}>Use switch</button>`:physicalPreview(d)}</details>`).join('')||'<p class="muted">This rack is empty.</p>'}</div>`;
   }
   function physicalPreview(d){
     const ps=world.ports.filter(p=>p.deviceId===d.id),l=CableFlowPortGeometry.layout(ps,d,world.racks.find(r=>r.id===d.rackId));
@@ -112,10 +136,10 @@ if(typeof document!=='undefined')(() => {
   const onClick=guard(async e=>{
     const el=e.target.closest('button');if(!el||el.disabled)return;
     if(el.dataset.pick){role=el.dataset.pick;peerKey='';refresh();}
-    if(el.id==='visual-reference'){reference=reference===selectedRack?'':selectedRack;target='';if(reference){tf().referenceRack.value=reference;peerMapping();}refresh();}
-    if(el.id==='visual-copy-target'){target=selectedRack;tf().targetRack.value=target;refresh();equipment.querySelector('.copy-peer-options').open=true;}
+    if(el.id==='visual-reference'){copyRevision++;role=a?'b':'a';peerKey='';reference=reference===selectedRack?'':selectedRack;target='';if(reference){tf().referenceRack.value=reference;peerMapping();}refresh();}
+    if(el.id==='visual-copy-target')await copyHere();
     if(el.dataset.pickPeer){role='peer';peerKey=el.dataset.pickPeer;selectedRack='';refresh();}
-    if(el.dataset.choosePeer){const select=tf().querySelector(`[data-peer="${CSS.escape(peerKey)}"]`);if(select&&[...select.options].some(o=>o.value===el.dataset.choosePeer)){select.value=el.dataset.choosePeer;role=a?'b':'a';peerKey='';refresh();}}
+    if(el.dataset.choosePeer){const select=tf().querySelector(`[data-peer="${CSS.escape(peerKey)}"]`);if(select&&[...select.options].some(o=>o.value===el.dataset.choosePeer)){select.value=el.dataset.choosePeer;role=a?'b':'a';peerKey='';pickRack(target);}}
     if(el.dataset.openPanel)openPanel(el.dataset.openPanel);
     if(el.id==='visual-servers-connect')await post('rack-servers',{rack:selectedRack,action:'connect'});
     if(el.id==='visual-san-connect')await post('san-rack',{rack:selectedRack});

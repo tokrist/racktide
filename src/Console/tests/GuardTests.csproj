@@ -4,4 +4,5 @@
   <ItemGroup><Compile Include="../../Shared/FeatureSafety.cs" Link="FeatureSafety.cs" /><Compile Include="../../../compat/loader/MetadataPreflight.cs" Link="MetadataPreflight.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../RouterTransactions.cs" Link="RouterTransactions.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../SanTransactions.cs" Link="SanTransactions.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../ConsoleDisplay.cs" Link="ConsoleDisplay.cs" /></ItemGroup>
 </Project>
