@@ -41,13 +41,19 @@ foreach($rackTideMod in $rackTideCatalog.mods){
  Copy-Item -LiteralPath (Join-Path $rackTideSource ('bin/Release/net6.0/'+$rackTideMod.assembly)) -Destination $rackTideMods
  if($rackTideMod.id -eq 'console'){
   $rackTideWindow=Join-Path $rackTideMods 'RackPilot';New-Item -ItemType Directory -Force $rackTideWindow | Out-Null
-  foreach($rackTideFile in @('RackPilot.Window.exe','RackPilot.Window.dll','RackPilot.Window.deps.json','RackPilot.Window.runtimeconfig.json','racktide.ico')){Copy-Item -LiteralPath (Join-Path $rackTideHelper $rackTideFile) -Destination $rackTideWindow}
+  foreach($rackTideFile in (Get-ConsoleWindowFiles $rackTideMod.version)){Copy-Item -LiteralPath (Join-Path $rackTideHelper $rackTideFile) -Destination $rackTideWindow}
   $rackTideWeb=Join-Path $rackTidePackage 'Web';New-Item -ItemType Directory -Force $rackTideWeb | Out-Null
   Get-ChildItem -LiteralPath (Join-Path $rackTideSource 'Web') -File | ForEach-Object {Copy-Item -LiteralPath $_.FullName -Destination $rackTideWeb}
  }
  Copy-Item -LiteralPath (Join-Path $rackTideSource 'README.md') -Destination (Join-Path $rackTidePackage 'README.md')
  Copy-Item -LiteralPath (Join-Path $rackTideRoot 'LICENSE') -Destination $rackTidePackage
  Copy-Item -LiteralPath (Join-Path $rackTideRoot 'THIRD_PARTY_NOTICES.md') -Destination $rackTidePackage
+ if($rackTideMod.id -eq 'console'){
+  foreach($notice in @('WebView2-LICENSE.txt','WebView2-NOTICE.txt')){
+   $contents=Get-Content -LiteralPath (Join-Path $rackTideHelper $notice) -Raw
+   Add-Content -LiteralPath (Join-Path $rackTidePackage 'THIRD_PARTY_NOTICES.md') -Encoding utf8 -Value ("`n## "+$notice+"`n`n"+$contents)
+  }
+ }
  Copy-Item -LiteralPath (Join-Path $rackTideRoot 'assets/brand/racktide.png') -Destination (Join-Path $rackTidePackage 'preview.png')
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-Mod.ps1') -Destination (Join-Path $rackTidePackage 'Install.ps1')
  foreach($rackTideMedia in (Get-WorkshopScreenshotFiles $rackTideMod)){

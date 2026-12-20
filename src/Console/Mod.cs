@@ -16,7 +16,7 @@ namespace RackPilot;
 
 public sealed class Mod : MelonMod
 {
-    public const string Version = "1.2.1";
+    public const string Version = "1.2.2";
     const int Port = 8178;
     readonly ConcurrentQueue<Job> jobs = new();
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -31,6 +31,11 @@ public sealed class Mod : MelonMod
     HarmonyLib.Harmony? compatibilityHooks;
     HarmonyLib.Harmony? routerHooks;
     MelonPreferences_Entry<bool>? openBrowser;
+    Process? managedWindow;
+    UnityEngine.InputSystem.Key consoleKey = UnityEngine.InputSystem.Key.F7;
+    readonly ConsoleShortcut consoleShortcut = new();
+    bool useLocalWeb;
+    readonly FeatureSafety shortcutSafety = new("Console shortcut", message => MelonLogger.Warning(message));
     long openBrowserAfter;
     bool browserOpened;
     string requestedPage = "";
@@ -52,8 +57,11 @@ public sealed class Mod : MelonMod
         {
             GameBridge.DataDirectory = Path.Combine(MelonEnvironment.UserDataDirectory, "RackPilot");
             Directory.CreateDirectory(GameBridge.DataDirectory);
+            useLocalWeb = ConsoleDisplay.MatchingWebFolder(GameBridge.DataDirectory, Version);
             var preferences = MelonPreferences.CreateCategory("RackPilot");
-            openBrowser = preferences.CreateEntry("OpenBrowserOnStart", true, "Open the RackPilot window with the game");
+            var shortcut = preferences.CreateEntry("ConsoleKey", ConsoleDisplay.DefaultKey, "Console shortcut (F1 to F12 or None)");
+            consoleKey = Enum.Parse<UnityEngine.InputSystem.Key>(ConsoleDisplay.Shortcut(shortcut.Value));
+            openBrowser = preferences.CreateEntry("OpenBrowserOnStart", true, "Automatically open Console in separate window mode");
             GameBridge.PortPolicy.Enabled = preferences.CreateEntry("AutoAccessVlan", true, "Allow only the connected server VLAN on access ports").Value;
             policySafety.Run(GameBridge.PortPolicy.Initialize);
             loadHooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".load");
@@ -70,7 +78,7 @@ public sealed class Mod : MelonMod
             listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
             listener.Start();
-            CablingModule.OpenConsole = () => { requestedPage = "cabling"; Interlocked.Increment(ref navigationRevision); LaunchWindow(); };
+            CablingModule.OpenConsole = () => { requestedPage = "cabling"; Interlocked.Increment(ref navigationRevision); LaunchWindow(true); };
             openBrowserAfter = Environment.TickCount64 + 2500;
             _ = Serve();
             MelonLogger.Msg($"RackPilot: http://127.0.0.1:{Port}/");
@@ -80,12 +88,13 @@ public sealed class Mod : MelonMod
 
     public override void OnUpdate()
     {
-        // Open once per game process, after the listener starts. Never reopen on scene changes.
+        // Overlay is opened on demand, so it never covers the loading screen.
         if (!browserOpened && openBrowser?.Value == true && listener?.IsListening == true && Environment.TickCount64 >= openBrowserAfter)
         {
             browserOpened = true;
-            LaunchWindow();
+            if (ConsoleDisplay.ReadWindowed(GameBridge.DataDirectory)) LaunchWindow(false);
         }
+        if (listener?.IsListening == true) shortcutSafety.Run(CheckConsoleKey);
         loadSafety.Run(LoadGuard.Tick, () => loadHooks?.UnpatchSelf());
         policySafety.Run(GameBridge.PortPolicy.Tick);
         inventorySafety.Run(GameBridge.InventoryCache.Tick, () => inventoryHooks?.UnpatchSelf());
@@ -106,6 +115,8 @@ public sealed class Mod : MelonMod
     public override void OnDeinitializeMelon()
     {
         CablingModule.OpenConsole = null;
+        try { managedWindow?.StandardInput.Close(); } catch { }
+        managedWindow?.Dispose();
         loadHooks?.UnpatchSelf(); inventoryHooks?.UnpatchSelf(); mediaHooks?.UnpatchSelf();
         compatibilityHooks?.UnpatchSelf();
         RouterWrites.Stop(); routerHooks?.UnpatchSelf();
@@ -113,17 +124,46 @@ public sealed class Mod : MelonMod
         while (jobs.TryDequeue(out var job)) job.Done.TrySetCanceled();
     }
 
-    void LaunchWindow()
+    void CheckConsoleKey()
+    {
+        if (consoleKey == UnityEngine.InputSystem.Key.None) return;
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        bool enabled = kb != null && UnityEngine.Application.isFocused &&
+            !kb.leftAltKey.isPressed && !kb.rightAltKey.isPressed && !kb.leftCtrlKey.isPressed && !kb.rightCtrlKey.isPressed &&
+            !kb.leftShiftKey.isPressed && !kb.rightShiftKey.isPressed;
+        var key = kb?[consoleKey];
+        var connect = CablingModule.ConnectRack;
+        var gesture = consoleShortcut.Poll(enabled, key?.wasPressedThisFrame == true, key?.isPressed == true,
+            key?.wasReleasedThisFrame == true, Environment.TickCount64, connect != null);
+        if (gesture == ConsoleGesture.Show) LaunchWindow(false);
+        else if (gesture == ConsoleGesture.Cable) connect?.Invoke();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int processId);
+
+    void LaunchWindow(bool cabling)
     {
         try
         {
+            browserOpened = true;
+            if (managedWindow is { HasExited: false })
+            {
+                AllowSetForegroundWindow(managedWindow.Id);
+                managedWindow.StandardInput.WriteLine(cabling ? "cabling" : "show");
+                return;
+            }
+            managedWindow?.Dispose();
+            managedWindow = null;
             var helper = Path.Combine(Path.GetDirectoryName(MelonEnvironment.UserDataDirectory)!, "Mods", "RackPilot", "RackPilot.Window.exe");
             if (!File.Exists(helper)) throw new FileNotFoundException("RackPilot.Window.exe is missing. Install the complete RackPilot package.");
             var start = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-            start.ArgumentList.Add(Process.GetCurrentProcess().Id.ToString());
-            start.ArgumentList.Add($"http://127.0.0.1:{Port}/" + (requestedPage == "cabling" ? "#cabling" : ""));
+            start.RedirectStandardInput = true;
+            start.ArgumentList.Add(Environment.ProcessId.ToString());
+            start.ArgumentList.Add($"http://127.0.0.1:{Port}/" + (cabling ? "#cabling" : ""));
             start.ArgumentList.Add(Path.Combine(GameBridge.DataDirectory, "browser"));
-            Process.Start(start);
+            start.ArgumentList.Add("--managed");
+            managedWindow = Process.Start(start);
         }
         catch (Exception ex) { MelonLogger.Warning("RackPilot window: " + ex.Message); }
     }
@@ -173,7 +213,7 @@ public sealed class Mod : MelonMod
                 return;
             }
             if (path == "/api/session" && req.HttpMethod == "GET")
-            { await Reply(res, 200, new { token, instance, version = Version, mode = "live", cablingAvailable = CablingModule.Available, requestedPage, navigationRevision = Interlocked.Read(ref navigationRevision) }); return; }
+            { await Reply(res, 200, new { token, instance, version = Version, mode = "live", consoleKey = consoleKey.ToString(), cablingAvailable = CablingModule.Available, requestedPage, navigationRevision = Interlocked.Read(ref navigationRevision) }); return; }
             if (path == "/api/snapshot" && req.HttpMethod == "GET")
             {
                 var bytes = GameBridge.InventoryCache.ReadJson();
@@ -217,7 +257,7 @@ public sealed class Mod : MelonMod
             if (req.HttpMethod != "GET") { res.StatusCode = 405; return; }
             var resource = path switch { "/" or "/index.html" => "index.html", "/app.js" => "app.js", "/ui.js" => "ui.js", "/layout.js" => "layout.js", "/columns.js" => "columns.js", "/theme.js" => "theme.js", "/topology.js" => "topology.js", "/style.css" => "style.css", "/brand.png" => "brand.png", "/favicon.ico" => "favicon.ico", _ => "" };
             var localAsset = Path.Combine(GameBridge.DataDirectory, "web", resource);
-            using var stream = resource.Length > 0 && File.Exists(localAsset) ? File.OpenRead(localAsset)
+            using var stream = useLocalWeb && resource.Length > 0 && File.Exists(localAsset) ? File.OpenRead(localAsset)
                 : Assembly.GetExecutingAssembly().GetManifestResourceStream("RackPilot.Web." + resource);
             if (stream == null) { res.StatusCode = 404; return; }
             res.ContentType = resource.EndsWith(".js") ? "application/javascript; charset=utf-8" : resource.EndsWith(".css") ? "text/css; charset=utf-8" : resource.EndsWith(".png") ? "image/png" : resource.EndsWith(".ico") ? "image/x-icon" : "text/html; charset=utf-8";

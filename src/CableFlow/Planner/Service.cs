@@ -88,6 +88,9 @@ internal static class WiringService
         // like a new installation; loading the planner does not rewrite files.
         presets=PresetCatalog.WithFcDefaults(presets);
         RackPilot.CablingModule.Register(Handle);
+        // Earlier Console builds can still open the planner and use F10.
+        typeof(RackPilot.CablingModule).GetMethod("RegisterRackConnect")?.Invoke(null,
+            new object[]{(Action)(()=>TriggerRackShortcut(false,connectOnly:true))});
         MelonLogger.Msg($"CableFlow is available in Console > Cabling ({hotkey}). Capture and preview do not alter game cabling.");
     }
     public static void Stop(){NativeRackHint.Clear();RackPilot.CablingModule.Unregister(Handle);work?.Dispose();work=null;}
@@ -116,12 +119,12 @@ internal static class WiringService
         if(e.control)m|=ShortcutModifiers.Control;
         return m;
     }
-    static void TriggerRackShortcut(bool san)
+    static void TriggerRackShortcut(bool san,bool connectOnly=false)
     {
         try
         {
             var rack=NativeServerRack.AimedRack();
-            lock(gate){if(busy||!requests.IsEmpty)throw new InvalidOperationException("Wait for the current cabling operation.");busy=true;error="";requests.Enqueue(()=>{work=RackServers(rack,"toggle",san:san).GetEnumerator();});}
+            lock(gate){if(busy||!requests.IsEmpty)throw new InvalidOperationException("Wait for the current cabling operation.");busy=true;error="";requests.Enqueue(()=>{work=RackServers(rack,connectOnly?"connect-now":"toggle",san:san).GetEnumerator();});}
             Notice(san?"Planning SAN cabling…":"Planning server cabling…");
         }catch(Exception ex){Notice(ex.GetBaseException().Message);}
     }
@@ -129,7 +132,7 @@ internal static class WiringService
     {
         NativeRackHint.Tick(serverKey,sanKey,sanSpec.Display);
         var kb=Keyboard.current;var mods=CurrentModifiers(kb);
-        if(kb?[hotkey].wasPressedThisFrame==true&&mods==ShortcutModifiers.None)RackPilot.CablingModule.Open();
+        if(kb?[hotkey].wasPressedThisFrame==true&&mods==ShortcutModifiers.None&&UnityEngine.Application.isFocused)RackPilot.CablingModule.Open();
         var serverPress=serverInput.Consume(serverKey!=Key.None&&mods==ShortcutModifiers.None&&kb?[serverKey].wasPressedThisFrame==true,serverKey!=Key.None&&kb?[serverKey].wasReleasedThisFrame==true,Environment.TickCount64);
         var sanPress=sanInput.Consume(sanKey!=Key.None&&sanSpec.Matches(mods)&&kb?[sanKey].wasPressedThisFrame==true,sanKey!=Key.None&&kb?[sanKey].wasReleasedThisFrame==true,Environment.TickCount64);
         if(UnityEngine.Application.isFocused&&sanPress)TriggerRackShortcut(true);
@@ -230,7 +233,7 @@ internal static class WiringService
         var building=Task.Run(()=>{var clock=Stopwatch.StartNew();var built=Planner.Build(next.World,savedRules,requested,savedPresets,()=>next.Graph(savedRules),next.Hash) with{RackScope=rack,CapacityNote=capacityNote};return(built,clock.ElapsedMilliseconds);});
         oneAtATime=true;status=$"Finding {what} cable routes…";while(!building.IsCompleted)yield return 0;oneAtATime=false;
         (plan,planMilliseconds)=building.GetAwaiter().GetResult();planId=Guid.NewGuid().ToString("N");expires=DateTime.UtcNow.AddSeconds(90);status=$"Review the {what} wiring plan.";
-        if(action=="toggle")
+        if(action is "toggle" or "connect-now")
         {
             if(!plan.CanApply)throw new InvalidOperationException(string.Join(" ",plan.Errors));
             foreach(var step in Apply(planId))yield return step;
@@ -312,6 +315,13 @@ internal static class WiringService
                 throw new InvalidOperationException("Only the local CableFlow page may access this service.");
             if(path=="/api/session"&&req.HttpMethod=="GET"){await Reply(res,new{token=Token});return;}
             if(path=="/api/state"&&req.HttpMethod=="GET"){await Reply(res,State(req.QueryString["world"]));return;}
+            if(path=="/api/template-peers"&&req.HttpMethod=="GET")
+            {
+                WorldInfo snapshot;
+                lock(gate) snapshot=native?.World??throw new InvalidOperationException("Capture the game first.");
+                await Reply(res,RackPairs.Suggest(snapshot,req.QueryString["source"]??"",req.QueryString["target"]??""));
+                return;
+            }
             if(path.StartsWith("/api/"))
             {
                 if(req.HttpMethod!="POST"||req.Headers["X-CableFlow-Token"]!=Token)throw new InvalidOperationException("Session expired. Reload the local page.");

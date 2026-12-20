@@ -1,5 +1,5 @@
 [h1]RackTide Console[/h1]
-Manage your Data Center from a local web window.
+Manage your Data Center in a game overlay or a separate window.
 
 [list]
 [*]Draggable rack floor plan and equipment positions. The live overview excludes the Designer Room rack.
@@ -11,9 +11,11 @@ Manage your Data Center from a local web window.
 [/list]
 
 [h2]Use[/h2]
-Start the game through Steam and load a save. The window opens automatically at http://127.0.0.1:8178/. Save in the game to keep changes.
+Start the game through Steam and load a save. Press [b]F7[/b] to open or hide Console. Choose In game or Window in the top bar. Console remembers your choice. Save in the game to keep changes.
+
+With CableFlow 3.3.2, hold F7 for two seconds to connect missing server cables in the rack under the crosshair. If another mod uses F7, change ConsoleKey under [RackPilot] in UserData/MelonPreferences.cfg to a free function key.
 
 [h2]Install[/h2]
-Windows x64, MelonLoader 0.7.3, .NET 8 and Chrome or Edge. Tested with Data Center 1.2.1 / Unity 6000.6.10. The stock MelonLoader 0.7.3 generator needs the separate [url=https://github.com/tokrist/racktide/releases/tag/cableflow-v3.1.2]Loader Compatibility repair[/url] before this game version can load mods. Apply it once with the game closed; Workshop updates only the mod files. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool. Keep one RackPilot.dll and the helper under Mods/RackPilot. Co-op writes are disabled.
+Windows x64, MelonLoader 0.7.3, .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime. Tested with Data Center 1.2.1 / Unity 6000.6.10. The stock MelonLoader 0.7.3 generator needs the separate [url=https://github.com/tokrist/racktide/releases/tag/cableflow-v3.1.2]Loader Compatibility repair[/url] before this game version can load mods. Apply it once with the game closed; Workshop updates only the mod files. Close the game and merge this item's Mods directory into the game folder, or use your existing Workshop sync tool. Keep one RackPilot.dll and the helper under Mods/RackPilot. Co-op writes are disabled.
 
 [url=https://tokrist.github.io/racktide/Console/]Guide and screenshots[/url] · [url=https://github.com/tokrist/racktide]Source[/url] · [url=https://github.com/tokrist/racktide/issues/new/choose]Report a problem[/url]

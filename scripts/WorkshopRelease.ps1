@@ -38,10 +38,17 @@ function Read-WorkshopChecksums([string]$Text) {
  return $result
 }
 
-function Get-WorkshopAllowedFiles($Mod) {
+function Get-ConsoleWindowFiles([string]$Version) {
+ 'RackPilot.Window.exe','RackPilot.Window.dll','RackPilot.Window.deps.json','RackPilot.Window.runtimeconfig.json','racktide.ico'
+ if([version]$Version -ge [version]'1.2.2'){
+  'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll'
+ }
+}
+
+function Get-WorkshopAllowedFiles($Mod,[string]$Version='1.2.2') {
  $files=@('README.md','LICENSE','THIRD_PARTY_NOTICES.md','preview.png','Install.ps1',('Mods/'+$Mod.assembly))
  if($Mod.id -eq 'console'){
-  $files+=@('RackPilot.Window.exe','RackPilot.Window.dll','RackPilot.Window.deps.json','RackPilot.Window.runtimeconfig.json','racktide.ico') | ForEach-Object {'Mods/RackPilot/'+$_}
+  $files+=@(Get-ConsoleWindowFiles $Version | ForEach-Object {'Mods/RackPilot/'+$_})
   $files+=@('index.html','app.js','ui.js','layout.js','columns.js','theme.js','topology.js','style.css','brand.png','favicon.ico') | ForEach-Object {'Web/'+$_}
  }
  return $files
@@ -63,7 +70,7 @@ function Expand-WorkshopPackage([string]$Zip,[string]$Destination,$Mod,[string]$
  $archive=[IO.Compression.ZipFile]::OpenRead($Zip)
  try {
   $entries=@{};$total=0L
-  $required=@('manifest.json')+@(Get-WorkshopAllowedFiles $Mod)
+  $required=@('manifest.json')+@(Get-WorkshopAllowedFiles $Mod $Version)
   # Older releases remain valid; new media is restricted to the reviewed catalog.
   $allowed=$required+@(Get-WorkshopScreenshotFiles $Mod)
   foreach($entry in $archive.Entries){

@@ -10,7 +10,7 @@ This temporary compatibility build is separate from the three Workshop items. Do
 
 ## GitHub downloads
 
-Close Data Center. Extract the chosen release ZIP into the directory containing `Data Center.exe`. It contains a `Mods` directory; merge it with the existing one. Console includes its managed window helper under `Mods/RackPilot/` and needs .NET 8 plus Chrome or Edge. Do not put its helper DLL directly into the top-level `Mods` directory.
+Close Data Center. Extract the chosen release ZIP into the directory containing `Data Center.exe`. It contains a `Mods` directory; merge it with the existing one. Console includes its managed window helper under `Mods/RackPilot/` and needs the x64 .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime. Press **F7** to open the overlay, then select **Window** if you prefer a separate window. Do not put its helper DLL directly into the top-level `Mods` directory.
 
 ## Workshop
 

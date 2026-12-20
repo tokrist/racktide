@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+if (args.Length == 3 && args[0] == "overlay") { OverlaySmoke.Run(args[1],args[2]); return; }
 if (args.Length == 1 && args[0] == "fixture") { await Task.Delay(TimeSpan.FromSeconds(45)); return; }
 var root = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(root);

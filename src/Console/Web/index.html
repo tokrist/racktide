@@ -7,10 +7,22 @@
     <nav aria-label="Main navigation">
       <a href="#racks">Racks</a><a href="#topology">Topology</a><a href="#cabling">Cabling</a><a href="#devices">Devices</a><a href="#ipam">Customers &amp; IPAM</a><a href="#rules">Network rules</a><a href="#ports">VLAN ports</a><a href="#lifetime">Lifetime</a>
     </nav>
-    <small>Data Center · 1.2.1</small>
+    <small>Data Center · 1.2.2</small>
   </aside>
   <div class="app-shell">
-    <header class="topbar"><span id="connection" role="status">Connecting…</span><div class="topbar-actions"><label class="theme-control"><span aria-hidden="true">☀</span><span class="theme-switch"><input id="theme-switch" type="checkbox" role="switch" aria-label="Dark theme"><span class="theme-track" aria-hidden="true"></span></span><span aria-hidden="true">☾</span></label></div></header>
+    <header class="topbar"><span id="connection" role="status">Connecting…</span><div class="topbar-actions">
+      <div id="console-display" hidden>
+        <div class="display-switch" role="group" aria-label="Console display">
+          <button type="button" data-display="overlay" aria-label="In game" title="Show over the game">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="3" width="17" height="14" rx="2"/><rect x="5" y="6" width="10" height="8" rx="1"/></svg><span>In game</span>
+          </button>
+          <button type="button" data-display="window" aria-label="Window" title="Move to a separate window">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6H2v12h12v-3"/><rect x="6" y="2" width="12" height="12" rx="1.5"/><path d="M6 5h12"/></svg><span>Window</span>
+          </button>
+        </div>
+        <button type="button" id="return-game" title="Back to game (F7)" aria-label="Back to game"><span>Back to game</span> <kbd>F7</kbd></button>
+      </div>
+      <label class="theme-control"><span aria-hidden="true">☀</span><span class="theme-switch"><input id="theme-switch" type="checkbox" role="switch" aria-label="Dark theme"><span class="theme-track" aria-hidden="true"></span></span><span aria-hidden="true">☾</span></label></div></header>
     <main>
       <div id="mode-banner" class="notice warning" hidden></div>
       <div class="page-heading"><h1 id="page-title">Racks</h1></div>

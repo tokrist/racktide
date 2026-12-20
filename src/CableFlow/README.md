@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.3.1
+# RackTide CableFlow 3.3.2
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -14,9 +14,13 @@ CableFlow plans and builds physical game cables using existing wiring as a refer
 4. Review the cable routes, ports and new modules. Rejected connections remain in the table: **Edit cable** changes the compatible cable type, preset, color or role without selecting the ports again. It is also available in the draft's **Connections** dialog. Editing rechecks the route, modules and total while keeping the other connections and explicit waypoints. The maximum total stays beside **Apply wiring** below the table. Use a row's trash icon to remove that planned connection and update the total. **Apply wiring** rechecks the physical inventory. Preview expires after 90 seconds; changed equipment or policies require a new preview.
 5. Save in the game to persist completed cabling.
 
-Existing wires are retained. A template reuses its explicit remote distribution peers, rather than silently selecting the closest switch. Parallel reference connections reserve distinct free ports. Unsupported layouts, occupied ports, missing modules, insufficient funds or unavailable overhead routes stop the operation.
+For example, if servers in rack 2 connect to two switches in rack 1, copying rack 2 to rack 4 proposes the matching switches in rack 3. **Matching neighbour** requires a unique rack at the same relative position and compatible switches at matching heights. Click a switch card to override it. Other remote peers keep their original selection. Review the switch names and available ports before applying.
+
+Existing wires are retained. Matching rows reproduce the reference cable colours and route through corresponding rack guides where available. Each new connection reserves a distinct compatible port. Unsupported layouts, occupied ports, missing modules, insufficient funds or unavailable routes stop the operation.
 
 ### Rack server shortcut
+
+With Console 1.2.2, tap **F7** to open Console or aim at a rack with empty hands and hold **F7** for two seconds to add missing server cables. Holding the key again leaves existing connections in place. Use **F10** to toggle connections. If AutoLabels uses F7, change its `PreviewKey` or set a different `ConsoleKey` under `[RackPilot]` in `UserData/MelonPreferences.cfg`.
 
 The saved **Order** control selects top-to-bottom or bottom-to-top switch-port allocation for new server links, rack copies and F10. Existing cables remain in place. **Rescan** refreshes equipment, modules, colors and manually changed cable routes without reloading the save.
 

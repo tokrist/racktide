@@ -489,6 +489,7 @@ static class WiringChecks
             Check(copied.Count(r=>r.ReferenceCable==90)==2&&copied.Single(r=>r.A=="new-hba-1:0").B=="new-san:7"&&copied.Single(r=>r.A=="new-hba-2:0").B=="new-san:6","SAN templates copy unequal HBA counts and reserve switch ports from the end");
             Check(Planner.FromRack(sanTemplate,new("r1","r2",new()),bottomUp:true).Single(r=>r.A=="new-hba-2:0").B=="new-san:7","HBA template copies retain the selected server order");
         }
+        RackPairChecks.Run(Check);
         Console.WriteLine($"{count} wiring planner checks passed.");
     }
 }

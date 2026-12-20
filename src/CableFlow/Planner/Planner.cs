@@ -64,8 +64,8 @@ public static class Planner
         return new(capturedHash??world.Fingerprint(),RulesHash(rules),result.ToArray(),skipped.ToArray(),errors.ToArray(),inputs,reviews.ToArray());
     }
 
-    // Copies topology, rather than choosing an unrelated nearest switch. Remote
-    // distribution peers remain explicit and can be overridden before preview.
+    // Only matched neighbouring server switches get a relative default.
+    // Explicit overrides (including retaining the old switch) always win.
     public static WireRequest[] FromRack(WorldInfo world,TemplateRequest template,bool bottomUp=false)
     {
         if(template.ReferenceRack==template.TargetRack)throw new ArgumentException("Choose a different target rack.");
@@ -85,6 +85,8 @@ public static class Planner
             if(to.Length!=from.Length)throw new ArgumentException("Reference and target counts differ for "+group.Key+". Choose a matching template.");
             for(var i=0;i<from.Length;i++)mapping[from[i].Id]=to[i].Id;
         }
+        foreach(var pair in RackPairs.Suggest(world,template.ReferenceRack,template.TargetRack))
+            mapping[pair.Key]=pair.Value;
         foreach(var pair in template.PeerOverrides??new())
         {
             var original=world.Devices.SingleOrDefault(d=>d.Id==pair.Key)??throw new ArgumentException("Unknown original peer.");
@@ -118,15 +120,23 @@ public static class Planner
             var pa=Pick(a);used.Add(pa.Id);var pb=Pick(b);used.Add(pb.Id);result.Add(new(pa.Id,pb.Id,wire.Id));
         }
         var targetServers=target.Where(ServerEndpoint);
+        var racks=world.Racks.ToDictionary(r=>r.Id);
+        var devices=world.Devices.ToDictionary(d=>d.Id);
+        var serverWires=world.Wires.SelectMany(w=>new[]{(Node:ports[w.A].DeviceId,Wire:w),(Node:ports[w.B].DeviceId,Wire:w)})
+            .ToLookup(item=>item.Node,item=>item.Wire);
+        double Height(DeviceInfo d)=>d.Position.Y-(racks.GetValueOrDefault(d.RackId!)?.Position.Y??0);
+        var pending=new List<(PortInfo Socket,string Switch,ExistingWire Wire,bool ServerIsA,bool Hba)>();
         foreach(var server in bottomUp?targetServers.OrderBy(d=>d.Position.Y):targetServers.OrderByDescending(d=>d.Position.Y))
         {
             var sample=source.Where(d=>d.Kind==server.Kind&&(server.Kind=="hba"||
                     (server.ServerType>=0?d.ServerType==server.ServerType:d.Model==server.Model)))
-                .OrderByDescending(d=>world.Wires.Count(w=>ports[w.A].DeviceId==d.Id||ports[w.B].DeviceId==d.Id)).ThenBy(d=>d.Id).FirstOrDefault();
+                .OrderByDescending(d=>serverWires[d.Id].Any())
+                .ThenBy(d=>Math.Abs(Height(d)-Height(server)))
+                .ThenByDescending(d=>serverWires[d.Id].Count()).ThenBy(d=>d.Id).FirstOrDefault();
             // An unused/new HBA must not prevent copying an Ethernet template.
             if(sample==null&&server.Kind=="hba")continue;
             if(sample==null)throw new ArgumentException("No reference server with the same hardware family as "+server.Name+".");
-            foreach(var wire in world.Wires.Where(w=>ports[w.A].DeviceId==sample.Id||ports[w.B].DeviceId==sample.Id).OrderBy(w=>w.Id))
+            foreach(var wire in serverWires[sample.Id].OrderBy(w=>w.Id))
             {
                 var serverIsA=ports[wire.A].DeviceId==sample.Id;
                 var oldServer=ports[serverIsA?wire.A:wire.B];var oldPeer=ports[serverIsA?wire.B:wire.A];
@@ -135,12 +145,37 @@ public static class Planner
                     ??throw new ArgumentException("The target server's port layout does not match the reference family.");
                 if(world.Wires.Any(w=>(w.A==socket.Id&&ports[w.B].DeviceId==peer)||(w.B==socket.Id&&ports[w.A].DeviceId==peer)))continue;
                 if(socket.CableId>=0||used.Contains(socket.Id))throw new InvalidOperationException("Server port "+socket.Id+" is already occupied. Existing cabling is retained.");
-                var available=world.Ports.Where(p=>p.DeviceId==peer&&p.Medium==oldPeer.Medium&&p.CableId<0&&!used.Contains(p.Id));
-                var destination=(server.Kind=="hba"?available.OrderByDescending(p=>p.Index):available.OrderBy(p=>p.Index)).FirstOrDefault()
-                    ??throw new InvalidOperationException("No free compatible server-facing port on "+peer+".");
-                used.Add(socket.Id);used.Add(destination.Id);
-                result.Add(new(serverIsA?socket.Id:destination.Id,serverIsA?destination.Id:socket.Id,wire.Id));
+                used.Add(socket.Id);
+                pending.Add((socket,peer,wire,serverIsA,server.Kind=="hba"));
             }
+        }
+        // Reserve only genuinely usable ports. Allocate faster requests first
+        // within each switch, preserving server order for equal speeds.
+        var assignments=new Dictionary<string,string>();
+        var free=world.Ports.Where(p=>p.CableId<0&&!used.Contains(p.Id)).ToLookup(p=>p.DeviceId);
+        foreach(var group in pending.GroupBy(link=>(link.Switch,link.Wire.Medium)))
+        {
+            var (peer,medium)=group.Key;
+            var count=0;
+            foreach(var link in group.OrderByDescending(l=>l.Wire.Speed))
+            {
+                var destination=free[peer].Where(p=>!used.Contains(p.Id) && (p.Family<0 || p.ModuleId>=0
+                    ? p.Medium==medium && p.Speed+.00001>=link.Wire.Speed
+                    : world.Modules.Any(m=>m.Family==p.Family&&m.Medium==medium&&m.Speed>=link.Wire.Speed)))
+                    .OrderBy(p=>p.Medium==medium?0:1)
+                    .ThenBy(p=>link.Hba?-p.Index:p.Index).FirstOrDefault();
+                if(destination==null) continue;
+                assignments.Add(link.Socket.Id,destination.Id);
+                used.Add(destination.Id);
+                count++;
+            }
+            if(count!=group.Count())throw new InvalidOperationException(
+                $"{devices[peer].Name} can serve only {count} of {group.Count()} new {medium} connections. Choose another switch or free compatible ports.");
+        }
+        foreach(var link in pending)
+        {
+            var destination=assignments[link.Socket.Id];
+            result.Add(new(link.ServerIsA?link.Socket.Id:destination,link.ServerIsA?destination:link.Socket.Id,link.Wire.Id));
         }
         return result.ToArray();
     }

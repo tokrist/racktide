@@ -17,6 +17,7 @@ public sealed class HolderGraph
         return Math.Abs(depth)<.035;
     }
     readonly Dictionary<string,HolderInfo> holders;
+    readonly ILookup<string,HolderInfo> rackHooks;
     readonly Dictionary<string,List<(string Id,double Cost)>> edges = new();
     readonly IReadOnlyDictionary<string,SectionRule> rules;
     readonly WorldInfo world;
@@ -33,6 +34,7 @@ public sealed class HolderGraph
     public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,bool rackOnly=false)
     {
         this.world=world;this.rules=rules; holders=world.Holders.Where(h=>!rackOnly||h.RackId!=null).ToDictionary(h=>h.Id);
+        rackHooks=holders.Values.Where(h=>h.RackId!=null).ToLookup(h=>h.RackId!);
         traceIndex=new(holders.Values.ToArray(),.02);sections=world.Sections.ToDictionary(s=>s.Id);
         lanes=rackOnly?Array.Empty<LaneInfo>():world.Lanes??OverheadLanes.Build(world);
         sectionLanes=lanes.GroupBy(l=>l.SectionId).ToDictionary(g=>g.Key,g=>g.ToArray());
@@ -196,6 +198,15 @@ public sealed class HolderGraph
         var needsClip=reference?.Holders.Any(RegulatedClip)==true||da.RackId!=db.RackId&&endpointRacks.Any(r=>
             lanes.Where(l=>regulatedClipSections.Contains(l.SectionId)).Any(l=>l.Points.Any(p=>Math.Pow(p.X-r.Position.X,2)+Math.Pow(p.Z-r.Position.Z,2)<2.25)));
         via??=Array.Empty<string>();
+        // A proven rack-only path does not use a nearby overhead tray. Translate
+        // accepts only guides on the two matching racks. Keep the actual anchor
+        // and segment checks below, including forbidden crossings.
+        if(!exact && via.Length==0 && reference!=null && da.RackId!=db.RackId &&
+            RackPairs.Translate(world,reference,a,b,da,db,holders,rackHooks) is { } copied)
+        {
+            via=copied;
+            exact=true;
+        }
         if(via.Length>64||via.Distinct().Count()!=via.Length)throw new ArgumentException("Choose at most 64 distinct route waypoints.");
         foreach(var id in via)
         {
