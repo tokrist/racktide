@@ -35,6 +35,13 @@ static class OverlaySmoke
     static async Task Verify(string helper, string web, HttpListener listener, Form standIn)
     {
         var cabling = Path.GetFullPath("../../../../../CableFlow/Planner/Web", AppContext.BaseDirectory);
+        // The loopback server only serves the known UI assets from memory.
+        // Request URLs never participate in a filesystem lookup.
+        var assets = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in new[] { "app.js", "columns.js", "layout.js", "style.css", "theme.js", "topology.js", "ui.js" })
+            assets.Add("/" + file, File.ReadAllText(Path.Combine(web, file)));
+        foreach (var file in new[] { "app.js", "map-view.js", "overhead-map.js", "review.js", "route-editor.js", "style.css", "workspace.js" })
+            assets.Add("/cableflow/" + file, File.ReadAllText(Path.Combine(cabling, file)));
         var world = PairFixture();
         var data = Directory.CreateTempSubdirectory("racktide-display-");
         Console.WriteLine("Isolated profile " + data.FullName);
@@ -70,9 +77,7 @@ static class OverlaySmoke
                         "/cableflow/api/state" => world,
                         "/cableflow/api/template-peers" when request.Request.QueryString["source"] == "R2" && request.Request.QueryString["target"] == "R4" =>
                             """{"sw1":"sw3","sw2":"sw4"}""",
-                        _ when path.StartsWith("/cableflow/") && (path.EndsWith(".js") || path.EndsWith(".css")) => File.ReadAllText(Path.Combine(cabling, Path.GetFileName(path))),
-                        _ when path.EndsWith(".css") || path.EndsWith(".js") => File.ReadAllText(Path.Combine(web, Path.GetFileName(path))),
-                        _ => ""
+                        _ => assets.GetValueOrDefault(path, "")
                     };
                     var bytes = Encoding.UTF8.GetBytes(body);
                     response.Close(bytes, false);
