@@ -12,6 +12,10 @@ on:
         description: Verify packages without Steam authentication or upload
         default: true
         type: boolean
+      check_login:
+        description: Test Steam sign-in after validation, without publishing (overrides dry_run)
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -30,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          jq -n --arg tag "$RELEASE_TAG" '{ref:"main",inputs:{tag:$tag,dry_run:"false"}}' > "$RUNNER_TEMP/workshop-dispatch.json"
+          jq -n --arg tag "$RELEASE_TAG" '{ref:"main",inputs:{tag:$tag,dry_run:"false",check_login:"false"}}' > "$RUNNER_TEMP/workshop-dispatch.json"
           gh api --method POST repos/tokrist/racktide/actions/workflows/workshop.yml/dispatches --input "$RUNNER_TEMP/workshop-dispatch.json"
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -43,14 +47,14 @@ jobs:
           ref: main
           persist-credentials: false
       - name: Validate release packages
-        if: inputs.dry_run
+        if: inputs.dry_run && !inputs.check_login
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.tag }}
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/Publish-WorkshopCloud.ps1 -Tag $env:RELEASE_TAG -WorkRoot "$env:RUNNER_TEMP/racktide-cloud" -ValidateOnly
-      - name: Upload to the existing Workshop items
-        if: '!inputs.dry_run'
+      - name: Authenticate with Steam and run the selected operation
+        if: inputs.check_login || !inputs.dry_run
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.tag }}
@@ -58,4 +62,7 @@ jobs:
           WORKSHOP_CLOUD_ENABLED: ${{ vars.WORKSHOP_CLOUD_ENABLED }}
           STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
           STEAM_CONFIG_VDF_BASE64: ${{ secrets.STEAM_CONFIG_VDF_BASE64 }}
-        run: ./scripts/Publish-WorkshopCloud.ps1 -Tag $env:RELEASE_TAG -WorkRoot "$env:RUNNER_TEMP/racktide-cloud"
+          CHECK_LOGIN: ${{ inputs.check_login }}
+        run: |
+          $verify = [bool]::Parse($env:CHECK_LOGIN)
+          ./scripts/Publish-WorkshopCloud.ps1 -Tag $env:RELEASE_TAG -WorkRoot "$env:RUNNER_TEMP/racktide-cloud" -VerifyLoginOnly:$verify

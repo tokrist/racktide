@@ -134,11 +134,46 @@ function Get-SteamCmdFailure([string]$Output) {
  if($Output -match '(?i)Failed to (?:load|parse).*(?:build|config)|Cannot open.*\.vdf'){return 'workshop-build-config-unreadable'}
  if($Output -match '(?i)(?:Failed|Error)[^\r\n]*(?:update|publish|upload|workshop)[^\r\n]*\(([0-9]{1,4})\)'){return ('workshop-result-'+$Matches[1])}
  if($Output -match '(?i)cached credentials? (?:not available|unavailable)|no cached credentials'){return 'cached-session-unavailable'}
- if($Output -match '(?i)(InvalidPassword|InvalidLoginAuthCode|ExpiredLoginAuthCode|TwoFactorCodeMismatch|AccountLogonDenied|AccountNotFound|RateLimitExceeded|ServiceUnavailable|NoConnection|Timeout)'){return $Matches[1]}
+ if($Output -match '(?i)(InvalidPassword|InvalidLoginAuthCode|ExpiredLoginAuthCode|TwoFactorCodeMismatch|AccountLogonDenied|AccountNotFound|RateLimitExceeded|ServiceUnavailable|NoConnection|Timeout|AccessDenied|LoggedInElsewhere|InvalidSignature|AccountLoginDeniedNeedTwoFactor)'){return $Matches[1]}
+ if($Output -match '(?i)\b(?:expired|revoked|invalid password|invalid login token|invalid refresh token)\b'){return 'cached-session-rejected'}
  if($Output -match '(?i)Steam Guard|two.factor|authenticator|verification code'){return 'steam-guard-approval-required'}
  if($Output -match '(?i)needs? to be online|failed to update|failed to install'){return 'steamcmd-bootstrap-or-network'}
  if($Output -match '(?i)workshop.*(?:failed|error)|failed.*workshop'){return 'workshop-update-rejected'}
  return 'unclassified-steamcmd-error'
+}
+
+function New-WorkshopSteamCommand([string]$Account,[string]$WorkRoot,[object[]]$Packages,[switch]$VerifyLoginOnly) {
+ if($Account -notmatch '^[A-Za-z0-9_]+$'){throw 'Invalid SteamCMD account setting.'}
+ $command=@('+@ShutdownOnFailedCommand','1','+@NoPromptForPassword','1','+login',$Account)
+ if(!$VerifyLoginOnly){
+  foreach($package in $Packages){
+   if($package.id -cnotin @('console','swap','cableflow')){throw 'Unexpected Workshop package.'}
+   $command+=@('+workshop_build_item',(Join-Path $WorkRoot ($package.id+'.vdf')))
+  }
+ }
+ return $command+'+quit'
+}
+
+function Get-SteamLoginResult([string]$Output,[string]$FreshConnectionLog) {
+ # Inspect only the last account logon reply from this SteamCMD process.
+ # Network connectivity, anonymous logins and a zero exit code are insufficient.
+ $responses=[regex]::Matches($FreshConnectionLog,"(?im)RecvMsgClientLogOnResponse\(\)\s*:\s*\[([A-Za-z]):\d+:(\d+)\]\s*'([^'\r\n]+)'")
+ if($responses.Count){
+  $last=$responses[$responses.Count-1]
+  if($last.Groups[3].Value -ne 'OK'){
+   $reason=Get-SteamCmdFailure $last.Groups[3].Value
+   if($reason -eq 'unclassified-steamcmd-error'){return 'steam-logon-rejected'}
+   return $reason
+  }
+  if($last.Groups[1].Value -ne 'U' -or $last.Groups[2].Value -eq '0'){return 'unexpected-account-type'}
+  return 'authenticated-log'
+ }
+ $reason=Get-SteamCmdFailure $Output
+ if($reason -ne 'unclassified-steamcmd-error'){return $reason}
+ if($Output -match '(?i)anonymous'){return 'unexpected-account-type'}
+ if($Output -match '(?i)Waiting for user info[.\s]+OK\b'){return 'authenticated-console'}
+ if($Output -match '(?i)failed to (?:log in|login)|login failure|login failed'){return 'steam-logon-failed'}
+ return 'no-login-receipt'
 }
 
 function Test-SteamWorkshopReceipt([string]$Output,[string]$FreshWorkshopLog,[string]$ItemId) {
