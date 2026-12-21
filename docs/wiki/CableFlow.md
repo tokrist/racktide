@@ -18,7 +18,7 @@ Drag and zoom the map. Mark ordered holder waypoints for automatic routing, or u
 
 ## Colors and overheads
 
-Save named UTP, Fibre and QFibre presets with a color and Shared/Primary/Backup role. The shared workspace keeps its controls within the window; equipment and policy lists scroll independently. The default QSFP Primary is pink (#FF00D4); QSFP Backup is orange (#FFC300). Select an overhead piece to zoom in, then choose its numbered lane. Each lane can allow cable media, Customer/Non-customer leads and Primary/Backup roles. Shared lanes accept either role; a reserved lane accepts only its role. A lane inherits its piece default until overridden. Customer means a physical cable from a customer wall panel.
+Save UTP, Fibre, QFibre and FC presets with a name, color and role. The shared workspace keeps its controls within the window; equipment and policy lists scroll independently. CAT6E defaults to blue for Primary and black for Backup. QSFP uses pink (#FF00D4) for Primary and orange (#FFC300) for Backup. Select an overhead piece to zoom in, then choose its numbered lane. Each lane can allow cable media, Customer/Non-customer leads and Primary/Backup roles. Shared lanes accept either role; a reserved lane accepts only its role. A lane inherits its piece default until overridden. Customer means a physical cable from a customer wall panel.
 
 ![Cable color presets](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/29-cableflow-presets.jpg)
 

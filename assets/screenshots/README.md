@@ -1,19 +1,23 @@
 # Screenshots
 
-Console images render the actual web application with fictional data. Swap images reconstruct the native IMGUI window in HTML from `src/Swap/Mod.cs`. CableFlow images 25–29 capture the Console-hosted 3.0 workspace, port inspector, lane rules, wiring review and typed/color/role presets. Console image 30 shows the same optional CableFlow integration. All names, devices, prices and cabling are fictional. No player saves or workstation inventory are included. Images use the repository MIT license.
-
-## CableFlow 3.0
-
-Run `node assets/screenshots/fixture/cableflow-server.mjs`, then open `http://127.0.0.1:8193/#cabling`. The loopback server serves the repository Console and CableFlow web assets with fictional data and rejects native-game writes. The `/export` form accepts only cataloged JPEG filenames under ignored `artifacts/cableflow-captures`; it accepts no arbitrary path.
-
-The 1440 × 1000 captures also formed part of responsive checks at 1440 × 1000 and 1280 × 800. Select R101 as a wiring reference, then copy to R105. Select R105's server port 1 and switch port 2 for the port inspector. Inspect North overhead and choose a numbered lane for the lane image. Select QSFP Primary to show the preset medium, role and hex color. Review a copied plan for its endpoints, roles, routes, modules and cost. These UI demonstrations are separate from native integration-test evidence.
-
-Images 20–24 archive the earlier CableFlow 2.0 planner; image 22 remains a valid view of the holder route editor. Images 18–19 archive older Console-based cabling illustrations. Archived names remain in the package allowlist so previously published ZIPs stay valid; superseded images are retired from the current galleries. Existing release ZIPs are never replaced when gallery media changes.
+The live galleries show Console 1.2.4 and CableFlow 3.3.3 running in a browser with fictional data. The Swap 1.0.3 examples use an HTML reconstruction of the native IMGUI window in `src/Swap/Mod.cs`. All images use the repository MIT license.
 
 ## Console and Swap
 
-Run `node assets/screenshots/fixture/prepare.mjs`, then `node assets/screenshots/fixture/server.mjs`. Open `http://127.0.0.1:8191`; `/swap.html` shows the Swap reconstruction. The original fixture uses a 1280-pixel viewport and dark mode. `DEMO_SNAPSHOT` selects a frozen fixture, and `DEMO_PORT` changes its loopback port.
+Run `node assets/screenshots/fixture/prepare.mjs`, then `node assets/screenshots/fixture/server.mjs`. Open `http://127.0.0.1:8191` for Console or `/swap.html` for Swap. The fixture labels the page Demo and rejects changes to the game. Use dark mode and a desktop viewport around 1440 pixels wide. Capture the full page for long tables and racks.
+
+Use **All devices** for the topology. In Devices, filter Type to System X and RISC. Open the first server, keep Aurora Media selected and preview 10.20.0.5. The VLAN panel example uses a 16-copper, four-optical switch with socket positions supplied in the demo data. For new switch models, supply fictional device-local coordinates before capturing the panel.
+
+## CableFlow
+
+Run `node assets/screenshots/fixture/cableflow-server.mjs` and open `http://127.0.0.1:8193/#cabling` at 1560 × 1050. This prepares a demo copy of Console and serves the current CableFlow interface. All plans and rules are local to the fixture.
+
+- Select R101 as a wiring reference, expand its first switch and open **Choose port on panel**. Hover over port 18 to see its capacity.
+- Choose **North overhead · West** and select lane 10. Under **Cable presets**, select QSFP Primary.
+- Copy R101 wiring to R105 and review the six connections. Open the first route for the waypoint map. Close both dialogs and choose **Fit view** to show the planned connections.
 
 ## Packaging and Workshop
 
-`gallery.json` lists package-allowed files. `galleryFiles` selects current previews; `retiredGalleryFiles` names only previously cataloged images to remove. The publisher removes those named previews, re-queries their changed indices, then uploads and verifies the selected images. It preserves unrelated previews and the main logo.
+`gallery.json` lists approved package files. Where present, `galleryFiles` selects current previews and `retiredGalleryFiles` identifies historical previews. CableFlow images 18–21 and 23–24 remain in the archive for package compatibility. The current gallery uses 22 and 25–29. Existing release ZIPs stay unchanged when gallery media is refreshed.
+
+Publish previews with the Workshop publisher's `gallery` command. It keeps the main logo and unrelated previews. Verify the public image contents as well as the filenames after uploading.
