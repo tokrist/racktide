@@ -1,5 +1,9 @@
 # Changelog
 
+## Console 1.2.3
+
+- Console shows **Open RackTide Console** with the configured shortcut (default **F7**) alongside the game's bottom-right keyboard hints.
+
 ## Console 1.2.2
 
 - Press **F7** to open or hide Console over the game. Switch between **In game** and **Window** in the top bar. The selection persists across sessions. Switching keeps the current page and CableFlow draft.

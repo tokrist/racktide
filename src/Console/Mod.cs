@@ -16,7 +16,7 @@ namespace RackPilot;
 
 public sealed class Mod : MelonMod
 {
-    public const string Version = "1.2.2";
+    public const string Version = "1.2.3";
     const int Port = 8178;
     readonly ConcurrentQueue<Job> jobs = new();
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -36,6 +36,9 @@ public sealed class Mod : MelonMod
     readonly ConsoleShortcut consoleShortcut = new();
     bool useLocalWeb;
     readonly FeatureSafety shortcutSafety = new("Console shortcut", message => MelonLogger.Warning(message));
+    readonly FeatureSafety hintSafety = new("Console shortcut hint", message => MelonLogger.Warning(message));
+    readonly ConsoleHint consoleHint = new();
+    long nextHintCheck;
     long openBrowserAfter;
     bool browserOpened;
     string requestedPage = "";
@@ -95,6 +98,12 @@ public sealed class Mod : MelonMod
             if (ConsoleDisplay.ReadWindowed(GameBridge.DataDirectory)) LaunchWindow(false);
         }
         if (listener?.IsListening == true) shortcutSafety.Run(CheckConsoleKey);
+        if (!hintSafety.Disabled && Environment.TickCount64 >= nextHintCheck)
+        {
+            nextHintCheck = Environment.TickCount64 + 150;
+            hintSafety.Run(() => consoleHint.Refresh(consoleKey, listener?.IsListening == true && !shortcutSafety.Disabled),
+                consoleHint.Clear);
+        }
         loadSafety.Run(LoadGuard.Tick, () => loadHooks?.UnpatchSelf());
         policySafety.Run(GameBridge.PortPolicy.Tick);
         inventorySafety.Run(GameBridge.InventoryCache.Tick, () => inventoryHooks?.UnpatchSelf());
@@ -112,8 +121,11 @@ public sealed class Mod : MelonMod
         }
     }
 
+    public override void OnSceneWasUnloaded(int buildIndex, string sceneName) => hintSafety.Run(consoleHint.Clear);
+
     public override void OnDeinitializeMelon()
     {
+        hintSafety.Run(consoleHint.Clear);
         CablingModule.OpenConsole = null;
         try { managedWindow?.StandardInput.Close(); } catch { }
         managedWindow?.Dispose();
