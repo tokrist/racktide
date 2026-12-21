@@ -1,4 +1,4 @@
-# RackTide Console 1.2.2
+# RackTide Console 1.2.3
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -12,7 +12,9 @@ The helper requires the x64 .NET 8 Desktop Runtime and Microsoft Edge WebView2 R
 
 Start the game **through Steam**, then Continue or load a save. Directly launching the game executable can produce Steam’s “No licenses” error on this installation.
 
-Press **F7** in the game to open Console. Choose **In game** (default) or **Window** in the top bar. The choice is saved in `UserData/RackPilot/display-mode.txt`. Switching modes keeps the same page and wiring draft. Use **F7** again to return to the game. In overlay mode, **Esc** closes the current dialog or selection first, then dismisses the overlay.
+Press **F7** in the game to open Console. The bottom-right **Open RackTide Console** hint shows your configured key during keyboard and mouse play, even when you're looking away from a rack. Setting `ConsoleKey` to `None` also hides the hint.
+
+Choose **In game** (default) or **Window** in the top bar. The choice is saved in `UserData/RackPilot/display-mode.txt`. Switching modes keeps the same page and wiring draft. Use **F7** again to return to the game. In overlay mode, **Esc** closes the current dialog or selection first, then dismisses the overlay.
 
 The overlay follows the Windows game client area. Use windowed or borderless mode for reliable display. In exclusive fullscreen, use **Window** or switch the game to borderless mode. The helper closes with the game and has its own browser profile. If WebView2 initialization fails it tries Chrome or Edge in a separate window. The local page at **http://127.0.0.1:8178/** also works in a regular browser without the host controls.
 
