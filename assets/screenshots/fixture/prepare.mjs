@@ -8,5 +8,4 @@ let app=await fs.readFile(path.join(target,'app.js'),'utf8');
 app=app.replace("state?.ready?'Connected to game'", "state?.ready?(session?.mode==='demo'?'Demo':'Connected to game')");
 app=app.replace("session?.mode==='demo'?'UI TEST — isolated fixture data; this page does not change the game.':''", "''");
 await fs.writeFile(path.join(target,'app.js'),app);
-await fs.appendFile(path.join(target,'style.css'),'\nbody.topology-page{overflow:auto}body.topology-page main{height:auto;min-height:0}body.topology-page #content{min-height:0}body.topology-page .graph-viewport{height:1150px;min-height:1150px;flex:none}body.topology-page .app-shell{height:auto}\n');
 console.log('Prepared a demo-only copy of Console Web.');

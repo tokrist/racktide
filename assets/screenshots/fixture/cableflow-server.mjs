@@ -2,16 +2,24 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import './prepare.mjs';
 import {makeWorld,makePlan,defaultPresets} from './cableflow-world.mjs';
 const root=path.dirname(fileURLToPath(import.meta.url)),repo=path.resolve(root,'../../..');
 const web=path.join(repo,'src/CableFlow/Planner/Web'),out=path.join(repo,'artifacts/cableflow-captures');
-const consoleWeb=path.join(repo,'src/Console/Web');
+const consoleWeb=path.join(root,'Web');
 const consoleFiles=new Set(await fs.readdir(consoleWeb));
 const snapshot=JSON.parse(await fs.readFile(path.join(root,'snapshot.json'),'utf8'));
+const catalog=JSON.parse(await fs.readFile(path.join(repo,'mods.json'),'utf8'));
+snapshot.version=catalog.mods.find(mod=>mod.id==='console').version;
 const world=makeWorld();let plan=null,planId='',sequence=0;
 const rules={'spine-a':{media:['Fibre','QFibre'],customer:false,internal:true},'customer-lane':{media:['Fibre'],customer:true,internal:false}};
+for(const [i,preset] of defaultPresets.filter(p=>['Fibre','QFibre'].includes(p.medium)).entries()){
+ for(const lane of [i+1,12-i]){
+  rules['demo-lane:spine-a/'+lane]={media:[preset.medium],role:preset.role,customer:false,internal:true,sameSide:true};
+ }
+}
 const names=new Set(['20-cableflow-planner.jpg','21-cableflow-wiring-preview.jpg','22-cableflow-route-editor.jpg','23-cableflow-overhead.jpg','24-cableflow-presets.jpg','25-cableflow-console.jpg','26-cableflow-ports.jpg','27-cableflow-lanes.jpg','28-cableflow-review.jpg','29-cableflow-presets.jpg']);
-const files=new Set(['index.html','app.js','style.css','route-editor.js','map-view.js','workspace.js','overhead-map.js']);
+const files=new Set(['index.html','app.js','style.css','review.js','route-editor.js','map-view.js','workspace.js','overhead-map.js']);
 await fs.mkdir(out,{recursive:true});
 const json=(res,value,code=200)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
 http.createServer(async(req,res)=>{
@@ -26,7 +34,7 @@ http.createServer(async(req,res)=>{
    if(!names.has(name)||data.length<1000||data.length>5_000_000||data[0]!==255||data[1]!==216)throw Error('Invalid capture');
    await fs.writeFile(path.join(out,name),data);res.setHeader('Content-Type','text/html');return res.end('<p>Screenshot saved.</p><a href="/export">Save another screenshot</a>');
   }
-  if(url.pathname==='/api/session')return json(res,{token:'fictional-console-only',mode:'preview',instance:'console-cabling-demo',version:'0.3.0',cablingAvailable:true});
+  if(url.pathname==='/api/session')return json(res,{token:'fictional-console-only',mode:'demo',instance:'console-cabling-demo',version:snapshot.version,cablingAvailable:true});
   if(url.pathname==='/api/snapshot')return json(res,snapshot);
   if(url.pathname.startsWith('/api/'))return json(res,{error:'Screenshot fixture: game writes are disabled.'},403);
   const cablingPath=url.pathname.startsWith('/cableflow/')?url.pathname.slice('/cableflow'.length):null;
@@ -36,6 +44,8 @@ http.createServer(async(req,res)=>{
    if(cablingPath==='/api/rule'){if(b.inherit)delete rules[b.id];else rules[b.id]=b.rule;return json(res,{ok:true});}
    if(cablingPath==='/api/state')return json(res,{ready:true,busy:false,status:plan?'Wiring preview ready.':`Captured ${world.devices.length} devices and ${world.wires.length} cables.`,revision:1,...(url.searchParams.get('world')==='1'?{}:{world}),rules,presets:defaultPresets,orphanedRules:[],plan,planId,expires:plan?new Date(Date.now()+90_000).toISOString():null});
    if(cablingPath==='/api/capture')return json(res,{});
+   // The demo's distribution pair is shared by the source and target racks.
+   if(cablingPath==='/api/template-peers')return json(res,{});
    if(cablingPath==='/api/template'||cablingPath==='/api/preview'){plan=makePlan(world,b.wires);planId='demo-'+(++sequence);return json(res,{});}
    return json(res,{error:'Screenshot fixture: game writes are disabled.'},403);
   }
