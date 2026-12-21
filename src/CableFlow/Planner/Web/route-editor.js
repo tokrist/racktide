@@ -9,89 +9,164 @@ function routeRails(){
     for(const h of world.holders){if(h.rackId)continue;const p=h.position,key=`${h.sectionId}/${Math.round(p.y/.02)}/${Math.round(p[other]/.015)}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);}
     for(const line of groups.values()){
       line.sort((a,b)=>a[axis]-b[axis]);
-      for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],d=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);if(d>.001&&d<=1.25)railSegments.push([a,b]);}
+      // Draw a continuous run once instead of a separate SVG stroke for each hook.
+      for(let i=1,start=0;i<=line.length;i++){
+        const a=line[i-1],b=line[i];
+        if(b&&Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=1.25)continue;
+        if(a[axis]-line[start][axis]>.001)railSegments.push([line[start],a]);
+        start=i;
+      }
     }
   }
   return railSegments;
 }
 let laneWorld=null,laneForHolder=new Map();
 function routeAllowed(h){
+  if(routeEdit.issue?.restrictedHolder===h.id)return false;
   if(laneWorld!==world){laneWorld=world;laneForHolder=new Map((world.lanes||[]).flatMap(l=>l.holders.map(h=>[h,l.id])));}
   const rule=state.rules?.[laneForHolder.get(h.id)]||state.rules?.[h.sectionId];
   return !rule||rule.media.includes(routeEdit.medium)&&(routeEdit.customer?rule.customer:rule.internal)&&(!rule.role||rule.role==='Any'||rule.role===(routeEdit.role||'Any'));
 }
 function routeHolders(){
   const layer=$('#route-layer').value,height=$('#route-height').value;
-  return world.holders.filter(h=>(layer==='all'||layer==='overhead'&&!h.rackId||layer==='rack'&&routeEdit.racks.includes(h.rackId))&&(height==='all'||Math.abs(h.position.y-Number(height))<.026));
+  if(routeEdit.filter!==layer+height){
+    routeEdit.filter=layer+height;
+    routeEdit.visible=world.holders.filter(h=>(layer==='all'||layer==='overhead'&&!h.rackId||layer==='rack'&&routeEdit.racks.includes(h.rackId))&&(height==='all'||Math.abs(h.position.y-Number(height))<.026));
+  }
+  return routeEdit.visible;
 }
 function routeHeights(){
   const layer=$('#route-layer').value,old=$('#route-height').value;
   const values=[...new Set(world.holders.filter(h=>layer==='all'||layer==='overhead'&&!h.rackId||layer==='rack'&&routeEdit.racks.includes(h.rackId)).map(h=>(Math.round(h.position.y*20)/20).toFixed(2)))].sort((a,b)=>Number(b)-Number(a));
   $('#route-height').innerHTML=options([['all','All heights'],...values.map(y=>[y,`${y} m`])],old);
 }
-function openRoute(request,save){
+function openRoute(request,save,review=null){
   const pp=ports(),nn=nodes(),a=pp.get(request.a),b=pp.get(request.b);
   if(!a||!b)throw Error('Choose both endpoint ports first.');
   const da=nn.get(a.deviceId),db=nn.get(b.deviceId);
   routeEdit={request,save,via:[...request.via||[]],medium:request.medium||a.medium,role:request.role||'Any',customer:da.kind==='customer'||db.kind==='customer',racks:[da.rackId,db.rackId].filter(Boolean)};
   $('#route-endpoints').textContent=`${portName(request.a)} → ${portName(request.b)} · ${routeEdit.medium}`;
-  $('#route-layer').value='overhead';$('#route-mode').value=request.exactRoute?'exact':'auto';routeHeights();$('#route-dialog').showModal();requestAnimationFrame(fitRoute);
+  routeEdit.holders=new Map(world.holders.map(h=>[h.id,h]));
+  routeEdit.planId=review?state.planId:null;
+  const problem=review?.problem;
+  if(problem){
+    const point=routeEdit.holders.get(problem.holder)?.position||pp.get(problem.port)?.position;
+    if(point){
+      const restriction=['medium','class','role','side'].includes(problem.kind);
+      const path=problem.reached.map(id=>routeEdit.holders.get(id)?.position).filter(Boolean);
+      routeEdit.issue={point,path,restriction,restrictedHolder:restriction?problem.holder:null};
+      $('#route-reason').textContent=review.error;
+      $('#route-reached').hidden=!path.length;
+      const label=restriction?'Rule restriction':problem.kind==='endpoint'?'Missing entry':'Path stops here';
+      $('#route-marker').textContent=`${label} · ${point.y.toFixed(2)} m`;
+      $('#route-diagnosis').classList.toggle('restriction',restriction);
+    }
+  }
+  updateRouteHelp();renderStops();
+  $('#route-layer').value=routeEdit.issue?'all':'overhead';$('#route-mode').value=request.exactRoute?'exact':'auto';
+  routeHeights();$('#route-height').value='all';$('#route-dialog').showModal();
+  requestAnimationFrame(routeEdit.issue?focusIssue:fitRoute);
 }
+function updateRouteHelp(){
+  $('#route-help').hidden=!!routeEdit.issue;
+  $('#route-diagnosis').hidden=!routeEdit.issue;
+}
+function clearIssue(){
+  routeEdit.issue=null;
+  updateRouteHelp();
+}
+function focusIssue(){
+  if(!routeEdit?.issue)return;
+  $('#route-layer').value='all';routeHeights();$('#route-height').value='all';
+  const p=routeEdit.issue.point,svg=routeSvg();
+  const w=Math.min(8,Math.max(3,svg.clientWidth/170)),h=w*svg.clientHeight/Math.max(1,svg.clientWidth);
+  routeBox={x:p.x-w/2,y:-p.z-h/2,w,h};renderRoute();
+}
+function problemOverlay(issue,radius){
+  const p=issue.point,x=p.x,y=-p.z,r=radius*3;
+  const path=issue.path.length?[ports().get(routeEdit.request.a).position,...issue.path]:[];
+  const end=path.at(-1);
+  const points=path.map(v=>`${v.x},${-v.z}`).join(' ');
+  // Keep the marker visible on top of clustered hooks, even for vertical gaps.
+  return `<g class="route-problem ${issue.restriction?'restriction':''}">
+    ${end?`<polyline class="reached" points="${points}"/><circle class="reached-end" cx="${end.x}" cy="${-end.z}" r="${radius*1.7}"/>`:''}
+    ${end&&issue.restriction?`<line class="restricted-edge" x1="${end.x}" y1="${-end.z}" x2="${x}" y2="${y}"/>`:''}
+    <g transform="translate(${x} ${y})"><circle r="${r*1.6}" class="problem-halo"/><circle r="${r}"/>
+    <path d="M0 ${-r*.5}V${r*.06} M0 ${r*.5}v.0001"/></g></g>`;
+}
+$('#route-focus').addEventListener('click',focusIssue);
 function fitRoute(){
-  if(!routeEdit)return;
+  if(!routeEdit||!world)return;
   const ps=[...world.racks.map(r=>r.position),...world.ports.filter(p=>p.id===routeEdit.request.a||p.id===routeEdit.request.b).map(p=>p.position)];
+  if(routeEdit.issue)ps.push(...routeEdit.issue.path,routeEdit.issue.point);
   const xs=ps.map(p=>p.x),ys=ps.map(p=>-p.z),x=Math.min(...xs)-1,y=Math.min(...ys)-1;
   let w=Math.max(2,Math.max(...xs)-x+1),h=Math.max(2,Math.max(...ys)-y+1);
   const ratio=Math.max(1,routeSvg().clientWidth)/Math.max(1,routeSvg().clientHeight);
   if(w/h<ratio)w=h*ratio;else h=w/ratio;
   routeBox={x,y,w,h};renderRoute();
 }
+function renderStops(){
+  const hh=routeEdit.holders;
+  $('#route-stops').innerHTML=routeEdit.via.map((id,i)=>{const v=hh.get(id),s=world.sections.find(s=>s.id===v?.sectionId);return `<li>${esc(s?.name||'Missing holder')} · X ${v?.position.x.toFixed(2)??'-'} / Y ${v?.position.y.toFixed(2)??'-'} / Z ${v?.position.z.toFixed(2)??'-'} <button data-stop-up="${i}" ${i===0?'disabled':''} aria-label="Move waypoint ${i+1} earlier">↑</button> <button data-stop-remove="${i}" aria-label="Remove waypoint ${i+1}">×</button></li>`;}).join('');
+  $('#route-hint').textContent=routeEdit.issue?'Select holders to edit the route, or close to change the cable.':routeEdit.via.length?`${routeEdit.via.length} required waypoints. Review will validate the connecting paths.`:'Automatic route. No required waypoints.';
+  $('#route-undo').disabled=routeEdit.via.length===0;
+}
+function redrawEditedRoute(){
+  clearIssue();renderStops();renderRoute();
+}
 function renderRoute(){
-  if(!routeEdit||!routeBox)return;
-  const {x,y,w,h}=routeBox,svg=routeSvg(),radius=w/Math.max(1,svg.clientWidth)*3,hh=new Map(world.holders.map(v=>[v.id,v]));
+  if(!routeEdit||!routeBox||!world)return;
+  const {x,y,w,h}=routeBox,svg=routeSvg(),radius=w/Math.max(1,svg.clientWidth)*3,hh=routeEdit.holders;
   svg.setAttribute('viewBox',`${x} ${y} ${w} ${h}`);
   const grid=new Set(),shown=[];
   // Cluster only the display. Clicking at any zoom still resolves an actual
   // holder, and zooming exposes the individual hooks.
   for(const hook of routeHolders()){
     const p=hook.position;if(p.x<x||p.x>x+w||-p.z<y||-p.z>y+h)continue;
-    const key=`${Math.floor((p.x-x)/(radius*3))},${Math.floor((-p.z-y)/(radius*3))}`;
+    const spacing=radius*(w>18?5:3);
+    const key=`${Math.floor((p.x-x)/spacing)},${Math.floor((-p.z-y)/spacing)}`;
     if(!grid.has(key)){grid.add(key);shown.push(hook);}
   }
   const routeFloors=typeof CableFlowMapGeometry==='object'&&CableFlowMapGeometry.floors?CableFlowMapGeometry.floors(world):[];
   const routeHeight=$('#route-height').value,routeFloor=routeFloors.length>1&&routeHeight!=='all'?CableFlowMapGeometry.floorForY(routeFloors,Number(routeHeight))?.id||'all':'all';
   const visibleRacks=world.racks.filter(r=>!routeFloors.length||routeFloor==='all'||CableFlowMapGeometry.onFloor(routeFloors,routeFloor,r.position.y));
-  let html=`<path class="route-rail" d="${routeRails().filter(([a])=>routeHeight==='all'||Math.abs(a.y-Number(routeHeight))<.026).map(([a,b])=>`M${a.x},${-a.z}L${b.x},${-b.z}`).join(' ')}"/>`;
+  const rails=routeRails().filter(([a,b])=>(routeHeight==='all'||Math.abs(a.y-Number(routeHeight))<.026)&&
+    Math.max(a.x,b.x)>=x&&Math.min(a.x,b.x)<=x+w&&Math.max(-a.z,-b.z)>=y&&Math.min(-a.z,-b.z)<=y+h);
+  let html=`<path class="route-rail" d="${rails.map(([a,b])=>`M${a.x},${-a.z}L${b.x},${-b.z}`).join(' ')}"/>`;
   html+=visibleRacks.map(r=>`<g><rect class="rack" x="${r.position.x-.3}" y="${-r.position.z-.4}" width=".6" height=".8"/>${svg.clientWidth/w>28?`<text x="${r.position.x}" y="${-r.position.z}" font-size="${radius*3}" text-anchor="middle" dominant-baseline="central">${esc(r.name)}</text>`:''}</g>`).join('');
   html+=shown.map(v=>`<circle class="route-hook ${routeAllowed(v)?'allowed':'blocked'}" cx="${v.position.x}" cy="${-v.position.z}" r="${radius}" data-hook="${esc(v.id)}" tabindex="0" role="button" aria-label="Holder X ${v.position.x.toFixed(2)}, Y ${v.position.y.toFixed(2)}, Z ${v.position.z.toFixed(2)}"/>`).join('');
   const points=[ports().get(routeEdit.request.a).position,...routeEdit.via.map(id=>hh.get(id)?.position),ports().get(routeEdit.request.b).position].filter(Boolean);
-  html+=`<polyline class="route-guide" points="${points.map(p=>`${p.x},${-p.z}`).join(' ')}"/>`;
+  if(!routeEdit.issue)html+=`<polyline class="route-guide" points="${points.map(p=>`${p.x},${-p.z}`).join(' ')}"/>`;
   routeEdit.via.forEach((id,i)=>{const hook=hh.get(id);if(hook)html+=`<g class="route-waypoint"><circle cx="${hook.position.x}" cy="${-hook.position.z}" r="${radius*2.4}"/><text x="${hook.position.x}" y="${-hook.position.z}" font-size="${radius*3}" text-anchor="middle" dominant-baseline="central">${i+1}</text></g>`;});
   for(const [id,label] of [[routeEdit.request.a,'A'],[routeEdit.request.b,'B']]){const p=ports().get(id).position;html+=`<g class="route-endpoint"><circle cx="${p.x}" cy="${-p.z}" r="${radius*2.4}"/><text x="${p.x}" y="${-p.z}" font-size="${radius*3}" text-anchor="middle" dominant-baseline="central">${label}</text></g>`;}
+  if(routeEdit.issue)html+=problemOverlay(routeEdit.issue,radius);
   svg.innerHTML=html;
-  $('#route-stops').innerHTML=routeEdit.via.map((id,i)=>{const v=hh.get(id),s=world.sections.find(s=>s.id===v?.sectionId);return `<li>${esc(s?.name||'Missing holder')} · X ${v?.position.x.toFixed(2)??'-'} / Y ${v?.position.y.toFixed(2)??'-'} / Z ${v?.position.z.toFixed(2)??'-'} <button data-stop-up="${i}" ${i===0?'disabled':''} aria-label="Move waypoint ${i+1} earlier">↑</button> <button data-stop-remove="${i}" aria-label="Remove waypoint ${i+1}">×</button></li>`;}).join('');
-  $('#route-hint').textContent=routeEdit.via.length?`${routeEdit.via.length} required waypoints. Review will validate the connecting paths.`:'Automatic route. No required waypoints.';
-  $('#route-undo').disabled=routeEdit.via.length===0;
 }
 function addRouteHook(id){
-  const hook=world.holders.find(h=>h.id===id);if(!hook)return;
-  if(!routeAllowed(hook)){$('#route-hint').textContent='This section forbids the selected medium or cable class.';return;}
+  const hook=routeEdit?.holders.get(id);if(!hook)return;
+  if(!routeAllowed(hook)){$('#route-hint').textContent='Check the cable type, class, role and rack side for this holder.';return;}
   if(routeEdit.via.includes(id))return;
   if(routeEdit.via.length>=64){$('#route-hint').textContent='Use at most 64 waypoints.';return;}
-  routeEdit.via.push(id);renderRoute();
+  routeEdit.via.push(id);redrawEditedRoute();
 }
 $('#route-layer').addEventListener('change',()=>{routeHeights();renderRoute();});
 $('#route-height').addEventListener('change',renderRoute);
 $('#route-fit').addEventListener('click',fitRoute);
-$('#route-undo').addEventListener('click',()=>{routeEdit.via.pop();renderRoute();});
-$('#route-reset').addEventListener('click',()=>{routeEdit.via=[];renderRoute();});
+$('#route-mode').addEventListener('change',redrawEditedRoute);
+$('#route-undo').addEventListener('click',()=>{routeEdit.via.pop();redrawEditedRoute();});
+$('#route-reset').addEventListener('click',()=>{routeEdit.via=[];$('#route-mode').value='auto';redrawEditedRoute();});
 $('#route-close').addEventListener('click',()=>$('#route-dialog').close());
-$('#route-dialog').addEventListener('close',()=>{routeEdit=null;routeDrag=null;});
+function invalidateRoute(s){
+  if(!routeEdit||s.ready&&(!s.world||s.revision===revision)&&(!routeEdit.planId||s.planId===routeEdit.planId))return;
+  $('#route-dialog').close();
+  routeEdit=null;routeDrag=null;
+}
+$('#route-dialog').addEventListener('close',()=>{if(!$('#route-dialog').open){routeEdit=null;routeDrag=null;}});
 $('#route-save').addEventListener('click',guard(async()=>{const {save,via}=routeEdit,exact=$('#route-mode').value==='exact';if(exact&&!via.length){$('#route-hint').textContent='Mark at least one real holder, or select automatic routing.';return;}await save([...via],exact);$('#route-dialog').close();}));
-$('#route-stops').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.stopRemove!==undefined)routeEdit.via.splice(Number(b.dataset.stopRemove),1);if(b.dataset.stopUp!==undefined){const i=Number(b.dataset.stopUp);[routeEdit.via[i-1],routeEdit.via[i]]=[routeEdit.via[i],routeEdit.via[i-1]];}renderRoute();});
+$('#route-stops').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.stopRemove!==undefined)routeEdit.via.splice(Number(b.dataset.stopRemove),1);if(b.dataset.stopUp!==undefined){const i=Number(b.dataset.stopUp);[routeEdit.via[i-1],routeEdit.via[i]]=[routeEdit.via[i],routeEdit.via[i-1]];}redrawEditedRoute();});
 routeSvg().addEventListener('pointerdown',e=>{if(e.button!==0)return;routeDrag={x:e.clientX,y:e.clientY,box:{...routeBox},moved:false,hook:e.target.closest('[data-hook]')?.dataset.hook};routeSvg().setPointerCapture(e.pointerId);});
-routeSvg().addEventListener('pointermove',e=>{if(!routeDrag)return;const dx=e.clientX-routeDrag.x,dy=e.clientY-routeDrag.y;if(Math.hypot(dx,dy)>4)routeDrag.moved=true;if(routeDrag.moved){const b=routeSvg().getBoundingClientRect();routeBox={...routeDrag.box,x:routeDrag.box.x-dx/b.width*routeBox.w,y:routeDrag.box.y-dy/b.height*routeBox.h};renderRoute();}});
-routeSvg().addEventListener('pointerup',e=>{const drag=routeDrag;routeDrag=null;if(routeSvg().hasPointerCapture(e.pointerId))routeSvg().releasePointerCapture(e.pointerId);if(drag&&!drag.moved&&drag.hook)addRouteHook(drag.hook);});
-routeSvg().addEventListener('pointercancel',()=>routeDrag=null);
+routeSvg().addEventListener('pointermove',e=>{if(!routeDrag)return;const dx=e.clientX-routeDrag.x,dy=e.clientY-routeDrag.y;if(Math.hypot(dx,dy)>4)routeDrag.moved=true;if(routeDrag.moved){const b=routeSvg().getBoundingClientRect();routeBox={...routeDrag.box,x:routeDrag.box.x-dx/b.width*routeBox.w,y:routeDrag.box.y-dy/b.height*routeBox.h};const {x,y,w,h}=routeBox;routeSvg().setAttribute('viewBox',`${x} ${y} ${w} ${h}`);}});
+routeSvg().addEventListener('pointerup',e=>{const drag=routeDrag;routeDrag=null;if(routeSvg().hasPointerCapture(e.pointerId))routeSvg().releasePointerCapture(e.pointerId);if(drag?.moved)renderRoute();else if(drag?.hook)addRouteHook(drag.hook);});
+routeSvg().addEventListener('pointercancel',()=>{routeDrag=null;renderRoute();});
 routeSvg().addEventListener('wheel',e=>{e.preventDefault();const bounds=routeSvg().getBoundingClientRect(),atX=(e.clientX-bounds.left)/bounds.width,atY=(e.clientY-bounds.top)/bounds.height,factor=Math.exp(Math.max(-1,Math.min(1,e.deltaY/500))),width=Math.max(.5,Math.min(150,routeBox.w*factor)),height=width*routeBox.h/routeBox.w;routeBox={x:routeBox.x+atX*(routeBox.w-width),y:routeBox.y+atY*(routeBox.h-height),w:width,h:height};renderRoute();},{passive:false});
 routeSvg().addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const hook=e.target.closest('[data-hook]');if(hook){e.preventDefault();addRouteHook(hook.dataset.hook);}}});

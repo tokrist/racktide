@@ -1,5 +1,11 @@
 namespace RackAutoCableFix.Wiring;
 
+internal sealed class RouteFailure : InvalidOperationException
+{
+    public RouteProblem Problem {get;}
+    public RouteFailure(string message,RouteProblem problem):base(message)=>Problem=problem;
+}
+
 // Operates only on captured values, never Unity objects. There is deliberately no
 // straight-line fallback: an unavailable permitted overhead route is an error.
 public sealed class HolderGraph
@@ -194,9 +200,26 @@ public sealed class HolderGraph
         bool Permitted(string id)=>(sanRack==null||holders[id].RackId==sanRack&&(sanGuide==null||sanGuide.Contains(id)))&&
             (guide==null||guide.Contains(id))&&Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
         bool RegulatedClip(string id)=>laneByHolder.TryGetValue(id,out var lane)&&regulatedClipSections.Contains(holders[id].SectionId);
-        var endpointRacks=world.Racks.Where(r=>r.Id==da.RackId||r.Id==db.RackId).ToArray();
-        var needsClip=reference?.Holders.Any(RegulatedClip)==true||da.RackId!=db.RackId&&endpointRacks.Any(r=>
-            lanes.Where(l=>regulatedClipSections.Contains(l.SectionId)).Any(l=>l.Points.Any(p=>Math.Pow(p.X-r.Position.X,2)+Math.Pow(p.Z-r.Position.Z,2)<2.25)));
+        var route=new List<string>();
+        string Location(string id)
+        {
+            var h=holders[id];
+            var section=sections.GetValueOrDefault(h.SectionId);
+            var lane=laneByHolder.TryGetValue(id,out var key)?sectionLanes[h.SectionId].First(l=>l.Id==key).Name:null;
+            var name=h.RackId==null?section?.Name:world.Racks.FirstOrDefault(r=>r.Id==h.RackId)?.Name;
+            return (name??"Holder")+(lane==null?"":" · "+lane)+FormattableString.Invariant($" (X {h.Position.X:0.##}, Z {h.Position.Z:0.##})");
+        }
+        RouteFailure Blocked(string id,string[] reached)
+        {
+            var lane=laneByHolder.GetValueOrDefault(id);
+            var rule=(lane==null?null:rules.GetValueOrDefault(lane))??rules.GetValueOrDefault(holders[id].SectionId);
+            var (kind,why)=rule!=null&&!rule.Media.Contains(medium)?("medium",$"{medium} is not allowed"):
+                rule!=null&&!(customer?rule.Customer:rule.Internal)?("class",customer?"Customer wall leads are not allowed":"Only customer wall leads are allowed"):
+                rule!=null&&rule.Role!=CableRole.Any&&rule.Role!=role?("role",$"Reserved for {rule.Role} cables"):
+                lane!=null&&otherSide.Contains(lane)?("side","Reserved for racks on the other side"):
+                ("guide","Outside the required rack guide");
+            return new($"{Location(id)}. {why} here. Choose a compatible lane or review its rule.",new(kind,reached,id));
+        }
         via??=Array.Empty<string>();
         // A proven rack-only path does not use a nearby overhead tray. Translate
         // accepts only guides on the two matching racks. Keep the actual anchor
@@ -211,13 +234,13 @@ public sealed class HolderGraph
         foreach(var id in via)
         {
             if(!holders.ContainsKey(id))throw new ArgumentException("A selected route waypoint no longer exists.");
-            if(!Permitted(id))throw new ArgumentException("A selected route waypoint forbids this cable medium, class, role or rack side.");
+            if(!Permitted(id))throw Blocked(id,Array.Empty<string>());
         }
         if(exact)
         {
             if(via.Length==0)throw new ArgumentException("Mark the complete holder route before using exact routing.");
             for(var i=1;i<via.Length;i++)if(FrameBypass(via[i-1],via[i]))
-                throw new ArgumentException("Follow the reserved clip lanes between support-frame entry and exit points.");
+                throw new RouteFailure($"Follow a clip lane between the support frames on {Location(via[i])}.",new("clip",Array.Empty<string>(),via[i]));
             var points=new[]{a.Position}.Concat(via.Select(id=>holders[id].Position)).Append(b.Position).ToArray();
             for(var i=1;i<points.Length;i++)
             {
@@ -227,7 +250,7 @@ public sealed class HolderGraph
                 {
                     var x=h.Position.X-start.X;var y=h.Position.Y-start.Y;var z=h.Position.Z-start.Z;var t=(x*dx+y*dy+z*dz)/length;
                     if(t>0&&t<1&&Math.Pow(x-t*dx,2)+Math.Pow(y-t*dy,2)+Math.Pow(z-t*dz,2)<.0004&&!Permitted(h.Id))
-                        throw new ArgumentException("The marked route crosses a forbidden overhead section.");
+                        throw Blocked(h.Id,Array.Empty<string>());
                 }
             }
             // Explicit map routing is the player's complete sequence of real
@@ -261,20 +284,37 @@ public sealed class HolderGraph
             // A top-of-rack port can demonstrably enter the overhead directly,
             // without a rack-side hook. Reproduce only that short translated
             // reference transition, rather than forcing it down the rack.
-            var pool=(guide==null?holders.Values.AsEnumerable():guide.Select(id=>holders[id])).Where(h=>Permitted(h.Id) &&
+            var pool=(guide==null?holders.Values.AsEnumerable():guide.Select(id=>holders[id])).Where(h=>
                 (device.RackId!=null ? h.RackId==device.RackId||directOverhead&&h.RackId==null&&h.Position.Distance(preferred)<=.12&&h.Position.Distance(port.Position)<=directSpan+.12:
                     h.RackId==null&&h.Position.Distance(port.Position)<=1.5)).ToArray();
-            return pool.OrderBy(h=>h.Position.Distance(preferred)).Take(4).Select(h=>(h,h.Position.Distance(preferred)*10)).ToArray();
+            var eligible=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).Take(4).ToArray();
+            if(eligible.Length==0)
+            {
+                if(pool.Length>0)throw Blocked(pool.MinBy(h=>h.Position.Distance(preferred))!.Id,Array.Empty<string>());
+                var reason=device.RackId==null?"No overhead holder within 1.5 m":"No rack guide or matching reference entry";
+                throw new RouteFailure($"{device.Name} · port {port.Index+1}. {reason}. Mark the complete route or add a holder.",new("endpoint",Array.Empty<string>(),Port:port.Id));
+            }
+            return eligible.Select(h=>(h,h.Position.Distance(preferred)*10)).ToArray();
         }
         var starts=Ends(a,da,true); var ends=Ends(b,db,false);
-        if(starts.Length==0 || ends.Length==0) throw new InvalidOperationException("No permitted holder near one of the endpoints.");
-        var route=new List<string>();var from=starts;
+        var from=starts;
         foreach(var id in via)
         {
             var stop=new[]{(Holder:holders[id],Preference:0d)};
             var leg=Search(from,stop);route.AddRange(route.Count==0?leg:leg.Skip(1));from=stop;
         }
-        var requireClip=needsClip&&!route.Any(RegulatedClip);var final=Search(from,ends,requireClip);
+        // A neighbouring tray can belong to a different run or floor. Only the
+        // actual path (or its reference) can require a reserved clip transition.
+        var requireClip=reference?.Holders.Any(RegulatedClip)==true&&!route.Any(RegulatedClip);
+        var final=Search(from,ends,requireClip);
+        if(!requireClip&&da.RackId!=db.RackId&&!route.Concat(final).Any(RegulatedClip))
+        {
+            var used=route.Concat(final).Select(id=>holders[id].SectionId).Where(regulatedClipSections.Contains).Distinct();
+            var racks=world.Racks.Where(r=>r.Id==da.RackId||r.Id==db.RackId).ToArray();
+            requireClip=used.Any(s=>sectionLanes[s].Any(l=>l.Points.Any(p=>racks.Any(r=>
+                Math.Pow(p.X-r.Position.X,2)+Math.Pow(p.Z-r.Position.Z,2)<2.25))));
+            if(requireClip)final=Search(from,ends,true);
+        }
         // A two-state shortest walk can touch a clip and double back through
         // the same entry anchor. Build two disjoint legs instead of laying a
         // loop merely to satisfy the clip requirement.
@@ -290,15 +330,19 @@ public sealed class HolderGraph
             {
                 try
                 {
-                    var stop=new[]{(Holder:clip,Preference:0d)};var first=Search(starts,stop);
-                    var second=Search(stop,ends,banned:first.Take(first.Length-1).ToHashSet());
+                    var stop=new[]{(Holder:clip,Preference:0d)};var first=Search(starts,stop,explain:false);
+                    var second=Search(stop,ends,banned:first.Take(first.Length-1).ToHashSet(),explain:false);
                     return first.Concat(second.Skip(1)).ToArray();
                 }catch(InvalidOperationException){/* Try another reachable physical clip, without changing the game. */}
             }
-            throw new InvalidOperationException("No simple route through a permitted clip lane is connected to both endpoints. Mark a complete physical route.");
+            var deadEnd=final.First(RegulatedClip);
+            throw new RouteFailure($"{Location(deadEnd)}. The clip path doubles back. Mark a through route on another lane.",
+                new("clip",Progress(final.TakeWhile(id=>id!=deadEnd)),deadEnd));
         }
 
-        string[] Search((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip=false,HashSet<string>? banned=null)
+        string[] Progress(IEnumerable<string> leg)=>route.Concat(route.Count==0?leg:leg.Skip(1)).ToArray();
+
+        string[] Search((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip=false,HashSet<string>? banned=null,bool explain=true)
         {
         var finish=ends.ToDictionary(h=>h.Holder.Id,h=>h.Holder.Position.Distance(b.Position)+h.Preference);
         var distance=new Dictionary<(string Id,bool Clip),double>();var previous=new Dictionary<(string Id,bool Clip),(string Id,bool Clip)>();var queue=new PriorityQueue<(string Id,bool Clip),double>();
@@ -315,8 +359,46 @@ public sealed class HolderGraph
                 if(!distance.TryGetValue(next,out var old)||candidate<old){distance[next]=candidate;previous[next]=key;queue.Enqueue(next,candidate);}
             }
         }
-        if(found==null)throw new InvalidOperationException("No connected holder route satisfies the overhead rules.");
-        var path=new List<(string Id,bool Clip)>{found.Value};while(previous.TryGetValue(path[^1],out var p))path.Add(p);path.Reverse();return path.Select(p=>p.Id).ToArray();
+        if(found!=null)return Trace(found.Value);
+        if(!explain)throw new InvalidOperationException("No disjoint clip path.");
+
+        // Walk backwards through physical edges only, for diagnostics. A blocked
+        // neighbour on a dead-end branch is not evidence that a rule caused the gap.
+        // Never return this walk as a candidate cable.
+        var frontier=new Queue<string>(finish.Keys);
+        var seen=finish.Keys.ToHashSet();
+        while(frontier.TryDequeue(out var target))
+        {
+            if(distance.ContainsKey((target,false)))break; // physically connected but missed the required clip
+            foreach(var edge in edges[target])
+            {
+                if(!seen.Add(edge.Id))continue;
+                var key=(edge.Id,distance.ContainsKey((edge.Id,true)));
+                if(distance.ContainsKey(key)&&!Permitted(target))throw Blocked(target,Progress(Trace(key)));
+                frontier.Enqueue(edge.Id);
+            }
+        }
+        var goal=ends[0].Holder;
+        var nearest=distance.Keys.MinBy(k=>holders[k.Id].Position.Distance(goal.Position));
+        if(requireClip&&finish.Keys.Any(id=>distance.ContainsKey((id,false))))
+        {
+            var entry=distance.Keys.Where(k=>regulatedClipSections.Contains(holders[k.Id].SectionId))
+                .OrderBy(k=>distance[k]).FirstOrDefault();
+            if(entry.Id==null)entry=nearest;
+            var denied=edges[entry.Id].FirstOrDefault(edge=>RegulatedClip(edge.Id)&&!Permitted(edge.Id));
+            if(denied.Id!=null)throw Blocked(denied.Id,Progress(Trace(entry)));
+            throw new RouteFailure($"No connected clip lane at {Location(entry.Id)}. Check the tray entry and exit or mark a complete route.",
+                new("clip",Progress(Trace(entry)),entry.Id));
+        }
+        throw new RouteFailure($"No connected path to {Location(goal.Id)}. Closest reachable holder at {Location(nearest.Id)}. Check the gap or mark a complete route.",
+            new("gap",Progress(Trace(nearest)),nearest.Id));
+
+        string[] Trace((string Id,bool Clip) node)
+        {
+            var path=new List<string>{node.Id};
+            while(previous.TryGetValue(node,out var parent)){path.Add(parent.Id);node=parent;}
+            path.Reverse();return path.ToArray();
+        }
         }
     }
 }
