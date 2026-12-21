@@ -9,6 +9,14 @@ try {
  $rackTideCommit=git rev-parse HEAD
  $rackTideRuns=Invoke-RackTideGitHub 'repos/tokrist/racktide/actions/workflows/ci.yml/runs?per_page=100'
  if(!(Test-WorkshopMainChecks $rackTideRuns.workflow_runs $rackTideCommit)){throw 'Successful main-branch Checks workflow required for this source commit (push or manual dispatch).'}
+ if(!$Prerelease){
+  if((Invoke-RackTideGitHub 'repos/tokrist/racktide/branches/main').commit.sha -cne $rackTideCommit){throw 'Publish stable releases from the current main checkout.'}
+  $rackTideCloud=(Invoke-RackTideGitHub 'repos/tokrist/racktide/actions/variables/WORKSHOP_CLOUD_ENABLED').value -eq 'true'
+  if($rackTideCloud){
+   $pagesRun=(Invoke-RackTideGitHub "repos/tokrist/racktide/actions/workflows/pages.yml/runs?branch=main&head_sha=$rackTideCommit&per_page=10").workflow_runs | Where-Object {$_.event -in @('push','workflow_dispatch')} | Sort-Object id -Descending | Select-Object -First 1
+   if(!$pagesRun -or $pagesRun.conclusion -ne 'success'){throw 'Wait for the demo gallery and Pages deployment for this commit before publishing.'}
+  }
+ }
  $rackTideFolder=Join-Path $rackTideRoot 'artifacts/release'
  $rackTideSums=Read-WorkshopChecksums (Get-Content -LiteralPath (Join-Path $rackTideFolder 'SHA256SUMS.txt') -Raw)
  $rackTideExpected=@((Get-Content -LiteralPath (Join-Path $rackTideRoot 'mods.json') -Raw | ConvertFrom-Json).mods | ForEach-Object {$_.name.Replace(' ','-')+'-'+$_.version+'.zip'})
@@ -37,5 +45,13 @@ try {
  }
  $rackTidePublished=Invoke-RackTideGitHub ('repos/tokrist/racktide/releases/'+$rackTideRelease.id) 'Patch' @{draft=$false}
  Write-Output $rackTidePublished.html_url
- if($GameRoot -and !$Prerelease){& (Join-Path $PSScriptRoot 'Sync-WorkshopRelease.ps1') -GameRoot $GameRoot -Tag $Tag}
+ if(!$Prerelease){
+  if($rackTideCloud){
+   Write-Output 'Waiting for the cloud Workshop package upload before syncing the demo gallery.'
+   try {& (Join-Path $PSScriptRoot 'Sync-WorkshopGallery.ps1') -GameRoot $GameRoot -Tag $Tag -Publish}
+   catch {throw "GitHub release is already public. Retry only scripts/Sync-WorkshopGallery.ps1 -Tag $Tag -Publish after fixing the error. $_"}
+  }elseif($GameRoot){
+   & (Join-Path $PSScriptRoot 'Sync-WorkshopRelease.ps1') -GameRoot $GameRoot -Tag $Tag
+  }
+ }
 }finally{Pop-Location}

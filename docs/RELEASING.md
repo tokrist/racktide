@@ -16,7 +16,11 @@ The native publisher queries dependencies afresh before adding them and verifies
 
 ## Demo galleries
 
-Source images and their provenance live in `assets/screenshots/`. After reviewing the gallery and ensuring the desktop Steam client is logged on, build `scripts/WorkshopPublisher/WorkshopPublisher.csproj` and run `WorkshopPublisher gallery <game-root> <repo-root> <console|swap|cableflow>` for each existing item. It matches original filenames before replacing/adding previews and verifies the result. It never removes unrelated images or replaces the main logo. SteamCMD updates package contents; this native command manages additional gallery images separately. The `check` command reports actual Steam login state without writing.
+The Documentation workflow captures the demo screens on pull requests and publishes them with Pages on main. The capture uses fictional data and the current Console and CableFlow web interfaces. Keep the Swap HTML example in sync with its native window. See the [capture guide](https://github.com/tokrist/racktide/blob/main/assets/screenshots/README.md).
+
+For stable releases with cloud publication enabled, run `scripts/Publish-GitHubRelease.ps1` from the current main checkout on Windows with the desktop Steam owner signed in. Wait for the Pages deployment before starting. The script publishes the release, waits for the corresponding Workshop package upload, then syncs changed gallery files from that same Pages build. Leave the command running until preview verification completes. GitHub web releases only trigger the cloud package step. Prereleases skip both Workshop steps.
+
+Run `./scripts/Sync-WorkshopGallery.ps1` for a read-only comparison. If a release is already public and the gallery needs a retry, use `./scripts/Sync-WorkshopGallery.ps1 -Tag <tag> -Publish` from the same commit. See [Workshop sync](WORKSHOP_SYNC.md) for requirements and recovery.
 
 ## CI scope
 

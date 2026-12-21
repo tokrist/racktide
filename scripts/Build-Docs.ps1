@@ -1,4 +1,4 @@
-param([string]$OutputRoot)
+param([string]$OutputRoot,[string]$GalleryRoot)
 $ErrorActionPreference='Stop'
 $repoRoot=Split-Path $PSScriptRoot -Parent
 if(!$OutputRoot){$OutputRoot=Join-Path $repoRoot 'artifacts/docs'}
@@ -52,6 +52,20 @@ $shots=Join-Path $assets 'screenshots';New-Item -ItemType Directory $shots | Out
 foreach($mod in @('console','swap','cableflow')){
  $target=Join-Path $shots $mod;New-Item -ItemType Directory $target | Out-Null
  Get-ChildItem -LiteralPath (Join-Path $repoRoot ('assets/screenshots/'+$mod)) -File -Filter '*.jpg' | ForEach-Object {Copy-Item -LiteralPath $_.FullName -Destination $target}
+}
+if($GalleryRoot){
+ . (Join-Path $PSScriptRoot 'ReleaseGallery.ps1')
+ $manifest=Get-Content -LiteralPath (Join-Path $GalleryRoot 'demo-gallery.json') -Raw | ConvertFrom-Json
+ $commit=git -C $repoRoot rev-parse HEAD
+ $files=Get-DemoGalleryFiles $manifest $commit
+ foreach($file in $files){
+  $source=Join-Path $GalleryRoot $file.path
+  Assert-DemoGalleryImage $file $source
+  Copy-Item -LiteralPath $source -Destination (Join-Path $shots $file.path)
+ }
+ Copy-Item -LiteralPath (Join-Path $shots 'console/02-console-topology.jpg') -Destination $assets
+ Copy-Item -LiteralPath (Join-Path $GalleryRoot 'demo-gallery.json') -Destination $shots
+ Write-Output "Validated $($files.Count) demo images for $commit."
 }
 New-Item -ItemType Directory (Join-Path $site '_data') | Out-Null
 $catalog | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $site '_data/mods.json') -Encoding utf8
