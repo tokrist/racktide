@@ -1,4 +1,4 @@
-import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel} from './ui.js';
+import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel,portPanelLayout} from './ui.js';
 import {mountTopology,mediumLabel,cableRate,bundleRate,placeCableLabels} from './topology.js';
 import {topologyStructure,topologyOverview,compactTopology} from './layout.js';
 import {enhanceColumnTables} from './columns.js';
@@ -277,7 +277,7 @@ function openDevice(id,tab='general'){
     }
     return row('cable',`data-id="${l.id}"`,`<td>${esc(peerLabel)}</td><td>${local==null?'—':local+1}</td><td>${remotePort==null?'—':remotePort+1}</td><td>#${l.id}</td><td>${esc(l.media)}</td><td>${rate(l.speedGbps)}</td>`);
   }).join(''));
-  else if(tab==='ports')body=table(['Port','Connected device','Medium / capacity','Role','VLAN policy'],ports.map(p=>row('ports',`data-id="${esc(id)}" data-port="${p.port}"`,`<td>${p.port+1}</td><td>${esc(titleOf(p.peerId))}</td><td>${esc(p.media)} · ${rate(p.speedGbps)}</td><td>${esc(p.role)}</td><td>${esc(portSummary(p))}${p.automatic&&p.role==='access'?'<small>Automatic</small>':''}</td>`)).join(''));
+  else if(tab==='ports')body=portPanel(ports,id)+table(['Port','Connected device','Medium / capacity','Role','VLAN policy'],ports.map(p=>row('ports',`data-id="${esc(id)}" data-port="${p.port}"`,`<td>${p.port+1}</td><td>${esc(titleOf(p.peerId))}</td><td>${esc(portMedium(p))}</td><td>${portRole(p)}</td><td>${esc(portSummary(p))}${p.automatic&&p.role==='access'?'<small>Automatic</small>':''}</td>`)).join(''));
   else body=`<div class="details-grid">${detail('Location',place(d))}${detail('Customer',customer(d.customerId)?.name||'-')}${detail('IP address',ipText(d))}${detail('VLAN',d.vlan||'—')}${detail('Model',d.model||kindName(d.kind))}${detail('Hardware family',d.serverType>=0?family(d.serverType):kindName(d.kind))}<div class="detail"><span>Status</span>${powerControl(d)}</div><div class="detail"><span>EOL countdown</span>${hasLife(d)?life(d):'—'}</div>${detail('Rated service life',d.ratedSeconds?duration(d.ratedSeconds):'—')}${detail('Physical connections',connections.length)}${d.rackId?detail('Mount source',d.placementSource):''}</div>${(d.details||[]).length?`<h3 class="route-heading">Details</h3><ul class="san-details">${d.details.map(x=>`<li>${esc(formatSanDetail(x))}</li>`).join('')}</ul>`:''}${sanBlock(d)}${d.placementIssue||d.placementConflict?`<div class="notice warning">${esc(d.placementIssue||'The game reports overlapping mount positions. This device is listed separately until its physical placement can be verified.')}</div>`:''}`;
   modal(d.name,`${kindName(d.kind)} · ${id}`,tabs+body,btn('Close','close')+removeAssignmentButton(d)+(d.kind==='server'?btn('Assign customer & IP','allocate',`data-id="${esc(id)}"`,state.readOnly?'':'primary'):ports.length?btn('Manage VLAN ports','ports',`data-id="${esc(id)}"`):''));
   paintAllocationRoute();
@@ -362,19 +362,43 @@ function initPortEditor(id,selected=0,inline=false){
 function openPorts(id,selected=0){initPortEditor(id,selected);paintPorts();}
 function portEditorMarkup(){return paintPorts(true);}
 function portHost(){return portEditor?.inline?$('#port-workspace'):$('#modal-content');}
+const portRole=p=>p.role==='access'?'Server':p.role==='uplink'?'Trunk':'Free';
+function portMedium(p){
+  return [p.socket?.kind,p.media!=='Unknown'&&p.media,p.speedGbps>0&&rate(p.speedGbps)].filter(Boolean).join(' · ')||'—';
+}
+function portPanel(ports,id,selected){
+  const {sockets,unplaced,columns,rows}=portPanelLayout(ports);
+  const socketButton=(p,position='')=>{
+    const label=['Port '+(p.port+1),portRole(p),p.peerId&&titleOf(p.peerId),portMedium(p)].filter(Boolean).join(' · ');
+    const action=selected?`data-action="select-port" aria-pressed="${selected.has(p.port)}"`:`data-action="ports" data-id="${esc(id)}"`;
+    return `<button type="button" class="port-socket ${esc(p.role)}" data-kind="${esc(p.socket?.kind)}" ${action} data-port="${p.port}" aria-label="${esc(label)}" title="${esc(label)}" ${position}><span>${p.port+1}</span></button>`;
+  };
+  const face=sockets.length?`<div class="port-scroll"><div class="port-chassis" style="--columns:${columns};--rows:${rows}">
+    <div class="port-plane">${sockets.map(({port,x,y})=>socketButton(port,`style="--x:${x};--y:${y}"`)).join('')}</div>
+  </div></div>`:'';
+  const fallback=unplaced.length?`<div class="unplaced-ports"><small>Physical position unavailable</small>${unplaced.map(p=>socketButton(p)).join('')}</div>`:'';
+  return `<div class="port-panel" role="group" aria-label="Device ports">
+    <div class="port-key"><strong>${esc(device(id)?.model||'')}</strong>
+      <span class="access">Server</span><span class="uplink">Trunk</span><span class="unused">Free</span>
+    </div>${face}${fallback}
+    <div class="port-hint">${selected?`<strong>${selected.size} selected</strong><span>Ctrl to toggle · Shift for a range</span>`:'Select a port to review its VLAN policy'}</div>
+  </div>`;
+}
 function paintPorts(markupOnly=false){
   const e=portEditor,ports=state.ports.filter(p=>p.deviceId===e.id),selected=ports.filter(p=>e.selected.has(p.port)),expected=[...new Set(selected.map(p=>p.expectedVlan))];
   const canAuto=selected.length>0&&selected.every(p=>p.role==='access')&&expected.length===1&&!!expected[0];
   if(!canAuto)e.draft.automatic=false;
   if(e.draft.automatic){e.draft.mode='allow';e.draft.vlans=[expected[0]];}
-  const grid=ports.map(p=>`<button class="port-cell ${e.selected.has(p.port)?'selected':''} ${p.role}" data-action="select-port" data-port="${p.port}" title="Port ${p.port+1} · ${esc(titleOf(p.peerId))} · ${esc(p.media)} · ${rate(p.speedGbps)}"><strong>${p.port+1}</strong><small>${p.role==='access'?'Server':p.role==='uplink'?'Trunk':'Free'}</small></button>`).join('');
-  const selectedRows=table(['Port','Connected device','Media / capacity','Current policy'],selected.map(p=>row('device',`data-id="${esc(p.peerId||e.id)}"`,`<td>${p.port+1}</td><td>${esc(titleOf(p.peerId))}</td><td>${esc(p.media)} · ${rate(p.speedGbps)}</td><td>${esc(portSummary(p))}</td>`)).join(''));
-  const body=`<div class="port-grid">${grid}</div><p class="muted">Select ports · Ctrl adds ports · Shift selects a range</p>${selectedRows}<div class="port-editor"><div class="toolbar">${canAuto?`<label class="check"><input id="automatic-policy" type="checkbox" ${e.draft.automatic?'checked':''}>Follow server VLAN ${expected[0]}</label>`:''}<select id="policy-mode" aria-label="Policy mode" ${e.draft.automatic?'disabled':''}>${options([['allow','Allow selected VLANs only'],['deny','Block selected VLANs only']],e.draft.mode)}</select></div><div id="vlan-editor"></div></div><div id="form-error" role="alert"></div>`;
+  const selectedRows=table(['Port','Connected device','Media / capacity','Current policy'],selected.map(p=>row('device',`data-id="${esc(p.peerId||e.id)}"`,`<td>${p.port+1}</td><td>${esc(titleOf(p.peerId))}</td><td>${esc(portMedium(p))}</td><td>${esc(portSummary(p))}</td>`)).join(''));
+  const body=`${portPanel(ports,e.id,e.selected)}${selectedRows}<div class="port-editor"><div class="toolbar">${canAuto?`<label class="check"><input id="automatic-policy" type="checkbox" ${e.draft.automatic?'checked':''}>Follow server VLAN ${expected[0]}</label>`:''}<select id="policy-mode" aria-label="Policy mode" ${e.draft.automatic?'disabled':''}>${options([['allow','Allow selected VLANs only'],['deny','Block selected VLANs only']],e.draft.mode)}</select></div><div id="vlan-editor"></div></div><div id="form-error" role="alert"></div>`;
   const actions=btn('Review policy','review-policy',state.readOnly||!selected.length?'disabled':'','primary');
   if(markupOnly)return {body,actions};
+  const offset=portHost()?.querySelector('.port-scroll')?.scrollLeft;
   if(e.inline&&$('#port-workspace'))$('#port-workspace').innerHTML=body+`<div class="editor-actions">${actions}</div>`;
   else modal('VLAN ports',titleOf(e.id),body,btn('Close','close')+actions);
   paintVlanLists();enhanceColumnTables(portHost(),'port-editor');
+  const scroller=portHost()?.querySelector('.port-scroll');
+  if(scroller&&offset)scroller.scrollLeft=offset;
 }
 function vlanUniverse(){
   const e=portEditor,values=new Map((state.vlans||[]).map(v=>[v.id,v.name]));for(const v of e.draft.vlans)if(!values.has(v))values.set(v,'');
@@ -427,10 +451,11 @@ document.addEventListener('click',async event=>{
     else if(action==='ports')openPorts(id,el.dataset.port);
     else if(action==='select-port'){
       const e=portEditor,n=Number(el.dataset.port);
-      if(event.shiftKey){for(let i=Math.min(e.anchor,n);i<=Math.max(e.anchor,n);i++)e.selected.add(i);}
+      if(event.shiftKey){for(const p of state.ports)if(p.deviceId===e.id&&p.port>=Math.min(e.anchor,n)&&p.port<=Math.max(e.anchor,n))e.selected.add(p.port);}
       else if(event.ctrlKey||event.metaKey){if(e.selected.has(n))e.selected.delete(n);else e.selected.add(n);e.anchor=n;}
       else{e.selected=new Set([n]);e.anchor=n;const p=state.ports.find(p=>p.deviceId===e.id&&p.port===n);e.draft={mode:p.mode,vlans:[...p.vlans],automatic:p.automatic&&p.role==='access'};}
       paintPorts();
+      portHost().querySelector(`[data-action="select-port"][data-port="${n}"]`)?.focus({preventScroll:true});
     }else if(action==='move-vlan'){portEditor.draft=moveVlan(portEditor.draft,Number(el.dataset.vlan),el.dataset.allow==='true');paintVlanLists();}
     else if(action==='review-policy'){const e=portEditor;await requestPreview('change/preview',{operation:'port.policy',deviceId:e.id,ports:[...e.selected],...e.draft});}
     else if(action==='apply'){

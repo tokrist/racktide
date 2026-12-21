@@ -1,4 +1,4 @@
-# RackTide Console 1.2.3
+# RackTide Console 1.2.4
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -19,6 +19,8 @@ Choose **In game** (default) or **Window** in the top bar. The choice is saved i
 The overlay follows the Windows game client area. Use windowed or borderless mode for reliable display. In exclusive fullscreen, use **Window** or switch the game to borderless mode. The helper closes with the game and has its own browser profile. If WebView2 initialization fails it tries Chrome or Edge in a separate window. The local page at **http://127.0.0.1:8178/** also works in a regular browser without the host controls.
 
 ## Operation
+
+- **VLAN ports** places sockets at their device-local positions on switches, routers and firewalls, including modded equipment. Select a socket to inspect its peer and VLAN policy. A separate list keeps ports with missing or indistinguishable positions accessible. CableFlow is optional.
 
 - Multi-floor saves show a floor filter and separate rack plans with their own pan/zoom views. Jumping to a rack selects its floor. Static wall patch-panel links retain their far endpoints across floors.
 - The Designer Room's rack and equipment are excluded from the live data-centre inventory by native mount identity. Use CableFlow's isolated designer workspace to edit them. Floor-plan dragging batches paint to animation frames and defers live rack updates until the drag ends.
