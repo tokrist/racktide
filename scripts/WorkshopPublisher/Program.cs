@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using RackTide.Workshop;
 
-if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish|update|gallery|dependencies GAME_ROOT REPO_ROOT [MOD [CONTENT CHANGE_NOTE]]");
+if(args.Length<3)throw new ArgumentException("Usage: WorkshopPublisher check|publish|update|gallery|previews|dependencies GAME_ROOT REPO_ROOT [MOD [CONTENT CHANGE_NOTE]]");
 var command=args[0];var game=Path.GetFullPath(args[1]);var root=Path.GetFullPath(args[2]);
 var library=NativeLibrary.Load(Path.Combine(game,"Data Center_Data/Plugins/x86_64/steam_api64.dll"));
 NativeLibrary.SetDllImportResolver(typeof(Steam).Assembly,(name,_,_)=>name=="steam_api64"?library:0);
@@ -23,8 +23,16 @@ try {
  Console.WriteLine(JsonSerializer.Serialize(new{appId=4170200,loggedOn}));
  if(command=="check")return;
  if(!loggedOn)throw new InvalidOperationException("The desktop Steam client is not logged on. No Workshop changes were attempted.");
- if(!((command is "publish" or "gallery" or "dependencies"&&args.Length==4)||(command=="update"&&args.Length==6)))throw new ArgumentException("Choose publish MOD, gallery MOD, dependencies MOD, or update MOD CONTENT CHANGE_NOTE.");
  var catalogPath=Path.Combine(root,"mods.json");var catalog=JsonNode.Parse(File.ReadAllText(catalogPath))!;
+ if(command=="previews"&&args.Length==3){
+  foreach(var entry in catalog["mods"]!.AsArray()){
+   var item=ulong.Parse(entry!["workshopId"]!.GetValue<string>());
+   if(item==0)throw new InvalidOperationException("Preview inspection requires an existing Workshop item.");
+   ReadPreviews(ugc,utils,item,report:true);
+  }
+  return;
+ }
+ if(!((command is "publish" or "gallery" or "dependencies"&&args.Length==4)||(command=="update"&&args.Length==6)))throw new ArgumentException("Choose publish MOD, gallery MOD, dependencies MOD, or update MOD CONTENT CHANGE_NOTE.");
  var mod=catalog["mods"]!.AsArray().Single(m=>m!["id"]!.GetValue<string>()==args[3])!;
  var id=ulong.Parse(mod["workshopId"]!.GetValue<string>());var version=mod["version"]!.GetValue<string>();var name=mod["name"]!.GetValue<string>();
  if(command=="dependencies"){
@@ -125,7 +133,7 @@ static bool HasDependency(nint ugc,nint utils,ulong parent,ulong child){
   return children.Contains(child);
  }finally{Steam.ReleaseQueryUGCRequest(ugc,query);}
 }
-static Dictionary<string,uint> ReadPreviews(nint ugc,nint utils,ulong id){
+static Dictionary<string,uint> ReadPreviews(nint ugc,nint utils,ulong id,bool report=false){
  var query=Steam.CreateQueryUGCDetailsRequest(ugc,new[]{id},1);if(query==0||query==ulong.MaxValue)throw new InvalidOperationException("Invalid preview query.");
  try{
   Check(Steam.SetReturnAdditionalPreviews(ugc,query,true),"preview query");
@@ -137,6 +145,7 @@ static Dictionary<string,uint> ReadPreviews(nint ugc,nint utils,ulong id){
    var url=new StringBuilder(2048);var filename=new StringBuilder(1024);
    Check(Steam.GetQueryUGCAdditionalPreview(ugc,query,0,i,url,2048,filename,1024,out var type),"preview details");
    if(type==0&&!previews.TryAdd(Path.GetFileName(filename.ToString()),i))throw new InvalidOperationException("Existing gallery has duplicate filenames; inspect it before updating.");
+   if(type==0&&report)Console.WriteLine(JsonSerializer.Serialize(new{item=id,file=Path.GetFileName(filename.ToString()),url=url.ToString()}));
   }
   return previews;
  }finally{Steam.ReleaseQueryUGCRequest(ugc,query);}

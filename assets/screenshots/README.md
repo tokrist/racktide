@@ -1,6 +1,20 @@
 # Screenshots
 
-The live galleries show Console 1.2.4 and CableFlow 3.3.3 running in a browser with fictional data. The Swap 1.0.3 examples use an HTML reconstruction of the native IMGUI window in `src/Swap/Mod.cs`. All images use the repository MIT license.
+The live galleries show Console and CableFlow running in a browser with fictional data. The Swap examples use an HTML reconstruction of the native IMGUI window in `src/Swap/Mod.cs`. Update `fixture/swap.html` when that window changes. All images use the repository MIT license.
+
+## Automatic capture
+
+The Documentation workflow tests all active views on pull requests and deploys a fresh set to Pages on main. Run the same capture locally with Node 24 and PowerShell 7 from the repository root.
+
+```powershell
+npm ci --prefix scripts/gallery --ignore-scripts --no-audit --no-fund
+node scripts/gallery/node_modules/playwright/cli.js install chromium --only-shell
+$folder = Join-Path 'artifacts' ([guid]::NewGuid().ToString('N'))
+node scripts/gallery/capture.mjs "$folder/gallery"
+./scripts/Build-Docs.ps1 -GalleryRoot "$folder/gallery" -OutputRoot "$folder/docs"
+```
+
+Each run needs an empty destination. Playwright opens two temporary loopback fixtures, checks the demo label and key UI states, and writes `demo-gallery.json` only after every view passes. Keep `scripts/gallery/views.mjs` and the active filenames in `gallery.json` aligned. The steps below describe how to inspect the examples interactively.
 
 ## Console and Swap
 
@@ -20,4 +34,4 @@ Run `node assets/screenshots/fixture/cableflow-server.mjs` and open `http://127.
 
 `gallery.json` lists approved package files. Where present, `galleryFiles` selects current previews and `retiredGalleryFiles` identifies historical previews. CableFlow images 18–21 and 23–24 remain in the archive for package compatibility. The current gallery uses 22 and 25–29. Existing release ZIPs stay unchanged when gallery media is refreshed.
 
-Publish previews with the Workshop publisher's `gallery` command. It keeps the main logo and unrelated previews. Verify the public image contents as well as the filenames after uploading.
+The stable desktop release command updates changed Workshop previews from Pages. See [Workshop sync](../../docs/WORKSHOP_SYNC.md) for the read-only check and retry command. The gallery update preserves the main logo and unrelated previews.

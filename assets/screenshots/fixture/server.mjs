@@ -7,9 +7,29 @@ const port=Number(process.env.DEMO_PORT||8191),file=process.env.DEMO_SNAPSHOT||'
 const state=JSON.parse(await fs.readFile(path.join(root,file),'utf8'));
 const catalog=JSON.parse(await fs.readFile(path.join(root,'../../../mods.json'),'utf8'));
 state.version=catalog.mods.find(mod=>mod.id==='console').version;
+// Fictional two-row access switch, viewed from the cable side. The VLAN
+// example needs actual socket anchors instead of the legacy port list.
+if(file==='snapshot.json'){
+ const access=state.devices.find(d=>d.id==='access-a');
+ access.model='16 × RJ45 + 4 × SFP';
+ state.ports=state.ports.filter(p=>p.deviceId!==access.id||p.port<20);
+ for(const p of state.ports.filter(p=>p.deviceId===access.id)){
+  const source=p.port;
+  p.port=source<4?source+16:source>=16?source-16:source;
+  const optical=p.port>=16, col=optical?14+p.port%2:p.port%8+Math.floor(p.port%8/4)*2;
+  const row=optical?Math.floor((p.port-16)/2):Math.floor(p.port/8);
+  p.socket={x:col*.018,y:-row*.018,z:-.2,kind:optical?'SFP':'RJ45'};
+  if(!optical)continue;
+  const link=state.links.find(l=>l.id===p.cableId);
+  link.targetPort=p.port;
+  for(const entry of [link,...state.ports.filter(port=>port.cableId===p.cableId)]){
+   entry.media='Fibre';entry.speedGbps=10;
+  }
+ }
+}
 const allowed=new Set(await fs.readdir(path.join(root,'Web')));
 const {currentCustomerRoute}=await import('./Web/ui.js');
-http.createServer(async(req,res)=>{
+export const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://127.0.0.1');res.setHeader('Cache-Control','no-store');
   if(url.pathname.startsWith('/api/')){
@@ -30,4 +50,4 @@ http.createServer(async(req,res)=>{
   res.setHeader('Content-Type',name.endsWith('.html')?'text/html':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.png')?'image/png':'image/x-icon');
   res.end(await fs.readFile(path.join(base,name)));
  }catch{res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Demo request failed.'}));}
-}).listen(port,'127.0.0.1',()=>console.log(`Screenshot fixture: http://127.0.0.1:${port}/ — ${file}`));
+}).listen(port,'127.0.0.1',()=>console.log(`Screenshot fixture http://127.0.0.1:${server.address().port}/`));

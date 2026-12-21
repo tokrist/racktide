@@ -22,10 +22,10 @@ const names=new Set(['20-cableflow-planner.jpg','21-cableflow-wiring-preview.jpg
 const files=new Set(['index.html','app.js','style.css','review.js','route-editor.js','map-view.js','workspace.js','overhead-map.js']);
 await fs.mkdir(out,{recursive:true});
 const json=(res,value,code=200)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
-http.createServer(async(req,res)=>{
+export const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://127.0.0.1:8193');res.setHeader('Cache-Control','no-store');
-  if(req.headers.host!=='127.0.0.1:8193')return json(res,{error:'Loopback fixture only'},403);
+  if(req.headers.host!=='127.0.0.1:'+server.address().port)return json(res,{error:'Loopback fixture only'},403);
   if(url.pathname==='/stage'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><title>CableFlow screenshot stage</title><style>body{margin:0;background:#18212c}iframe{display:block;width:1440px;height:1100px;border:0;color-scheme:dark}</style><iframe id="app" title="RackTide Console" src="/#cabling"></iframe>');}
   if(url.pathname==='/export'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><title>Save screenshot</title><form method="post" action="/save-capture"><label>Filename<select name="name">'+[...names].map(n=>`<option>${n}</option>`).join('')+'</select></label><label>JPEG base64<textarea name="image"></textarea></label><button>Save screenshot</button></form>');}
   let raw='';if(req.method==='POST')for await(const chunk of req){raw+=chunk;if(raw.length>8_000_000)throw Error('Oversized request');}
@@ -42,7 +42,7 @@ http.createServer(async(req,res)=>{
    const b=raw?JSON.parse(raw):{};
    if(cablingPath==='/api/session')return json(res,{token:'fictional-preview-only'});
    if(cablingPath==='/api/rule'){if(b.inherit)delete rules[b.id];else rules[b.id]=b.rule;return json(res,{ok:true});}
-   if(cablingPath==='/api/state')return json(res,{ready:true,busy:false,status:plan?'Wiring preview ready.':`Captured ${world.devices.length} devices and ${world.wires.length} cables.`,revision:1,...(url.searchParams.get('world')==='1'?{}:{world}),rules,presets:defaultPresets,orphanedRules:[],plan,planId,expires:plan?new Date(Date.now()+90_000).toISOString():null});
+   if(cablingPath==='/api/state')return json(res,{ready:true,busy:false,status:plan?'Wiring preview ready.':`Captured ${world.devices.length} devices and ${world.wires.length} cables.`,revision:1,...(url.searchParams.get('world')==='1'?{}:{world}),rules,presets:defaultPresets,orphanedRules:[],plan,planId,expires:plan?new Date((Number(process.env.DEMO_FIXED_TIME)||Date.now())+90_000).toISOString():null});
    if(cablingPath==='/api/capture')return json(res,{});
    // The demo's distribution pair is shared by the source and target racks.
    if(cablingPath==='/api/template-peers')return json(res,{});
@@ -54,4 +54,4 @@ http.createServer(async(req,res)=>{
   res.setHeader('Content-Type',name.endsWith('.html')?'text/html':name.endsWith('.js')?'application/javascript':'text/css');
   res.end(await fs.readFile(path.join(cablingPath?web:consoleWeb,name)));
  }catch{json(res,{error:'Demo request failed'},400);}
-}).listen(8193,'127.0.0.1',()=>console.log('CableFlow demo: http://127.0.0.1:8193/stage — no game connection; screenshots in artifacts/cableflow-captures'));
+}).listen(Number(process.env.CABLEFLOW_DEMO_PORT||8193),'127.0.0.1',()=>console.log(`CableFlow demo http://127.0.0.1:${server.address().port}/stage`));

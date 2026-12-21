@@ -2,11 +2,21 @@
 
 ## GitHub-hosted publication
 
-The `Steam Workshop` workflow runs on GitHub's Windows machines. It does not need the maintainer's PC or desktop Steam client, and creates no local windows or scheduled tasks. Publication is prepared but disabled until the owner configures Steam authentication and explicitly enables it.
+The `Steam Workshop` workflow uploads packages on GitHub's Windows machines. The owner enables publication with Steam authentication and the `WORKSHOP_CLOUD_ENABLED` variable. The desktop release command handles gallery previews separately.
 
 A stable `release: published` event dispatches the same workflow on protected `main`. The publishing job is restricted to that branch and the `steam-workshop` environment. It checks out trusted main, verifies the tag is an ancestor of main with successful main-branch CI (push or manual dispatch at the exact source commit), downloads the release ZIPs, verifies SHA-256 and package manifests/allowlists, then uses Valve's official SteamCMD to update the three fixed IDs. It never uses item ID zero or executes downloaded package scripts/DLLs.
 
 The dispatcher needs `actions: write` to start the main-branch workflow; publishing has read-only repository access. Steam secrets are passed only to the upload step. There is no self-hosted runner, local poller, inbound webhook server or Steam password in source code.
+
+### Automatic gallery updates
+
+On each main push, Pages deploys the current demo JPEGs and a manifest containing the commit, mod versions, filenames, sizes and SHA-256 digests. The stable release command checks this deployment and waits up to 32 minutes for a successful, matching package upload. Dry runs, login probes and runs from earlier releases cannot authorize a gallery write.
+
+Keep the Workshop owner signed in to desktop Steam. The Windows command uses [Steam's additional preview API](https://partner.steamgames.com/doc/api/ISteamUGC#UpdateItemPreviewFile) through Data Center's installed Steam library. For a secondary Steam library, pass `-GameRoot` or set `DATACENTER_GAME_ROOT`. No local SteamCMD login, background service or scheduled task is required.
+
+Run `./scripts/Sync-WorkshopGallery.ps1` from a main checkout to compare Pages with all three Workshop galleries without publishing. For a release created on GitHub or a failed sync, run `./scripts/Sync-WorkshopGallery.ps1 -Tag <tag> -Publish` once the package workflow succeeds. The latest stable tag, checkout and main must still point to the same commit. If main has advanced, use the next reviewed release. A failed gallery check leaves the published release in place.
+
+The script validates every active JPEG before any upload, skips identical previews and checks the resulting Steam CDN files. It leaves unrelated previews, cover logos and package contents alone. Automatic sync never removes previews. Handle intentional retirements with the reviewed native `gallery` command.
 
 ### Authentication and activation
 
