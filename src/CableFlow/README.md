@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.3.2
+# RackTide CableFlow 3.3.3
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -56,6 +56,12 @@ Primary and Backup are routing roles: the planner keeps them on matching reserve
 Storage switches, storage boxes and inserted HBA cards appear with their physical ports. **SAN wiring** previews missing local links; **Disconnect SAN** removes reviewed box/HBA-to-storage-switch cables while retaining network uplinks and storage assignments. Aim at a SAN rack and press **Alt+F10** to connect missing SAN links or disconnect them when already fully wired. `RackTide.CableFlow.SanRackKey` accepts another key/modifier combination or `None`.
 
 The automatic SAN pattern uses exactly two local storage switches (upper fabric A, lower fabric B). It connects the rack's storage boxes from the lowest free port on each switch and its HBA cards from the highest free port. When switch ports are limited, it gives each unwired device one connection before allocating a second fabric link, keeps existing wires, and reports what remains unwired. Run **Disconnect SAN** to remove a reduced plan. The game uses its type-1 Fibre reel for FC, which the planner quotes separately from Ethernet. All automatic SAN links use **FC**, on the rack's right frame as viewed from the physical cable face. The inner/left column is **Primary** and the outer/right column is **Secondary**. Secondary retains the existing Backup routing role. FC presets are independent of optical Ethernet Fibre presets. Upgrade defaults copy the previous SAN colors. Automatic and manual SAN routes currently stay inside one rack. Rack copying supports different server/HBA counts and reuses the demonstrated SAN pattern.
+
+### When a route fails
+
+In **Review wiring**, choose **Show on map**. Green follows the reachable part of the automatic path. An orange marker identifies a restriction. Check the named lane, cable type, Customer setting, Primary or Backup role and rack side. A red marker shows a missing entry or a break in the path. **Fit** shows the wider layout and **Focus issue** returns to the marker.
+
+If a rack lacks a known connection to the overhead, check the physical guides and tray joins. Choose **Follow marked holders exactly**, mark the real holders in order and select **Use route** to review the new path. This works without a starter cable. Manual paths still have to obey lane rules. The highlighted trace is only a diagnostic and cannot be applied as a cable.
 
 ## Overhead rules
 

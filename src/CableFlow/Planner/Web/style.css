@@ -70,3 +70,36 @@ svg[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 
 #connection-dialog{width:min(540px,94vw)}.connection-endpoints{margin:0 0 16px;overflow-wrap:anywhere}#connection-edit-error{color:#ffb5b5;border:1px solid #a45353;border-radius:4px;padding:10px;margin-bottom:12px}.review-invalid td{border-bottom:0}.review-error td{color:#ffb5b5;padding-top:0;font-size:12px}#plan-dialog [data-edit-request]{white-space:nowrap}[data-theme=light] #connection-edit-error,[data-theme=light] .review-error td{color:#a52525}
 .rack-server-actions small{flex-basis:100%;display:block;color:var(--muted);font-size:.75rem;line-height:1.4;margin-top:6px}
+
+.route-rejection, #route-diagnosis {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.route-rejection span { white-space:normal; overflow-wrap:anywhere; font-size:13px }
+.route-rejection button, #route-diagnosis button { flex:none; padding:6px 12px; color:var(--accent) }
+#route-diagnosis {
+  margin:12px 0; padding:10px 14px; background:var(--bg); border:1px solid var(--border);
+  border-left:3px solid var(--marker); border-radius:5px; font-size:13px;
+}
+#route-dialog { --marker:#ff646b; --trace:#34dfa0; --restricted:#ffac42 }
+#route-dialog .restriction { --marker:var(--restricted) }
+.route-key { display:flex; gap:16px; flex-wrap:wrap; margin-top:4px; color:var(--muted); font-size:12px }
+.route-key span { display:inline-flex; align-items:center; gap:6px }
+.route-key span::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--marker) }
+#route-reached::before { width:20px; height:3px; border-radius:3px; background:var(--trace) }
+#route-editor .route-hook.blocked { fill:var(--restricted) }
+#route-editor .route-problem { pointer-events:none; fill:var(--marker) }
+.route-problem .reached { fill:none; stroke:var(--trace); stroke-width:4; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round }
+.route-problem .reached-end { fill:var(--trace) }
+.route-problem .restricted-edge { stroke:var(--restricted); stroke-width:2; stroke-dasharray:4 4; vector-effect:non-scaling-stroke }
+.route-problem .problem-halo { fill:var(--bg); stroke:var(--marker); stroke-width:2; vector-effect:non-scaling-stroke }
+.route-problem path { stroke:#17212c; stroke-width:2.5; stroke-linecap:round; vector-effect:non-scaling-stroke }
+[data-theme=light] #route-dialog { --trace:#008155; --restricted:#ed8a12 }
+@media (prefers-color-scheme:light) {
+  :root:not([data-theme]) #route-dialog { --trace:#008155; --restricted:#ed8a12 }
+}
+@media (max-width:760px),(max-height:620px) {
+  #route-dialog[open] { overflow:auto; padding:12px }
+  #route-dialog .route-toolbar { gap:6px; margin-top:8px }
+  #route-diagnosis { flex-wrap:wrap; gap:6px; padding:8px }
+  #route-dialog .actions { flex-wrap:wrap }
+}

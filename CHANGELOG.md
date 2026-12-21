@@ -1,5 +1,10 @@
 # Changelog
 
+## CableFlow 3.3.3
+
+- Fixed #53. Lane rules on a separate nearby overhead run no longer force a detour through that run.
+- **Show on map** in a rejected wiring review highlights the reachable path and the affected holder or port. The review distinguishes missing connections from restrictions on cable type, customer leads, role and rack side.
+
 ## Console 1.2.3
 
 - Console shows **Open RackTide Console** with the configured shortcut (default **F7**) alongside the game's bottom-right keyboard hints.

@@ -165,9 +165,37 @@ static class WiringChecks
         Check(!blocked.CanApply&&blocked.Errors.Length==1,"No permitted route fails without a straight-line fallback");
         var disconnected=world with{Edges=Array.Empty<EdgeInfo>()};
         Check(!Planner.Build(disconnected,open,new[]{request}).CanApply,"Distant parallel hooks are not joined across empty space");
+        RouteProblem Diagnosis(WiringPlan plan)
+        {
+            if(plan.CanApply||plan.Wires.Length!=0||plan.Reviews?.Single().Problem is not { } problem)
+                throw new Exception("Expected a rejected review with a diagnostic and no buildable wire.");
+            return problem;
+        }
+        var noExit=world with{Edges=world.Edges.Where(e=>e.B!="h4").ToArray()};
+        var gap=Diagnosis(Planner.Build(noExit,open,new[]{request}));
+        Check(gap.Kind=="gap"&&gap.Holder=="h3"&&gap.Reached.SequenceEqual(new[]{"h1","h2","h3"}),"A physical gap highlights only the reachable prefix with all rules open");
+        Check(Diagnosis(blocked).Kind=="medium"&&Diagnosis(blocked).Reached.SequenceEqual(new[]{"h1"}),"A forbidden medium identifies the first restriction without pricing the diagnostic trace");
+        Check(Diagnosis(Planner.Build(noExit,upperBlocked,new[]{request})).Kind=="gap","A blocked dead end does not turn a physical gap into a rule error");
+        Check(Diagnosis(Planner.Build(laneWorld,roleRules,new[]{request with{Role=CableRole.Any}})).Kind=="role","A role restriction is distinct from a missing physical link");
+        Check(Diagnosis(Planner.Build(laneWorld,sideRules,new[]{request with{Role=CableRole.Backup,Via=new[]{"b0"}}})).Kind=="side","A reserved rack side identifies the blocked waypoint");
+        Check(Diagnosis(Planner.Build(topWorld,topRules,new[]{request})).Port=="a","A missing rack entry focuses the port itself");
+        var nearby=world with{Edges=world.Edges.Take(3).ToArray()};
+        var adjacent=OverheadLanes.Build(nearby).Single(l=>l.Holders.Contains("h5"));
+        foreach(var overrideRule in new[]{new SectionRule(new[]{Medium.UTP,Medium.Fibre,Medium.QFibre},true,true),new SectionRule(Array.Empty<Medium>(),false,false)})
+        {
+            var adjacentRules=new Dictionary<string,SectionRule>{{adjacent.Id,overrideRule}};
+            var samePath=Planner.Build(nearby,adjacentRules,new[]{request});
+            Check(samePath.CanApply&&samePath.Wires.Single().Holders.SequenceEqual(new[]{"h1","h2","h3","h4"}),"A separate overhead beside a rack cannot force a clip detour (#53)");
+        }
+        var panel=nearby with{Devices=new[]{world.Devices[0] with{RackId=null,Kind="customer"},world.Devices[1]},
+            Ports=new[]{world.Ports[0] with{Position=new(0,2.7,.1)},world.Ports[1]}};
+        Check(Planner.Build(panel,new Dictionary<string,SectionRule>{{adjacent.Id,SectionRule.All}},new[]{request}).CanApply,"An unrelated regulated tray does not block a customer panel");
+        var marked=request with{ExactRoute=true,Via=new[]{"h1","h2","h3","h4"}};
+        Check(Planner.Build(noExit,open,new[]{marked}).CanApply&&Diagnosis(Planner.Build(noExit,allBlocked,new[]{marked})).Kind=="medium","Marking a gap explicitly still validates rules");
         var customerWorld=world with{Devices=new[]{Node("sw1","r1","customer"),Node("sw2","r2")}};
         var internalOnly=new Dictionary<string,SectionRule>{{"upper",new(new[]{Medium.Fibre},false,true)},{"lower",new(new[]{Medium.Fibre},false,true)}};
         Check(!Planner.Build(customerWorld,internalOnly,new[]{request}).CanApply,"A customer wall lead cannot use internal-only overhead");
+        Check(Diagnosis(Planner.Build(customerWorld,internalOnly,new[]{request})).Kind=="class","Customer restrictions identify the cable class");
         Check(Planner.Build(world,internalOnly,new[]{request}).CanApply,"A non-customer switch link can use internal-only overhead");
         var serverWorld=world with{Devices=new[]{Node("sw1","r1","server"),Node("sw2","r2")}};
         Check(!Planner.Build(serverWorld,internalOnly,new[]{request}).Wires[0].Customer,"A customer-assigned server does not turn its physical cable into a customer wall lead");

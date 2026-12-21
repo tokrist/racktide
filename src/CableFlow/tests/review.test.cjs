@@ -8,6 +8,14 @@ test('FC sockets expose only FC in cable editing',()=>{
   assert.deepEqual(Array.from(review.compatibleMedia({...san,ports:[san.ports[0],{...san.ports[1],medium:'Fibre'}]},{a:'hba',b:'switch'})),[]);
 });
 const bad={a:'a',b:'b',medium:'UTP',color:'#0000FF',role:'Backup',via:['h1','h2'],exactRoute:true};
+test('diagnostic belongs only to its rejected row and never becomes a draft route',()=>{
+  const problem={kind:'gap',reached:['h1'],holder:'h1'};
+  const p={requests:[{a:'x',b:'y'},bad],wires:[],reviews:[{requestIndex:1,error:'Gap',problem},{requestIndex:0,skipped:true}]};
+  const rows=review.rows(p);
+  assert.equal(rows.length,1);assert.equal(rows[0].index,1);assert.equal(rows[0].problem,problem);
+  const next=review.requests(p)[1];
+  assert.equal(next.problem,undefined);assert.deepEqual(Array.from(next.via),['h1','h2']);
+});
 const plan={requests:[bad],wires:[],errors:['a ↔ b: The ports cannot carry the selected cable medium.'],skipped:[],reviews:[{requestIndex:0,wireIndex:null,error:'The ports cannot carry the selected cable medium.'}]};
 test('a rejected cable remains an editable review row with its original endpoints and route',()=>{
   const rows=review.rows(plan);assert.equal(rows.length,1);assert.equal(rows[0].index,0);assert.equal(rows[0].request.medium,'UTP');assert.equal(rows[0].wire,null);assert.match(rows[0].error,/selected cable medium/);

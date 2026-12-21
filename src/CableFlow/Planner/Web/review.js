@@ -14,7 +14,7 @@ const CableFlowReview=(()=>{
       const prefix=request.a+' ↔ '+request.b+': ';
       const error=review?.error||(!wire?(plan.errors||[]).find(e=>e.startsWith(prefix))?.slice(prefix.length):'')||'';
       const skipped=review?.skipped||!wire&&!error&&(plan.skipped||[]).some(e=>e.startsWith(prefix));
-      return {request,index,wire,error,skipped};
+      return {request,index,wire,error,skipped,problem:review?.problem||null};
     }).filter(row=>!row.skipped);
   }
   function effective(world,request){

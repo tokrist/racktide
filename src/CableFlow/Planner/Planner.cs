@@ -59,7 +59,11 @@ public static class Planner
                 reviews.Add(new(requestIndex,result.Count-1));
                 reserved.Add(a.Id);reserved.Add(b.Id);
             }
-            catch(Exception ex) when(ex is ArgumentException or InvalidOperationException){errors.Add($"{request.A} ↔ {request.B}: {ex.Message}");reviews.Add(new(requestIndex,Error:ex.Message));}
+            catch(Exception ex) when(ex is ArgumentException or InvalidOperationException)
+            {
+                errors.Add($"{request.A} ↔ {request.B}: {ex.Message}");
+                reviews.Add(new(requestIndex,Error:ex.Message,Problem:(ex as RouteFailure)?.Problem));
+            }
         }
         return new(capturedHash??world.Fingerprint(),RulesHash(rules),result.ToArray(),skipped.ToArray(),errors.ToArray(),inputs,reviews.ToArray());
     }
