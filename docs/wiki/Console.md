@@ -20,11 +20,13 @@ Filter and sort columns, switch equipment on or off, and open a device for detai
 
 ## Network rules and VLANs
 
-Review firewall rules, router translations and switch port policies. Automatic server access ports follow the assigned server's VLAN; manual policies take precedence.
+Review firewall rules, router translations and switch port policies. Automatic server access ports follow the assigned server's VLAN. Manual policies take precedence.
 
 ![Network rules](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/10-console-network-rules.jpg)
 
-![VLAN ports](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/12-console-vlan-port-selection.jpg)
+Select a socket on the **VLAN ports** panel to inspect its connection. Ctrl adds individual ports and Shift selects a range by port number. On wide switches, scroll sideways to reach the last sockets.
+
+![Switch panel and VLAN policy](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/console/12-console-vlan-port-selection.jpg)
 
 [Install](Installation.md) · [Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3849340077) · [Technical reference](https://github.com/tokrist/racktide/blob/main/src/Console/README.md)
 

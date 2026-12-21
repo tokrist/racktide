@@ -7,6 +7,24 @@ namespace RackPilot;
 public static partial class GameBridge
 {
     sealed record Endpoint(string Id, int Port, CableLink Link);
+
+    // Sample existing cable anchors during the sliced inventory capture. Device-local
+    // coordinates keep the panel independent of rack rotation and of CableFlow.
+    static PortSocket? ReadSocket(NetworkSwitch sw, CableLink? link)
+    {
+        if (link == null) return null;
+        try
+        {
+            if (link.typeOfLink == CableLink.TypeOfLink.None) return null;
+            var local = sw.transform.InverseTransformPoint(link.transform.position);
+            if (!float.IsFinite(local.x) || !float.IsFinite(local.y) || !float.IsFinite(local.z)) return null;
+            var cage = link.isSFPPort || link.isFibrePort || link.insertedSFP != null || link.sfpTypeInserted >= 0;
+            var kind = !cage ? "RJ45" : link.sfpTypeSupported == 1 ? "QSFP" : "SFP";
+            // Avoid tiny transform jitter changing the configuration stamp.
+            return new(MathF.Round(local.x, 4), MathF.Round(local.y, 4), MathF.Round(local.z, 4), kind);
+        }
+        catch (Exception) { return null; } // A missing modded anchor must not disable VLAN editing.
+    }
     static readonly Dictionary<int, (string Color, DateTime Until)> Colors = new();
     static Func<Rack, string>? stockRackCode;
     static bool rackCodeResolved;
@@ -455,7 +473,7 @@ public static partial class GameBridge
             var server = devices.FirstOrDefault(x => x.Id == peer && x.Kind == "server");
             var policy = PortPolicy.Read(sw, index);
             ports.Add(new(sw.switchId, index, policy.Mode == "deny" ? policy.Vlans.ToList() : new()) { Mode = policy.Mode, Vlans = policy.Vlans,
-                DeniedCount = policy.DeniedCount, CableId = cableId, PeerId = peer, PeerPort = peerPort,
+                Socket = ReadSocket(sw, cl), DeniedCount = policy.DeniedCount, CableId = cableId, PeerId = peer, PeerPort = peerPort,
                 Role = server != null ? "access" : cable != null ? "uplink" : "unused", ServerId = server?.Id, ExpectedVlan = server?.Vlan,
                 Automatic = server != null && PortPolicy.IsAutomatic(sw.switchId, index), Media = cable?.Media ?? "Unknown", SpeedGbps = cable?.SpeedGbps ?? (cl != null ? Domain.Gbps(cl.connectionSpeed) : 0) }); yield return 0;
         }

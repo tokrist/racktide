@@ -1,5 +1,9 @@
 # Changelog
 
+## Console 1.2.4
+
+- **VLAN ports** uses the actual socket rows and spacing of switches, including modded devices. Select ports directly on the panel in the workspace or the device dialog. Ports with missing or overlapping anchors stay available in a separate list.
+
 ## CableFlow 3.3.3
 
 - Fixed #53. Lane rules on a separate nearby overhead run no longer force a detour through that run.

@@ -55,8 +55,10 @@ public static partial class GameBridge
     public sealed record RouterRow(string Id, string Name, int Asn, List<SubnetRow> Subnets, List<RouteRow> Routes);
     public sealed record RuleRow(int Index, int Port, string Source, string Destination, int NetworkPort, string Protocol, bool Bidirectional, bool Allow);
     public sealed record FirewallRow(string Id, string Name, string ClusterIp, List<RuleRow> Rules);
+    public sealed record PortSocket(float X, float Y, float Z, string Kind);
     public sealed record PortRow(string DeviceId, int Port, List<int> DeniedVlans)
     {
+        public PortSocket? Socket { get; init; }
         public string Mode { get; init; } = "deny";
         public int[] Vlans { get; init; } = Array.Empty<int>();
         public int DeniedCount { get; init; }

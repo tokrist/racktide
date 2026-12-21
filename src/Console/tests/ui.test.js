@@ -3,6 +3,45 @@ import assert from 'node:assert/strict';
 import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,isSanDevice,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,routeVlanLabel} from '../Web/ui.js';
 import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable,placeCableTooltip} from '../Web/topology.js';
 import {denseTopology} from './topology-fixtures.js';
+import {portPanelLayout} from '../Web/ui.js';
+
+test('switch face preserves socket banks, vertical pairs and native addresses',()=>{
+  const ports=[.17,.15,.07,-.15].flatMap((x,i)=>[.008,-.008].map((y,j)=>({
+    port:i*2+j,socket:{x,y,z:.35,kind:i===3?'SFP':'RJ45'}
+  }))).reverse();
+  const {sockets,unplaced}=portPanelLayout(ports);
+  assert.equal(unplaced.length,0);
+  const at=n=>sockets.find(s=>s.port.port===n);
+  assert.equal(at(0).x,at(1).x);
+  assert.ok(at(0).y<at(1).y);
+  assert.ok(at(4).x-at(2).x>at(2).x-at(0).x);
+  assert.ok(at(6).x>at(4).x);
+  assert.equal(at(6).port.socket.kind,'SFP');
+  const opposite=ports.map(p=>({...p,socket:{...p.socket,x:-p.socket.x,z:-.35}}));
+  assert.deepEqual(portPanelLayout(opposite).sockets.map(s=>s.x),sockets.map(s=>s.x));
+});
+
+test('modded panels keep uneven and staggered rows individually selectable',()=>{
+  const ports=Array.from({length:60},(_,i)=>({port:i,socket:{
+    x:i<48 ? .218-Math.floor(i/2)*.0135 : -.109-Math.floor((i-48)/2)*.0205,
+    y:(i%2?-1:1)*(i<48 ? .006 : .005),z:.35
+  }}));
+  const {sockets,columns,rows}=portPanelLayout(ports);
+  assert.equal(sockets.length,60);
+  for(const a of sockets){
+    assert.ok(a.x>=0&&a.x+1<=columns&&a.y>=0&&a.y+1<=rows);
+    for(const b of sockets)if(a!==b)assert.ok(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))>=.9999);
+  }
+});
+
+test('unavailable or coincident anchors stay separate from the physical positions',()=>{
+  const at=(port,x)=>({port,socket:{x,y:0,z:.2}});
+  const ports=[at(0,.1),at(1,.1),{port:2},at(3,NaN),at(4,-.08)];
+  const panel=portPanelLayout(ports);
+  assert.deepEqual(panel.unplaced.map(p=>p.port),[0,1,2,3]);
+  assert.deepEqual(panel.sockets,[{port:ports[4],x:0,y:0}]);
+  assert.deepEqual(portPanelLayout([{port:5}]).unplaced,[{port:5}]);
+});
 import {topologyStructure,topologyOverview,compactTopology} from '../Web/layout.js';
 test('rack overview preserves physical cable IDs, offline servers and explicit expansion',()=>{
   const {devices,links}=denseTopology(31,20);

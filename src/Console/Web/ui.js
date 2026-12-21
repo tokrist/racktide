@@ -2,6 +2,45 @@ export const kindName = k => ({server:'Server',switch:'Switch',router:'Router',f
 export const plural = (k,n=2) => n===1?kindName(k).toLowerCase():({switch:'switches',patchpanel:'patch panels',equipment:'equipment'})[k] || kindName(k).toLowerCase()+'s';
 export const family = n => ['System X','RISC','Mainframe','GPU'][n] ?? 'Unknown';
 export const assigned = ip => !!ip && ip !== '0.0.0.0';
+
+// View the panel from the cable side, as in Cabling. Work in socket pitches
+// so the CSS can resize the chassis without ever wrapping a bank of ports.
+export function portPanelLayout(ports){
+  const points=ports.filter(({socket:s})=>s&&[s.x,s.y,s.z].every(Number.isFinite));
+  const face=points.reduce((sum,p)=>sum+p.socket.z,0)<0?1:-1;
+  const dx=(a,b)=>Math.abs(a.socket.x-b.socket.x);
+  const dy=(a,b)=>Math.abs(a.socket.y-b.socket.y);
+  // Coincident transforms occur on logical ports of some modded devices.
+  // Keep both addresses selectable instead of stacking their hit targets.
+  const placed=points.filter(a=>!points.some(b=>a!==b&&Math.max(dx(a,b),dy(a,b))<.0005));
+  const unplaced=ports.filter(p=>!placed.includes(p));
+  if(!placed.length)return {sockets:[],unplaced,columns:0,rows:0};
+
+  let pitchY=Infinity,pitchX=Infinity;
+  for(const a of placed)for(const b of placed){
+    if(a!==b)pitchY=Math.min(pitchY,Math.max(dx(a,b),dy(a,b)));
+  }
+  // Only neighbours whose vertical hit areas intersect need X clearance.
+  for(const a of placed)for(const b of placed){
+    if(a!==b&&dy(a,b)<pitchY)pitchX=Math.min(pitchX,dx(a,b));
+  }
+  if(!Number.isFinite(pitchX))pitchX=pitchY;
+  function axis(coordinate,pitch){
+    const sorted=placed.slice().sort((a,b)=>coordinate(a)-coordinate(b));
+    const positions=new Map();
+    let last=coordinate(sorted[0]),offset=0;
+    for(const p of sorted){
+      const next=coordinate(p),gap=(next-last)/pitch;
+      // Shorten wide empty spaces between banks while preserving small offsets.
+      offset+=gap<=1.5?gap:Math.min(4,1.5+Math.log2(gap/1.5));
+      positions.set(p,offset);last=next;
+    }
+    return {positions,size:offset+1};
+  }
+  const x=axis(p=>face*p.socket.x,pitchX),y=axis(p=>-p.socket.y,pitchY);
+  const sockets=placed.map(port=>({port,x:x.positions.get(port),y:y.positions.get(port)}));
+  return {sockets,unplaced,columns:x.size,rows:y.size};
+}
 export function duplicateAddresses(devices){const counts=new Map();for(const d of devices)if(d.kind==='server'&&assigned(d.ip)){const key=d.ip.split('.').map(Number).join('.');counts.set(key,(counts.get(key)||0)+1);}return new Set([...counts].filter(([,n])=>n>1).map(([ip])=>ip));}
 export const lifeState = d => d.status==='broken'?'broken':!(d.ratedSeconds>0||d.remainingSeconds>=0)?'unknown':d.remainingSeconds<=0?'critical':d.ratedSeconds>0&&d.remainingSeconds/d.ratedSeconds<=.15?'warning':'healthy';
 export function rackBaseY(rack){
