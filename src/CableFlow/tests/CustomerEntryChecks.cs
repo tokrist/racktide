@@ -203,5 +203,85 @@ static class CustomerEntryChecks
             h with { Position = h.Position with { Y = 1.5 } } : h).ToArray() };
         check(!Planner.Build(tooLow, open, new[] { request }).CanApply,
             "Customer routing cannot descend to a distant rack guide");
+        StraightRuns(check, turn, request);
+    }
+
+    static void StraightRuns(Action<bool, string> check, WorldInfo turn, WireRequest request)
+    {
+        // A wall lead must cross two T junctions. Only the side branches are
+        // internal. The first run already has two lanes ending at x = 2.
+        var hooks = turn.Holders.Where(h => h.SectionId is "bar" or "tray").ToList();
+        var sections = turn.Sections.Where(s => s.Id != "bend").ToList();
+        void Run(string id, double start)
+        {
+            sections.Add(new(id, id, new(start + .5, 3.35, 2.05), true));
+            for (var row = 1; row <= 2; row++)
+            for (var i = 0; i <= 1; i++)
+                hooks.Add(new($"{id}-{row}-{i}", null, id, new(start + i, 3.35, 2 + (row - 1) * .1)));
+        }
+        void Branch(string id, double left, double right)
+        {
+            sections.Add(new(id, id, new((left + right) / 2, 3.35, 3.1), true));
+            foreach (var x in new[] { left, right })
+            for (var i = 0; i <= 1; i++)
+                hooks.Add(new($"{id}-{(x == left ? "left" : "right")}-{i}", null, id, new(x, 3.35, 2.6 + i)));
+        }
+        Branch("short", 2.2, 2.7);
+        Run("middle", 2.93);
+        Branch("wide", 4.5, 5.2);
+        Run("end", 5.8);
+        hooks.Add(new("drop", null, "end", new(6.8, 3.18, 2), true));
+        hooks.Add(new("guide", "rack", "rack", new(6.8, 2.98, 2)));
+        var world = turn with {
+            Holders = hooks.ToArray(), Sections = sections.ToArray(),
+            Ports = new[] { turn.Ports[0], turn.Ports[1] with { Position = new(6.8, 2.9, 2) } }
+        };
+        var rules = OverheadLanes.Build(world).Where(l => l.SectionId != "bar").ToDictionary(l => l.Id, l =>
+            l.SectionId is "short" or "wide" ? SectionRule.All with { Customer = false } :
+            SectionRule.All with { Role = l.Name == "Lane 1" ? CableRole.Primary : CableRole.Backup });
+        var primary = new[] { "wall0", "frame", "in", "mid", "out", "middle-1-0", "middle-1-1", "end-1-0", "end-1-1", "drop", "guide" };
+        var backup = new[] { "wall0", "frame", "other-in", "other-mid", "other-out", "middle-2-0", "middle-2-1", "end-2-0", "end-2-1", "drop", "guide" };
+        var wired = world with { Edges = primary.Zip(primary.Skip(1), (a, b) => new EdgeInfo(a, b)).ToArray() };
+        var secondary = request with { Role = CableRole.Backup };
+        foreach (var (network, cable, path) in new[] { (world, request, primary), (wired, secondary, backup) })
+        {
+            var graph = new HolderGraph(network, rules);
+            foreach (var reverse in new[] { false, true })
+            {
+                var input = reverse ? cable with { A = cable.B, B = cable.A } : cable;
+                var expected = reverse ? path.Reverse().ToArray() : path;
+                var preview = Planner.PreviewRoute(network, rules, input, Array.Empty<CablePreset>(), () => graph, network.Fingerprint());
+                var plan = Planner.Build(network, rules, new[] { input }, graphFactory: () => graph);
+                check(preview.Wire != null && preview.Wire.Holders.SequenceEqual(expected) &&
+                    plan.CanApply && plan.Wires.Single().Holders.SequenceEqual(expected),
+                    $"Customer {cable.Role} passes both internal branches from {input.A} in preview and review (#53, #62)");
+            }
+        }
+        var marked = secondary with { Via = new[] { "middle-2-0" } };
+        check(Planner.Build(wired, rules, new[] { marked }).Wires.Single().Holders.SequenceEqual(backup),
+            "A Backup waypoint between two straight crossings is retained");
+        var forbidden = request with { Via = new[] { "short-left-0" } };
+        check(Planner.Build(world, rules, new[] { forbidden }).Reviews!.Single().Problem?.Kind == "class",
+            "A straight crossing never grants access to the side branch");
+        var denied = new Dictionary<string, SectionRule>(rules) {
+            [OverheadLanes.Build(world).Single(l => l.SectionId == "middle" && l.Name == "Lane 2").Id] =
+                SectionRule.All with { Role = CableRole.Primary }
+        };
+        check(!Planner.Build(wired, denied, new[] { secondary }).CanApply, "A reserved middle run cannot be skipped");
+        var rotated = world with {
+            Holders = hooks.AsEnumerable().Reverse().Select(h => h with { Position = Rotate(h.Position) }).ToArray(),
+            Ports = world.Ports.Select(p => p with { Position = Rotate(p.Position) }).ToArray()
+        };
+        static V3 Rotate(V3 p) => new(-p.Z, p.Y, p.X);
+        check(Planner.Build(rotated, rules, new[] { request }).Wires.Single().Holders.SequenceEqual(primary),
+            "Straight crossings work after rotation and capture reordering");
+        foreach (var (reason, changed) in new[] {
+            ("missing junction", hooks.Where(h => h.SectionId != "short")),
+            ("wrong floor", hooks.Select(h => h.SectionId == "middle" ? h with { Position = h.Position with { Y = 3.5 } } : h)),
+            ("offset lanes", hooks.Select(h => h.SectionId == "middle" ? h with { Position = h.Position with { Z = h.Position.Z + .05 } } : h)),
+            ("intervening clip", hooks.Append(new HolderInfo("obstacle", null, "stop", new(2.4, 3.35, 2))))
+        })
+            check(!Planner.Build(world with { Holders = changed.ToArray() }, rules, new[] { request }).CanApply,
+                "No automatic straight span across " + reason);
     }
 }

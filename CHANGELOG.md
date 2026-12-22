@@ -2,6 +2,7 @@
 
 ## CableFlow 3.4.1
 
+- Fixed customer leads at T-junctions ([#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7958225715), [#62](https://github.com/tokrist/racktide/issues/62#issuecomment-7958553876)). Primary and Backup cables can continue straight on their own lanes when the side branch is closed to customers. The preview and wiring plan still honor explicit waypoints and blocked lanes.
 - Fixed a customer routing error reported in [#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7955183915). When a Primary cable already crosses a corner, the Backup preview and wiring plan can now follow a separate allowed lane around that corner. Explicit waypoints and lane restrictions still apply.
 
 ## CableFlow 3.4.0
