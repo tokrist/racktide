@@ -1,4 +1,4 @@
-# RackTide Console 1.2.4
+# RackTide Console 1.2.5
 
 Local web console for Waseku’s **Data Center** (Steam app 4170200), implemented as an independent MelonLoader mod. No IPAM, gregCore, MoreModules or Backplane Boost Servers dependency.
 
@@ -26,7 +26,9 @@ The overlay follows the Windows game client area. Use windowed or borderless mod
 - The Designer Room's rack and equipment are excluded from the live data-centre inventory by native mount identity. Use CableFlow's isolated designer workspace to edit them. Floor-plan dragging batches paint to animation frames and defers live rack updates until the drag ends.
 - SAN storage boxes and storage switches show power, capacity, disk and port details. A storage box's **SAN storage** table supports individual assignments, **Fill by link speed** and **Release all**. Batch changes free capacity before assigning it elsewhere and restore the original assignments on failure; an incomplete restoration is reported. Save in the game to persist successful changes.
 - **Cabling** hosts CableFlow 3 in the same Console window and theme. Console works without CableFlow; installing CableFlow enables its Cabling workspace. F9 selects this page without opening a separate planner window. Drafts remain when switching Console pages.
-- Topology starts at a readable scale around the main network rack. The searchable **Focus rack** navigator centres any rack without hiding connections. **Rack overview**: server groups expand on selection; Collapse racks restores the overview. **All devices** retains the full physical view. Overview rack groups wrap into three columns below the network backbone, with at most six backbone nodes per row. Bandwidth summaries appear after zooming in; physical cable endpoints and redundant branches are retained. Searching for a server/IP reveals the matching server.
+- Topology starts at a readable scale around the main network rack. Use **Focus rack** to jump to a rack. Select a server group in **Rack overview** to expand it. **Collapse racks** restores the overview. **All devices** keeps individual devices visible. Search by server name or IP to reveal a matching server.
+- On large networks the diagram groups devices by rack and draws the visible area and its connections. **Fit view** shows rack tiles. Hover or focus a tile to highlight directly connected racks, then select it to inspect devices. Hover a device to trace its connections. Hover a bundle to see its endpoints and total rate, or select it to inspect the individual cables. The Console checks for a new snapshot before downloading another copy. Smaller networks and targeted searches keep the detailed layered diagram described below.
+- The floor plan separates rooms across wide gaps on the X axis. Each room uses its own rows on each floor so an offset DMZ does not change aisle spacing in the main hall.
 
 - English interface; snapshots refresh automatically once per second while visible. No refresh button. Dialog forms stay open during updates.
 - The light/dark slide switch follows the Windows color scheme until manually changed. Manual choices are stored in the browser profile and override later system changes and restarts.

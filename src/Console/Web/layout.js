@@ -1,4 +1,5 @@
-const compare=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})||a.id.localeCompare(b.id);
+const names=new Intl.Collator(undefined,{numeric:true});
+const compare=(a,b)=>names.compare(a.name,b.name)||a.id.localeCompare(b.id);
 const external=n=>n.kind==='customer'||n.kind==='internet';
 const equipment=n=>!external(n);
 
@@ -21,7 +22,7 @@ export function topologyOverview(devices,links,{expandedRacks=new Set(),query=''
 }
 
 export function compactTopology(graph){
-  if(!graph.rackGroups.length)return graph;
+  if(graph.grid||!graph.rackGroups.length)return graph;
   const grouped=new Set(graph.rackGroups.flatMap(g=>[...g.members,...g.access]));
   const core=graph.nodes.filter(n=>!grouped.has(n.id));
   const levels=[...new Set(core.map(n=>n.depth))].sort((a,b)=>a-b);
@@ -48,12 +49,65 @@ export function compactTopology(graph){
   graph.width=width;graph.height=y;return graph;
 }
 
-export function topologyStructure(devices,links,query=''){
-  const connected=new Set(links.flatMap(l=>[l.source,l.target]));
-  return JSON.stringify([devices.filter(d=>equipment(d)||connected.has(d.id)).map(d=>[d.id,d.kind,d.rackId,d.u,d.kind==='customer'?d.customerId:null,query?[d.name,d.ip,d.customerName,d.rackName]:null]).sort((a,b)=>a[0].localeCompare(b[0])),links.map(l=>[l.id,l.source,l.target,l.sourcePort,l.targetPort]).sort((a,b)=>a[0]-b[0])]);
+// A live snapshot usually changes rates/power only. Compare the placement inputs
+// directly, falling back to keyed lookup when the game enumerates in a new order.
+export function sameTopology(previous,current,query=''){
+  if(!previous||previous.devices.length!==current.devices.length||previous.links.length!==current.links.length)return false;
+  function sameRows(before,after,matches){
+    let index;
+    return after.every((row,i)=>{
+      if(before[i].id===row.id)return matches(before[i],row);
+      index??=new Map(before.map(r=>[r.id,r]));
+      const old=index.get(row.id);
+      return !!old&&matches(old,row);
+    });
+  }
+  return sameRows(previous.devices,current.devices,(a,b)=>a.kind===b.kind&&a.rackId===b.rackId&&a.u===b.u&&
+      (a.kind!=='customer'||a.customerId===b.customerId)&&a.rackName===b.rackName&&
+      (!query||a.name===b.name&&a.ip===b.ip&&a.customerName===b.customerName))&&
+    sameRows(previous.links,current.links,(a,b)=>a.source===b.source&&a.target===b.target&&a.sourcePort===b.sourcePort&&a.targetPort===b.targetPort);
 }
 
-export function topology(devices,links,{query=''}={}) {
+// For large networks, put whole racks in a grid with routing space on both
+// sides of each column and above each row. No graph-wide obstacle search.
+function rackGrid(nodes,edges){
+  const racks=new Map(),unracked=[];
+  for(const n of nodes.values()){
+    if(n.rackId==null){unracked.push(n);continue;}
+    if(!racks.has(n.rackId))racks.set(n.rackId,{id:n.rackId,name:n.rackName||'Rack '+n.rackId,items:[]});
+    racks.get(n.rackId).items.push(n);
+  }
+  const groups=[...racks.values()].sort((a,b)=>names.compare(a.name,b.name));
+  unracked.sort(compare);
+  for(let i=0;i<unracked.length;i+=16)groups.push({id:'outside-'+i,name:'Unracked',items:unracked.slice(i,i+16)});
+  // Keep the tallest cabinets together instead of leaving a full row of
+  // empty space under every short neighbor of an unusually dense rack.
+  groups.sort((a,b)=>Math.floor(b.items.length/10)-Math.floor(a.items.length/10));
+  const step=688,columns=Math.ceil(Math.sqrt((groups.length*180+nodes.size*48)*1.95/step));
+  let y=104;
+  for(let i=0;i<groups.length;i+=columns){
+    const row=groups.slice(i,i+columns);
+    row.forEach((g,j)=>{
+      g.x=64+j*step;g.y=y;g.w=560;g.h=48+Math.ceil(g.items.length/2)*96;
+      g.items.sort((a,b)=>(b.u||0)-(a.u||0)||compare(a,b));
+      g.items.forEach((n,k)=>{
+        n.x=g.x+34+(k%2)*278;n.y=g.y+56+Math.floor(k/2)*96;
+        n.group=i+j;n.column=k%2;n.connections=[];
+      });
+    });
+    const height=Math.max(...row.map(g=>g.h));
+    for(const g of row)g.tileHeight=height;
+    y+=height+104;
+  }
+  edges.forEach((e,i)=>{
+    const a=nodes.get(e.a),b=nodes.get(e.b);
+    e.from=a.connections.length;e.to=b.connections.length;
+    a.connections.push(i);b.connections.push(i);
+  });
+  return {grid:true,nodes:[...nodes.values()],edges,rackGroups:groups,width:columns*step,height:y};
+}
+
+export function topology(devices,links,{query='',adaptive=false}={}) {
   // A customer can have multiple physical wall connectors. Keep the native cable
   // endpoints intact while drawing one customer with all of its connections.
   const nodes=new Map(),aliases=new Map(),customers=new Map(),bundles=new Map();
@@ -74,6 +128,8 @@ export function topology(devices,links,{query=''}={}) {
   let edges=[...bundles.values()].sort((a,b)=>a.a.localeCompare(b.a)||a.b.localeCompare(b.b));
   const adjacent=new Map([...nodes.keys()].map(id=>[id,[]]));
   for(const e of edges){adjacent.get(e.a).push(e.b);adjacent.get(e.b).push(e.a);e.links.sort((a,b)=>a.id-b.id);}
+  const largeNetwork=adaptive&&(nodes.size>180||edges.length>260);
+  if(largeNetwork&&!query)return rackGrid(nodes,edges);
   const isolated=[...nodes.values()].filter(n=>!adjacent.get(n.id).length);
   const components=[],seen=new Set();
   for(const first of [...nodes.values()].sort(compare)){
@@ -130,6 +186,12 @@ export function topology(devices,links,{query=''}={}) {
     for(const e of edges){if(matches.has(e.a))visible.add(e.b);if(matches.has(e.b))visible.add(e.a);}
     for(const [id]of nodes)if(!visible.has(id))nodes.delete(id);
     edges=edges.filter(e=>nodes.has(e.a)&&nodes.has(e.b));
+    if(largeNetwork&&(nodes.size>48||edges.length>60)){
+      const grid=rackGrid(nodes,edges);
+      const first=grid.nodes.find(n=>n.rackName?.toLowerCase()===q)||nodes.get(matches.values().next().value);
+      grid.matchRack=grid.rackGroups[first?.group]?.id;
+      return grid;
+    }
   }
   const visibleComponents=components.map(c=>c.filter(n=>nodes.has(n.id))).filter(c=>c.length).sort((a,b)=>Number(b.some(n=>n.kind==='firewall'))-Number(a.some(n=>n.kind==='firewall'))||compare(a.slice().sort(compare)[0],b.slice().sort(compare)[0]));
   const rackGroups=[];let offset=30,height=300;

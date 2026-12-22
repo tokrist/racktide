@@ -22,7 +22,8 @@ public static partial class GameBridge
         sealed record Slice(long At, double Ms, string Stage);
         static State Empty() => new(false, "", "", new(), new(), new(), new(), new(), new(), new());
         static State current = Empty();
-        static byte[] json = JsonSerializer.SerializeToUtf8Bytes(current, Mod.Json);
+        sealed record Encoded(long Version, byte[] Bytes);
+        static Encoded json = new(0, JsonSerializer.SerializeToUtf8Bytes(current, Mod.Json));
         static long generation, apiReads, captures, liveCycles, revision, buildRevision, captureSlices, cancelledCaptures;
         static double lastFullMs, maxFullMs, lastSliceMs, maxSliceMs, lastCaptureSliceMs, maxCaptureSliceMs, buildWorkMs;
         static readonly ConcurrentQueue<Slice> recentSlices = new();
@@ -45,21 +46,31 @@ public static partial class GameBridge
         static Task<Capture>? stamped;
         public static bool Stable => current.Ready && !dirty && build == null && stamped == null;
         public static long Revision => revision;
-        public static byte[] ReadJson() { Interlocked.Increment(ref apiReads); return Volatile.Read(ref json); }
+        public static long PublishedVersion => Volatile.Read(ref json).Version;
+        public static byte[] ReadJson() { Interlocked.Increment(ref apiReads); return Volatile.Read(ref json).Bytes; }
         public static object Performance() => new { snapshotRequests = Interlocked.Read(ref apiReads), fullCaptures = captures,
             liveCycles, lastFullCaptureMs = Math.Round(lastFullMs, 3), maxFullCaptureMs = Math.Round(maxFullMs, 3),
             lastLiveSliceMs = Math.Round(lastSliceMs, 3), maxLiveSliceMs = Math.Round(maxSliceMs, 3),
             captureSlices, lastCaptureSliceMs = Math.Round(lastCaptureSliceMs, 3), maxCaptureSliceMs = Math.Round(maxCaptureSliceMs, 3),
             captureBudgetMs = 1.0, captureInProgress = build != null || stamped != null, captureStage, cancelledCaptures,
             sceneSearches = InventoryRegistry.Searches, recentCaptureSlices = recentSlices.ToArray(),
-            liveBudgetMs = 1.0, snapshotBytes = Volatile.Read(ref json).Length, dirty, inventoryItems = items.Length, portPolicy = PortPolicy.Performance() };
+            liveBudgetMs = 1.0, snapshotBytes = Volatile.Read(ref json).Bytes.Length, dirty, inventoryItems = items.Length, portPolicy = PortPolicy.Performance() };
         static void Publish(State state)
         {
             current = state;
             var version = Interlocked.Increment(ref generation);
             _ = Task.Run(() => {
-                try { var encoded = JsonSerializer.SerializeToUtf8Bytes(state, Mod.Json);
-                    if (Interlocked.Read(ref generation) == version) Volatile.Write(ref json, encoded); }
+                try
+                {
+                    var encoded = new Encoded(version, JsonSerializer.SerializeToUtf8Bytes(state, Mod.Json));
+                    // Report only a fully encoded version to polling clients. An older
+                    // background encoder must never overwrite a newer snapshot.
+                    while (Interlocked.Read(ref generation) == version)
+                    {
+                        var previous = Volatile.Read(ref json);
+                        if (previous.Version >= version || Interlocked.CompareExchange(ref json, encoded, previous) == previous) break;
+                    }
+                }
                 catch (Exception ex) { MelonLogger.Warning("Snapshot encoding: " + ex.Message); }
             });
         }

@@ -89,6 +89,17 @@ dialog{border:1px solid #ccd6e2;border-radius:6px;padding:0;width:min(1100px,94v
 .topology-page .panel-head{padding:10px 16px;flex:none}
 .topology-page .topology-toolbar{padding:10px 16px;gap:10px;flex:none}
 .topology-page .graph-viewport{flex:1;height:auto;min-height:180px}
+.rack-grid-scene .node-power-icon{animation:none!important}
+.rack-grid-scene .bundle-path{opacity:.42;stroke-width:1.35}
+.rack-grid-scene .bundle-hit{stroke-width:7}
+.rack-grid-scene .graph-connection.expanded .bundle-path{opacity:0}
+.rack-grid-scene .graph-connection:not(.expanded):is(:hover,:focus) .bundle-path,.rack-grid-scene .peer .bundle-path{opacity:1;stroke-width:2.5}
+.rack-grid-scene.tracing .graph-connection:not(.peer){opacity:.12}
+.grid-tile{cursor:zoom-in}
+.grid-tile rect{stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:none}
+.grid-tile:is(:hover,:focus) rect,.grid-tile.peer rect{stroke:var(--accent);stroke-width:2;fill:var(--hover,#dceafb)}
+.grid-tile text{pointer-events:none}
+.graph-cable-tooltip{overflow-wrap:anywhere}
 .topology-page .table-note{flex:none;font-size:.75rem;padding:8px 16px;margin:0}
 }
 

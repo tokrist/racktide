@@ -18,6 +18,11 @@
 - Fixed #53 for customer wall panels. Automatic routing can now reach the facing overhead, follow adjoining tray corners and descend to a switch rack's top guide without a starter cable. Both directions use the existing cable and lane rules.
 - Customer cables compare entry points on the same tray to avoid doubling back. If a panel's own wall bar blocks a cable, the review shows the restriction instead of using a neighboring panel.
 
+## Console 1.2.5
+
+- Large topologies now load rack by rack as you pan and zoom. Fit view shows selectable racks and highlights their neighbors. Zoom in to inspect bundles, individual cables and live rates. The Console skips repeated downloads of unchanged inventories.
+- Staggered rooms such as the DMZ no longer add blank rows in the main hall. The floor plan separates distant rooms on each floor.
+
 ## Console 1.2.4
 
 - **VLAN ports** uses the actual socket rows and spacing of switches, including modded devices. Select ports directly on the panel in the workspace or the device dialog. Ports with missing or overlapping anchors stay available in a separate list.

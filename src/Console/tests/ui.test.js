@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,isSanDevice,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,routeVlanLabel} from '../Web/ui.js';
-import {edgeCurve,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable,placeCableTooltip} from '../Web/topology.js';
+import {duration,rate,allows,moveVlan,topology,assigned,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,canReuseSnapshot,lifeState,powerState,supportsPower,isSanDevice,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,routeVlanLabel} from '../Web/ui.js';
+import {edgeCurve,gridCable,cableRate,bundleRate,mediumLabel,placeCableLabels,routeOrthogonalCable,placeCableTooltip} from '../Web/topology.js';
 import {denseTopology} from './topology-fixtures.js';
 import {portPanelLayout} from '../Web/ui.js';
 
@@ -42,7 +42,7 @@ test('unavailable or coincident anchors stay separate from the physical position
   assert.deepEqual(panel.sockets,[{port:ports[4],x:0,y:0}]);
   assert.deepEqual(portPanelLayout([{port:5}]).unplaced,[{port:5}]);
 });
-import {topologyStructure,topologyOverview,compactTopology} from '../Web/layout.js';
+import {sameTopology,topologyOverview,compactTopology} from '../Web/layout.js';
 test('rack overview preserves physical cable IDs, offline servers and explicit expansion',()=>{
   const {devices,links}=denseTopology(31,20);
   const view=topologyOverview(devices,links),summaries=view.devices.filter(d=>d.isRackSummary);
@@ -68,6 +68,15 @@ test('compact rack overview wraps large networks without overlapping equipment o
   }
 });
 test('SAN 1.2 releases retain the existing snapshot contract',()=>{for(const v of ['0.2.0','0.2.1','0.2.99','0.3.0','1.2.0','1.2.1','1.2.99'])assert.equal(compatibleSnapshotVersion(v),true);for(const v of ['0.1.9','0.4.0','1.1.0','1.3.0','2.0.0',null,'0.2.invalid','1.2.invalid'])assert.equal(compatibleSnapshotVersion(v),false);});
+test('polls reuse only the loaded snapshot from the same instance and settings',()=>{
+  const session={instance:'one',snapshotVersion:3,consoleKey:'F7',cablingAvailable:true};
+  assert.ok(canReuseSnapshot(session,{...session},3));
+  assert.ok(!canReuseSnapshot(null,session,3));
+  assert.ok(!canReuseSnapshot(session,session,2));
+  for(const change of [{instance:'two'},{snapshotVersion:4},{snapshotVersion:undefined},{consoleKey:'F8'},{cablingAvailable:false}]){
+    assert.ok(!canReuseSnapshot(session,{...session,...change},3));
+  }
+});
 
 test('floor-plan drag coalesces fast pointer events and cancels pending paint on teardown',()=>{
   const saved={requestAnimationFrame:globalThis.requestAnimationFrame,cancelAnimationFrame:globalThis.cancelAnimationFrame,ResizeObserver:globalThis.ResizeObserver};
@@ -164,9 +173,9 @@ test('physical alternate paths do not claim a VLAN translation was verified',()=
 test('live status, naming and bandwidth updates do not reset topology positions',()=>{
   const devices=[{id:'a',kind:'switch',name:'A',rackId:1,u:10},{id:'b',kind:'server',name:'B',rackId:1,u:9}],links=[{id:1,source:'a',target:'b',sourcePort:0,targetPort:0}];
   const renamed=devices.map(d=>({...d,name:d.name+' new',status:'on',ip:'10.0.0.2'}));
-  assert.equal(topologyStructure(devices,links),topologyStructure(renamed,links.map(l=>({...l,currentGbps:10,media:'Fibre'}))));
-  assert.notEqual(topologyStructure(devices,links,'A'),topologyStructure(renamed,links,'A'));
-  assert.notEqual(topologyStructure(devices,links),topologyStructure(devices,[]));
+  assert.ok(sameTopology({devices,links},{devices:renamed,links:links.map(l=>({...l,currentGbps:10,media:'Fibre'}))}));
+  assert.ok(!sameTopology({devices,links},{devices:renamed,links},'A'));
+  assert.ok(!sameTopology({devices,links},{devices,links:[]}));
 });
 test('floor plan keeps rack order and compact aisles without overlaps',()=>{const f=floorLayout([{id:1,x:0,z:0},{id:2,x:.805,z:0},{id:3,x:3,z:0}]);assert.ok(f.nodes[0].px+f.nodes[0].w<=f.nodes[1].px);assert.ok(f.nodes[2].px-f.nodes[1].px>f.nodes[1].px-f.nodes[0].px);assert.ok(f.nodes.every(n=>n.px+n.w<=f.width));});
 test('floor plan shows the first row at the bottom without reversing its left-to-right order',()=>{
@@ -174,6 +183,17 @@ test('floor plan shows the first row at the bottom without reversing its left-to
   assert.ok(byId.get(449).py>byId.get(453).py&&byId.get(453).py>byId.get(457).py);
   assert.ok(byId.get(449).px<byId.get(450).px);assert.equal(byId.get(449).px,byId.get(457).px);
   assert.ok(plan.nodes.every(n=>n.py>=0&&n.py+n.h<=plan.height));
+});
+test('a remote staggered room has independent rows on the same floor',()=>{
+  const hall=[0,2,4,6].flatMap(z=>[0,.805,3.2].map(x=>({x,z})));
+  const remote=[{x:14,z:3.71},{x:14.8,z:3.72},{x:17,z:1.55},{x:14,z:-2}];
+  const before=floorLayout(hall),after=floorLayout([...hall,...remote]);
+  assert.deepEqual(after.nodes.slice(0,hall.length),before.nodes);
+  assert.equal(after.dividers.length,1);
+  assert.ok(after.nodes.slice(hall.length).every(n=>n.px>after.dividers[0]&&n.py+n.h<=after.height));
+  assert.equal(after.nodes.at(-4).py,after.nodes.at(-3).py);
+  assert.ok(after.nodes.at(-4).px+60<=after.nodes.at(-3).px);
+  assert.deepEqual(floorLayout([...remote,...hall]).nodes.slice(remote.length),before.nodes);
 });
 test('rack floor clustering separates stacked floors while preserving single-floor saves',()=>{
   const single=[{id:1,x:16.25,z:-14.52,slots:[{y:1.07},{y:3.12}]},{id:2,x:17.05,z:-14.52,slots:[{y:1.07},{y:3.12}]}];
@@ -281,7 +301,7 @@ test('one customer node retains both wall connectors and every physical cable wi
   const customer=g.nodes.find(n=>n.customerId===0);assert.deepEqual(customer.members,['wall-a','wall-b']);
   assert.deepEqual(g.edges.filter(e=>e.a===customer.id||e.b===customer.id).map(e=>e.a===customer.id?e.b:e.a).sort(),['a','b']);
   assert.deepEqual(g.edges.flatMap(e=>e.links).map(l=>l.id).sort(),[1,2,3]);assert.equal(JSON.stringify({devices,links}),before);
-  assert.notEqual(topologyStructure(devices,links),topologyStructure(devices.map(d=>({...d,customerId:2})),links));
+  assert.ok(!sameTopology({devices,links},{devices:devices.map(d=>({...d,customerId:2})),links}));
 });
 
 test('partially cabled redundant access switches stay by their servers instead of jumping to the customer tier',()=>{
@@ -312,10 +332,10 @@ test('topology retains powered-off, broken and uncabled equipment without adding
 test('power changes preserve topology layout while uncabled placement changes its structure',()=>{
   const devices=[{id:'a',kind:'switch',name:'Access',status:'on',rackId:1},{id:'s',kind:'server',name:'Server',status:'off',rackId:1},{id:'u',kind:'switch',name:'Unconnected',status:'off',rackId:2}],links=[{id:1,source:'a',target:'s'}];
   const switched=devices.map(d=>({...d,status:d.status==='off'?'on':'off'}));
-  assert.equal(topologyStructure(devices,links),topologyStructure(switched,links));
+  assert.ok(sameTopology({devices,links},{devices:switched,links}));
   assert.deepEqual(topology(devices,links).nodes.map(n=>[n.id,n.x,n.y]),topology(switched,links).nodes.map(n=>[n.id,n.x,n.y]));
-  assert.notEqual(topologyStructure(devices,links),topologyStructure(devices.slice(0,2),links));
-  assert.notEqual(topologyStructure(devices,links),topologyStructure(devices.map(d=>d.id==='u'?{...d,rackId:3}:d),links));
+  assert.ok(!sameTopology({devices,links},{devices:devices.slice(0,2),links}));
+  assert.ok(!sameTopology({devices,links},{devices:devices.map(d=>d.id==='u'?{...d,rackId:3}:d),links}));
 });
 
 test('bandwidth labels avoid devices, rack headings and previously placed labels',()=>{
@@ -378,6 +398,33 @@ function assertSafeRoute(points,start,end,obstacles){
   assert.ok(points,'A clear route must exist');assert.deepEqual(points[0],{x:start.x,y:start.y});assert.deepEqual(points.at(-1),{x:end.x,y:end.y});
   for(let i=1;i<points.length;i++){assert.ok(points[i].x===points[i-1].x||points[i].y===points[i-1].y);assert.ok(obstacles.every(r=>!crossesInterior(points[i-1],points[i],r)),`Segment ${i} crosses equipment or a foreign rack`);}
 }
+test('large networks keep every cable and route bundles around other cabinets',()=>{
+  const raw=denseTopology(13,44);
+  for(const mode of ['racks','devices']){
+    const data=topologyOverview(raw.devices,raw.links,{mode});
+    const g=compactTopology(topology(data.devices,data.links,{adaptive:true})),m=new Map(g.nodes.map(n=>[n.id,n]));
+    assert.ok(g.grid);assert.equal(g.nodes.length,data.devices.length);
+    assert.deepEqual(g.edges.flatMap(e=>e.links.map(l=>l.id)).sort((a,b)=>a-b),raw.links.map(l=>l.id));
+    for(const [i,e]of g.edges.entries()){
+      const a=m.get(e.a),b=m.get(e.b),half=(e.links.length-1)/2;
+      assert.equal(a.connections[e.from],i);assert.equal(b.connections[e.to],i);
+      const obstacles=g.nodes.concat(g.rackGroups.filter((_,k)=>k!==a.group&&k!==b.group));
+      for(const lane of new Set([0,-half,half])){
+        const {points}=gridCable(a,b,g.rackGroups,e,i,lane);
+        assert.ok([a.x,a.x+a.w].includes(points[0].x)&&[b.x,b.x+b.w].includes(points.at(-1).x));
+        assertSafeRoute(points,points[0],points.at(-1),obstacles);
+      }
+    }
+  }
+  const focus=topology(raw.devices,raw.links,{query:'rack-1-server-0',adaptive:true});
+  assert.ok(!focus.grid);assert.equal(focus.nodes.length,3);assert.equal(focus.edges.length,2);
+});
+test('live topology accepts reordered rates but invalidates changed sockets and peers',()=>{
+  const raw=denseTopology(5,2),devices=raw.devices.slice().reverse(),links=raw.links.slice().reverse().map(l=>({...l,currentGbps:4}));
+  assert.ok(sameTopology(raw,{devices,links}));
+  links[0].sourcePort=99;assert.ok(!sameTopology(raw,{devices,links}));
+  delete links[0].sourcePort;links[0].target='another';assert.ok(!sameTopology(raw,{devices,links}));
+});
 test('cable routing goes around an unrelated tall rack instead of cutting through its servers',()=>{
   const obstacles=[{x:500,y:0,w:214,h:60},{x:0,y:900,w:214,h:60},{x:0,y:200,w:600,h:500}],start={x:607,y:60,dy:1},end={x:107,y:900,dy:-1},before=JSON.stringify(obstacles);
   const route=routeOrthogonalCable(start,end,obstacles);assertSafeRoute(route,start,end,obstacles);assert.ok(route.some(p=>p.x>=610));assert.equal(JSON.stringify(obstacles),before);
