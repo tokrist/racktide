@@ -32,6 +32,41 @@ static class CustomerEntryChecks
         var reverse = request with { A = target.Id, B = panel.Id };
         check(Planner.Build(world, open, new[] { reverse }).Wires.Single().Holders.SequenceEqual(route.Reverse()),
             "Switch-to-customer finds the same overhead entry in reverse");
+        // The closest frame leads to a clip behind the panel. Another anchor
+        // on the same front edge enters the very same lane towards the rack.
+        var staggered = world with {
+            Holders = hooks.Select(h => h.Id switch {
+                "in" => h with { Position = new(-.24, 3.35, 2) },
+                "mid" => h with { Position = new(.42, 3.35, 2) },
+                "out" => h with { Position = new(1.45, 3.35, 2) },
+                "guide" => h with { Position = new(1.45, 3.32, 2) },
+                _ => h
+            }).Append(new HolderInfo("ahead", null, "tray", new(.29, 3.18, 1.59), true)).ToArray()
+        };
+        var shorter = new[] { "wall0", "ahead", "mid", "out", "guide" };
+        foreach (var direction in new[] { request, reverse })
+        {
+            var result = Planner.Build(staggered, open, new[] { direction });
+            check(result.CanApply && result.Wires.Single().Holders.SequenceEqual(direction == request ? shorter : shorter.Reverse()),
+                "Compare full routes to avoid turning back at the first customer clip from " + direction.A);
+        }
+        var neighbor = world with {
+            Holders = hooks.Concat(new[] {
+                new HolderInfo("other0", null, "neighbor", new(-.6, 3.12, 0)),
+                new HolderInfo("other1", null, "neighbor", new(-.5, 3.12, 0))
+            }).ToArray(),
+            Sections = world.Sections.Append(new SectionInfo("neighbor", "Next panel", new(-.55, 3.12, 0), true)).ToArray(),
+            Edges = new[] { new EdgeInfo("other1", "frame") }
+        };
+        var primaryOnly = new Dictionary<string, SectionRule> { ["bar"] = SectionRule.All with { Role = CableRole.Primary } };
+        foreach (var direction in new[] { request, reverse })
+        {
+            var blocked = Planner.Build(neighbor, primaryOnly, new[] { direction with { Role = CableRole.Backup } });
+            check(!blocked.CanApply && blocked.Reviews!.Single().Problem is { Kind: "role", Holder: "wall0" },
+                "A blocked wall bar reports its rule instead of borrowing another panel's proven lead from " + direction.A);
+        }
+        check(Planner.Build(neighbor, open, new[] { request }).Wires.Single().Holders.SequenceEqual(route),
+            "A neighboring panel cannot hijack a new wall lead through a proven cable");
         var via = request with { Via = new[] { "mid" } };
         check(Planner.Build(world, open, new[] { via }).Wires.Single().Holders.SequenceEqual(route),
             "Automatic waypoints keep the wall entry and visit the marked clip once");
