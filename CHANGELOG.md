@@ -3,6 +3,7 @@
 ## CableFlow 3.3.4
 
 - Fixed #53 for customer wall panels. Automatic routing can now reach the facing overhead, follow adjoining tray corners and descend to a switch rack's top guide without a starter cable. Both directions use the existing cable and lane rules.
+- Customer cables compare entry points on the same tray to avoid doubling back. If a panel's own wall bar blocks a cable, the review shows the restriction instead of using a neighboring panel.
 
 ## Console 1.2.4
 

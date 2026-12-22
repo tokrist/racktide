@@ -288,6 +288,11 @@ public sealed partial class HolderGraph
             var pool=(guide==null?holders.Values.AsEnumerable():guide.Select(id=>holders[id])).Where(h=>
                 (device.RackId!=null ? h.RackId==device.RackId||directOverhead&&h.RackId==null&&h.Position.Distance(preferred)<=.12&&h.Position.Distance(port.Position)<=directSpan+.12:
                     h.RackId==null&&h.Position.Distance(port.Position)<=1.5)).ToArray();
+            // Identify the physical wall bar before filtering by policy. A
+            // neighbor's open bar or existing lead cannot replace this one.
+            if(device.Kind=="customer"&&device.RackId==null&&
+                pool.MinBy(h=>h.Position.Distance(port.Position)) is { } bar&&WallNormal(port,bar)!=null)
+                pool=pool.Where(h=>h.SectionId==bar.SectionId).ToArray();
             var eligible=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).Take(4).ToArray();
             if(eligible.Length==0)
             {

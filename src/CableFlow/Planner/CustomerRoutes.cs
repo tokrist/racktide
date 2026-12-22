@@ -84,16 +84,22 @@ public sealed partial class HolderGraph
             }).OrderBy(h => h.Position.Distance(bar.Position)).ThenBy(h => h.Id, StringComparer.Ordinal).ToArray();
             if (candidates.Length == 0) return;
             var entry = candidates[0];
-            // Some frame anchors sit between clip columns. Use the closest
-            // anchor on the same front edge with a physical step into a lane.
+            // The nearest frame can feed a clip behind the panel. Let the
+            // shortest path compare entries along this same front edge.
             if (entry.Connector)
             {
                 var first = entry;
                 var frames = candidates.Where(h => h.Connector && h.SectionId == first.SectionId &&
-                    Math.Abs((h.Position.X - first.Position.X) * nx + (h.Position.Z - first.Position.Z) * nz) < .02);
+                    Math.Abs((h.Position.X - first.Position.X) * nx + (h.Position.Z - first.Position.Z) * nz) < .02).ToArray();
                 bool Clip(string id) => holders[id].SectionId == first.SectionId && laneByHolder.ContainsKey(id);
-                entry = frames.FirstOrDefault(h => edges[h.Id].Any(e => Clip(e.Id) && permitted(e.Id))) ??
-                    frames.FirstOrDefault(h => edges[h.Id].Any(e => Clip(e.Id))) ?? first;
+                var usable = frames.Where(h => edges[h.Id].Any(e => Clip(e.Id) && permitted(e.Id))).ToArray();
+                if (usable.Length > 0)
+                {
+                    foreach (var frame in usable) Join(links, bar.Id, frame.Id);
+                    return;
+                }
+                // Keep the first blocked clip available for the diagnostic.
+                entry = frames.FirstOrDefault(h => edges[h.Id].Any(e => Clip(e.Id))) ?? first;
             }
             Join(links, bar.Id, entry.Id);
         }
