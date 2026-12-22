@@ -6,6 +6,7 @@ Push-Location $rackTideRoot
 try {
  & (Join-Path $PSScriptRoot 'tests/WorkshopRelease.Tests.ps1')
  & (Join-Path $PSScriptRoot 'tests/ReleaseGallery.Tests.ps1')
+ Invoke-Checked node @('--test','scripts/tests/issue-forms.test.js')
  Invoke-Checked node @('--check','scripts/gallery/capture.mjs')
  Invoke-Checked node @('--check','scripts/gallery/views.mjs')
  Invoke-Checked dotnet @('run','--project','scripts/tests/WorkshopPublisher/Checks.csproj','-c','Release')

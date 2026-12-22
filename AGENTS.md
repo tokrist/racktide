@@ -8,3 +8,4 @@
 - Native duplicate-IP validation shows notifications. Filter occupied, ineligible and reserved candidates before calling it; do not hide genuine notifications globally.
 - Preserve temporary test state and restore it. Do not publish, merge or operate the game unless the user has authorized that scope.
 - Update the relevant version, `mods.json` and changelog for releases. Package only explicit runtime allowlists.
+- Follow the required metadata rules in `CONTRIBUTING.md`. Check the issue Type, category labels and mod or area tags at triage. Apply category and scope labels to PRs, including bot-created PRs, and verify the release tag for every release.
