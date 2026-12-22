@@ -358,7 +358,11 @@ public sealed partial class HolderGraph
             while(true)
             {
                 try { return Walk(fromHooks,toHooks,requireClip,banned,explain); }
-                catch(RouteFailure gap) when(customer&&turns==null&&gap.Problem.Kind=="gap")
+                // A proven Primary cable can make the graph physically connected
+                // while the Backup lane still lacks its own entry or corner.
+                // Retry only the geometric joins. Walk still checks every rule.
+                catch(RouteFailure failure) when(customer && turns == null &&
+                    failure.Problem.Kind is "gap" or "role" or "class" or "medium" or "side")
                 {
                     if(customerLinks==null)
                     {

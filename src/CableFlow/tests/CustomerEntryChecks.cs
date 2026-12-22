@@ -136,6 +136,57 @@ static class CustomerEntryChecks
         check(turned.CanApply && turned.Wires.Single().Holders.SequenceEqual(
             new[] { "wall0", "frame", "in", "mid", "out", "corner", "last", "exit", "guide" }),
             "A waypoint before a facing overhead corner still reaches the empty switch rack's top guide");
+        // #53 follow-up: a primary cable already proves a continuous path.
+        // The second row reaches the corner, but its turn hasn't been wired yet.
+        var primary = turned.Wires.Single().Holders;
+        var wired = turn with {
+            Edges = primary.Zip(primary.Skip(1), (a, b) => new EdgeInfo(a, b)).ToArray()
+        };
+        var reserved = OverheadLanes.Build(wired).Where(l => l.SectionId is "tray" or "bend")
+            .ToDictionary(l => l.Id, l => SectionRule.All with {
+                Internal = false, Role = l.Name == "Lane 1" ? CableRole.Primary : CableRole.Backup
+            });
+        var sharedGraph = new HolderGraph(wired, reserved);
+        var backup = new[] { "wall0", "frame", "other-in", "other-mid", "other-out", "alt", "alt-last", "exit", "guide" };
+        foreach (var direction in new[] { request, reverse })
+        {
+            var secondary = direction with { Role = CableRole.Backup };
+            var expected = direction == request ? backup : backup.Reverse().ToArray();
+            var preview = Planner.PreviewRoute(wired, reserved, secondary, Array.Empty<CablePreset>(), () => sharedGraph, wired.Fingerprint());
+            check(preview.Problem == null && preview.Wire != null && preview.Wire.Holders.SequenceEqual(expected),
+                "A proven Primary turn does not strand a Backup preview on lane 2 from " + direction.A);
+            var marked = secondary with { Via = new[] { "other-mid" } };
+            var review = Planner.Build(wired, reserved, new[] { marked }, graphFactory: () => sharedGraph);
+            check(review.CanApply && review.Wires.Single().Holders.SequenceEqual(expected),
+                "A marked Backup lane still reaches the compatible corner from " + direction.A);
+        }
+        check(Planner.Build(wired, reserved, new[] { request }, graphFactory: () => sharedGraph)
+                .Wires.Single().Holders.SequenceEqual(primary),
+            "Retrying a Backup path leaves the proven Primary route unchanged");
+        var secondaryRequest = request with { Role = CableRole.Backup };
+        foreach (var exact in new[] { false, true })
+        {
+            var invalid = secondaryRequest with { Via = new[] { "out" }, ExactRoute = exact };
+            check(Planner.Build(wired, reserved, new[] { invalid }).Reviews!.Single().Problem is { Kind: "role", Holder: "out" },
+                "An explicitly selected Primary clip stays forbidden to Backup cables with exact routing " + exact);
+        }
+        var closed = reserved.ToDictionary(pair => pair.Key, pair => pair.Value with { Role = CableRole.Primary });
+        check(Planner.Build(wired, closed, new[] { secondaryRequest }).Reviews!.Single().Problem is { Kind: "role" },
+            "An entirely Primary bank still reports a role restriction after trying the corner");
+        foreach (var restriction in new[] { SectionRule.All with { Customer = false },
+            SectionRule.All with { Media = new[] { Medium.Fibre } } })
+        {
+            var limited = reserved.ToDictionary(pair => pair.Key,
+                pair => pair.Value.Role == CableRole.Primary ? restriction : pair.Value);
+            var alternative = Planner.Build(wired, limited, new[] { secondaryRequest });
+            check(alternative.CanApply && alternative.Wires.Single().Holders.SequenceEqual(backup),
+                "The permitted row can turn when the proven row excludes this " + (restriction.Customer ? "medium" : "class"));
+        }
+        var right = wired with { Racks = new[] { new RackInfo("rack", "Rack", new(2.8, 0, 3.4)) } };
+        var sameSide = reserved.ToDictionary(pair => pair.Key, _ => SectionRule.All with { SameSide = true });
+        var rightTurn = Planner.Build(right, sameSide, new[] { secondaryRequest });
+        check(rightTurn.CanApply && rightTurn.Wires.Single().Holders.SequenceEqual(backup),
+            "The turn respects the endpoint rack side when the proven path runs on the opposite side");
         var noCustomer = new Dictionary<string, SectionRule> { ["bend"] = SectionRule.All with { Customer = false } };
         check(Planner.Build(turn, noCustomer, new[] { reverse }).Reviews!.Single().Problem?.Kind == "class",
             "A reverse customer route obeys the switch-side overhead policy");
