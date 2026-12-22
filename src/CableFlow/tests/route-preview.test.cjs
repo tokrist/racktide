@@ -65,3 +65,30 @@ test('Exact mode without any holders clears the old path without asking the plan
   assert.equal(q.timers.size,0);
   assert.match(q.updates.at(-1).result.error,/exact route/);
 });
+
+test('The route editor targets the effective rule and clears it on a new preview',()=>{
+  const elements=new Map();
+  function $(selector){
+    if(!elements.has(selector))elements.set(selector,{
+      addEventListener(type,fn){this[type]=fn;},classList:{toggle(){}},setAttribute(){}
+    });
+    return elements.get(selector);
+  }
+  const edits=[];
+  const show=vm.runInNewContext(source+`
+    renderStops=renderLaneList=renderRoute=()=>{};
+    routeEdit={holders:new Map([['clip',{position:{x:1,y:3,z:2}}]])};
+    showRoutePreview;
+  `,{$,guard:fn=>fn,openRestriction:(...args)=>edits.push(args)});
+  const button=$('#route-rule');
+  for(const ruleId of ['lane-id','piece-id']){
+    show({problem:{kind:'class',holder:'clip',ruleId,reached:[]}});
+    assert.equal(button.hidden,false);
+    button.click();
+    assert.deepEqual(edits.at(-1),[ruleId,'clip']);
+  }
+  show({problem:{kind:'gap',holder:'clip',reached:[]}});
+  assert.equal(button.hidden,true);
+  show({},true);
+  assert.equal(button.hidden,true);
+});

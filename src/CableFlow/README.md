@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.4.2
+# RackTide CableFlow 3.4.3
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -67,11 +67,11 @@ In **Automatic between waypoints**, add, remove, reorder or undo points to recal
 
 ### When a route fails
 
-For a customer wall panel, choose the panel and switch ports in either order and review the connection. Automatic routing first tries the known path. If it finds a gap or a lane reserved for another cable, it can connect the short bar above the panel to the first facing overhead up to 2 m ahead, follow adjoining right-angle tray ends and use a short drop to the top of an unwired switch rack. You can leave the waypoints empty. The plan includes the real hooks and cable length, and the same lane rules apply.
+For a customer wall panel, choose the panel and switch ports in either order and review the connection. Automatic routing first tries the known path. If it finds a gap or a lane reserved for another cable, it can connect the short bar above the panel to the first facing overhead up to 2 m ahead, follow adjoining right-angle tray ends and use a short drop to the top of an unwired switch rack. You can leave the waypoints empty. The plan includes the real hooks and cable length. A Customer lane can drop through its own Non-customer support to the switch rack’s top guide. The support still blocks through traffic and manual waypoints. The drop respects the piece’s cable types and Primary or Backup role.
 
 At a T-junction, you can reserve the side branch for non-customer cables and keep separate Primary and Backup lanes straight through the junction. The two lane ends must face each other on the same line and level, no more than 2 m apart. CableFlow checks the rules on both sides and won't skip an intervening hook. A waypoint on a blocked branch still needs to be moved or removed.
 
-In **Review wiring**, choose **Show on map**. Green follows the reachable part of the automatic path. An orange marker identifies a restriction. Check the named lane, cable type, Customer setting, Primary or Backup role and rack side. A red marker shows a missing entry or a break in the path. **Fit** shows the wider layout and **Focus issue** returns to the marker.
+In **Review wiring**, choose **Show on map**. Green follows the reachable part of the automatic path. An orange marker identifies a restriction. Check the named lane, cable type, Customer setting, Primary or Backup role and rack side. A red marker shows a missing entry or a break in the path. Use **Edit rule** in the review or on the map to open the exact lane override or inherited piece default. **Save and recheck** checks every connection again. Existing cables remain in place. **Fit** shows the wider layout and **Focus issue** returns to the marker.
 
 If a rack lacks a known connection to the overhead, check the physical guides and tray joins. Choose **Follow marked holders exactly**, mark the real holders in order and select **Use route** to review the new path. This works without a starter cable. Manual paths still have to obey lane rules. The highlighted trace is only a diagnostic and cannot be applied as a cable.
 

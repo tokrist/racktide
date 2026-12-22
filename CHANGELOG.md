@@ -1,5 +1,10 @@
 # Changelog
 
+## CableFlow 3.4.3
+
+- Customer cables can leave an explicitly allowed lane through its support frame to reach the switch rack. The piece's Non-customer default still applies to through traffic. Wide right-angle junctions no longer require a detour to the opposite tray ([#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7969406295)).
+- Use **Edit rule** in a rejected wiring review or route preview to open the blocking lane or piece default and recheck the route after saving.
+
 ## CableFlow 3.4.2
 
 - Fixed misleading route warnings at T-junctions ([#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7965810424), [#62](https://github.com/tokrist/racktide/issues/62#issuecomment-7965673875)). Preview and review identify the blocked through lane and its effective rule even when an old cable provides a shortcut down a restricted branch. The marker shows where the permitted path stops.

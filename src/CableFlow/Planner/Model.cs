@@ -86,7 +86,7 @@ public sealed record InsertModule(string PortId, int Type, double Price);
 public sealed record PlannedWire(string A, string B, string Color, Medium Medium, bool Customer, string[] Holders,
     InsertModule[] Modules, double Length, double CableCost, double Speed, int? ReferenceCable = null, string[]? Via = null,bool ExactRoute=false,CableRole Role=CableRole.Any);
 // A diagnostic contains only existing anchor IDs. Never feed its partial trace into a build.
-public sealed record RouteProblem(string Kind,string[] Reached,string? Holder=null,string? Port=null);
+public sealed record RouteProblem(string Kind,string[] Reached,string? Holder=null,string? Port=null,string? RuleId=null);
 public sealed record WireReview(int RequestIndex,int? WireIndex=null,string? Error=null,bool Skipped=false,RouteProblem? Problem=null);
 public sealed record WiringPlan(string WorldHash, string RulesHash, PlannedWire[] Wires, string[] Skipped, string[] Errors,WireRequest[]? Requests=null,WireReview[]? Reviews=null)
 {

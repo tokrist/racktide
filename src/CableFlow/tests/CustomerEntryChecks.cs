@@ -164,11 +164,48 @@ static class CustomerEntryChecks
                 .Wires.Single().Holders.SequenceEqual(primary),
             "Retrying a Backup path leaves the proven Primary route unchanged");
         var secondaryRequest = request with { Role = CableRole.Backup };
+        // A shared frame is not itself a lane. A lane override can authorize
+        // only the short drop into its own switch rack (#53).
+        var exits = new Dictionary<string, SectionRule>(reserved) {
+            ["bend"] = SectionRule.All with { Customer = false }
+        };
+        foreach (var scene in new[] { turn, wired })
+        foreach (var lead in new[] { request, secondaryRequest })
+        foreach (var backwards in new[] { false, true })
+        {
+            var cable = backwards ? lead with { A = lead.B, B = lead.A } : lead;
+            var path = lead == request ? primary : backup;
+            var expected = backwards ? path.Reverse() : path;
+            var result = Planner.Build(scene, exits, new[] { cable });
+            check(result.CanApply && result.Wires.Single().Holders.SequenceEqual(expected),
+                $"Explicit {lead.Role} row reaches the rack via its shared frame, reverse={backwards}, proven={scene == wired}");
+        }
+        check(Planner.Build(wired, exits, new[] { via }).CanApply,
+            "A marked point before the drop preserves the exception on the terminal leg");
+        foreach (var policy in new[] { exits["bend"] with { Internal = false },
+            exits["bend"] with { Media = new[] { Medium.Fibre } }, exits["bend"] with { Role = CableRole.Backup } })
+        {
+            var denied = new Dictionary<string, SectionRule>(exits) { ["bend"] = policy };
+            check(Planner.Build(wired, denied, new[] { request }).Reviews!.Single().Problem is { Holder: "exit", RuleId: "bend" },
+                "A closed, incompatible or role-restricted frame remains blocked at the effective piece rule");
+        }
+        var low = wired with { Holders = wired.Holders.Append(
+            new HolderInfo("higher", "rack", "rack", new(2.8, 3.08, 3.4))).ToArray() };
+        check(!Planner.Build(low, exits, new[] { request }).CanApply,
+            "An old link to a lower hook cannot authorize a customer descent");
+        var otherKind = wired with { Devices = new[] { panel, target with { Kind = "router" } } };
+        check(!Planner.Build(otherKind, exits, new[] { request }).CanApply,
+            "An explicit clip cannot open the frame for a different endpoint kind");
+        var primaryLane = OverheadLanes.Build(wired).Single(l => l.Holders.Contains("out")).Id;
         foreach (var exact in new[] { false, true })
         {
             var invalid = secondaryRequest with { Via = new[] { "out" }, ExactRoute = exact };
-            check(Planner.Build(wired, reserved, new[] { invalid }).Reviews!.Single().Problem is { Kind: "role", Holder: "out" },
+            check(Planner.Build(wired, reserved, new[] { invalid }).Reviews!.Single().Problem is { Kind: "role", Holder: "out" } issue &&
+                issue.RuleId == primaryLane,
                 "An explicitly selected Primary clip stays forbidden to Backup cables with exact routing " + exact);
+            var frame = request with { Via = new[] { "exit" }, ExactRoute = exact };
+            check(Planner.Build(wired, exits, new[] { frame }).Reviews!.Single().Problem is { Kind: "class", RuleId: "bend" },
+                "An explicit frame waypoint must respect the piece rule with exact routing " + exact);
         }
         var closed = reserved.ToDictionary(pair => pair.Key, pair => pair.Value with { Role = CableRole.Primary });
         check(Planner.Build(wired, closed, new[] { secondaryRequest }).Reviews!.Single().Problem is { Kind: "role" },
@@ -193,6 +230,20 @@ static class CustomerEntryChecks
         WorldInfo Bend(Func<V3, V3> move) => turn with {
             Holders = turn.Holders.Select(h => h.SectionId is "bend" or "rack" ? h with { Position = move(h.Position) } : h).ToArray()
         };
+        var wide = Bend(p => p with { X = p.X + .42, Z = p.Z + .33 });
+        var wideRules = OverheadLanes.Build(wide).Where(l => l.SectionId is "tray" or "bend")
+            .ToDictionary(l => l.Id, l => SectionRule.All with {
+                Role = l.Name == "Lane 1" ? CableRole.Primary : CableRole.Backup
+            });
+        var cornerPlan = Planner.Build(wide, wideRules, new[] { request });
+        check(cornerPlan.CanApply && cornerPlan.Wires.Single().Holders.SequenceEqual(primary),
+            "Outer clips 1.136 m apart turn directly without detouring through the opposite tray");
+        var intervening = wide with { Holders = wide.Holders.Append(
+            new HolderInfo("obstruction", null, "other", new(2.435, 3.35, 2.365))).ToArray() };
+        check(!Planner.Build(intervening, wideRules, new[] { request }).CanApply,
+            "An extended corner cannot jump a physical hook");
+        check(!Planner.Build(Bend(p => p with { X = p.X + .6, Z = p.Z + .5 }), open, new[] { request }).CanApply,
+            "A distant perpendicular tip is not a corner");
         check(!Planner.Build(Bend(p => new(p.Z, p.Y, p.X)), open, new[] { request }).CanApply,
             "Customer routes never join parallel trays at neighboring tips");
         check(!Planner.Build(Bend(p => p with { X = p.X - 1 }), open, new[] { request }).CanApply,

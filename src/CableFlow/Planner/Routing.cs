@@ -224,7 +224,8 @@ public sealed partial class HolderGraph
             var source=lane!=null&&rules.ContainsKey(lane)?"Lane rule":reasons[0].Kind=="guide"?"Rack guide":"Section rule";
             var why=string.Join(". ",reasons.Select(r=>r.Text));
             var hint=more?"Further rules also block this path.":"Choose a compatible lane or review its rule.";
-            return new($"{Location(id)}. {source} · {why}. {hint}",new(reasons[0].Kind,reached,id));
+            var ruleId=rule==null||reasons[0].Kind=="guide"?null:lane!=null&&rules.ContainsKey(lane)?lane:holders[id].SectionId;
+            return new($"{Location(id)}. {source} · {why}. {hint}",new(reasons[0].Kind,reached,id,RuleId:ruleId));
         }
         via??=Array.Empty<string>();
         // A proven rack-only path does not use a nearby overhead tray. Translate
@@ -308,6 +309,13 @@ public sealed partial class HolderGraph
             return eligible.Select(h=>(h,h.Position.Distance(preferred)*10)).ToArray();
         }
         var starts=Ends(a,da,true); var ends=Ends(b,db,false);
+        var switchRack=(customer,da.Kind,da.RackId,db.Kind,db.RackId) switch
+        {
+            (true,"customer",null,"switch",var rack)=>rack,
+            (true,"switch",var rack,"customer",null)=>rack,
+            _=>null
+        };
+        var rackTop=switchRack==null?0:rackHooks[switchRack].Select(h=>h.Position.Y).DefaultIfEmpty().Max();
         // The graph is shared between previews. Keep inferred customer links
         // local to this cable, and prefer a route already known to work.
         Dictionary<string,List<(string Id,double Cost)>>? customerLinks=null;
@@ -379,11 +387,15 @@ public sealed partial class HolderGraph
             return Walk(fromHooks,toHooks,requireClip,banned,explain)??throw new InvalidOperationException("No disjoint clip path.");
         }
 
-        string[]? Walk((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip,HashSet<string>? banned,bool explain)
+        string[]? Walk((HolderInfo Holder,double Preference)[] fromHooks,(HolderInfo Holder,double Preference)[] toHooks,bool requireClip,HashSet<string>? banned,bool explain)
         {
-        var finish=ends.ToDictionary(h=>h.Holder.Id,h=>h.Holder.Position.Distance(b.Position)+h.Preference);
-        var distance=new Dictionary<(string Id,bool Clip),double>();var previous=new Dictionary<(string Id,bool Clip),(string Id,bool Clip)>();var queue=new PriorityQueue<(string Id,bool Clip),double>();
-        foreach(var h in starts){if(banned?.Contains(h.Holder.Id)==true)continue;var d=h.Holder.Position.Distance(a.Position)+h.Preference;var key=(h.Holder.Id,requireClip&&RegulatedClip(h.Holder.Id));distance[key]=d;queue.Enqueue(key,d);}
+        var finish=toHooks.ToDictionary(h=>h.Holder.Id,h=>h.Holder.Position.Distance(b.Position)+h.Preference);
+        var distance=new Dictionary<(string Id,bool Clip),double>();
+        var previous=new Dictionary<(string Id,bool Clip),((string Id,bool Clip) Parent,string? Frame)>();
+        var queue=new PriorityQueue<(string Id,bool Clip),double>();
+        var down=switchRack!=null&&db.RackId==switchRack&&ReferenceEquals(ends,toHooks);
+        var up=switchRack!=null&&da.RackId==switchRack&&ReferenceEquals(starts,fromHooks);
+        foreach(var h in fromHooks){if(banned?.Contains(h.Holder.Id)==true)continue;var d=h.Holder.Position.Distance(a.Position)+h.Preference;var key=(h.Holder.Id,requireClip&&RegulatedClip(h.Holder.Id));distance[key]=d;queue.Enqueue(key,d);}
         (string Id,bool Clip)? found=null;double best=double.PositiveInfinity;
         while(queue.TryDequeue(out var key,out var cost))
         {
@@ -391,9 +403,25 @@ public sealed partial class HolderGraph
             if((!requireClip||key.Clip)&&finish.TryGetValue(key.Id,out var tail)&&cost+tail<best){found=key;best=cost+tail;}
             foreach(var e in Links(key.Id))
             {
-                if(!Permitted(e.Id)||banned?.Contains(e.Id)==true)continue;
-                var candidate=cost+e.Cost;var next=(e.Id,key.Clip||requireClip&&RegulatedClip(e.Id));
-                if(!distance.TryGetValue(next,out var old)||candidate<old){distance[next]=candidate;previous[next]=key;queue.Enqueue(next,candidate);}
+                if(banned?.Contains(e.Id)==true)continue;
+                if(Permitted(e.Id)){Relax(e.Id,cost+e.Cost,null);continue;}
+                // Traverse both physical edges together. The frame remains
+                // blocked for waypoints, other clips and unrelated racks.
+                if(!(down||up)||!holders[e.Id].Connector)continue;
+                foreach(var exit in Links(e.Id))
+                {
+                    if(banned?.Contains(exit.Id)==true||!Permitted(exit.Id))continue;
+                    var clip=down?key.Id:exit.Id;
+                    var guide=down?exit.Id:key.Id;
+                    if(IsCustomerDrop(clip,e.Id,guide,switchRack!,rackTop,medium,role))
+                        Relax(exit.Id,cost+e.Cost+exit.Cost,e.Id);
+                }
+            }
+            void Relax(string id,double candidate,string? frame)
+            {
+                var next=(id,key.Clip||requireClip&&RegulatedClip(id));
+                if(!distance.TryGetValue(next,out var old)||candidate<old)
+                {distance[next]=candidate;previous[next]=(key,frame);queue.Enqueue(next,candidate);}
             }
         }
         if(found!=null)return Trace(found.Value);
@@ -403,7 +431,7 @@ public sealed partial class HolderGraph
         // Only the permitted prefix is ever exposed to the preview.
         if(FindRestriction(distance,finish,Links,Permitted,OnGuide,RegulatedClip,requireClip) is { } stop)
             throw Blocked(stop.Holder,Progress(Trace(stop.Before)),stop.More);
-        var goal=ends[0].Holder;
+        var goal=toHooks[0].Holder;
         var nearest=distance.Keys.MinBy(k=>holders[k.Id].Position.Distance(goal.Position));
         if(requireClip&&finish.Keys.Any(id=>distance.ContainsKey((id,false))))
         {
@@ -419,7 +447,11 @@ public sealed partial class HolderGraph
         string[] Trace((string Id,bool Clip) node)
         {
             var path=new List<string>{node.Id};
-            while(previous.TryGetValue(node,out var parent)){path.Add(parent.Id);node=parent;}
+            while(previous.TryGetValue(node,out var step))
+            {
+                if(step.Frame!=null)path.Add(step.Frame);
+                node=step.Parent;path.Add(node.Id);
+            }
             path.Reverse();return path.ToArray();
         }
         }

@@ -78,11 +78,12 @@ function routeProblem(problem,error){
   const label=restriction?'Rule restriction':problem.kind==='endpoint'?'Missing entry':'Path stops here';
   $('#route-marker').textContent=label+' · '+point.y.toFixed(2)+' m';
   $('#route-diagnosis').classList.toggle('restriction',restriction);
-  return {point,path,restriction,restrictedHolder:restriction?problem.holder:null};
+  return {point,path,restriction,ruleId:problem.ruleId,restrictedHolder:restriction?problem.holder:null};
 }
 function showRoutePreview({wire=null,problem=null,error=''},pending=false){
   const edit=routeEdit;
   edit.issue=routeProblem(problem,error);
+  $('#route-rule').hidden=!edit.issue?.ruleId;
   edit.wire=wire;
   if(wire)edit.role=wire.role;
   $('#route-help').hidden=!!edit.issue;
@@ -92,7 +93,7 @@ function showRoutePreview({wire=null,problem=null,error=''},pending=false){
   const hint=$('#route-hint');
   hint.classList.toggle('route-error',!!error&&!edit.issue);
   const count=(n,label)=>n+' '+label+(n===1?'':'s');
-  hint.textContent=pending?'Calculating route…':edit.issue?'Choose another holder or change the cable.':
+  hint.textContent=pending?'Calculating route…':edit.issue?.ruleId?'Edit the blocking rule or choose another path.':edit.issue?'Choose another holder or change the cable.':
     error||(!wire?'No route available.':(wire.holders.length?count(wire.holders.length,'holder'):'Direct connection')+' · up to '+wire.length.toFixed(2)+' m · '+count(edit.via.length,'waypoint'));
   renderStops();renderLaneList();renderRoute();
 }
@@ -160,6 +161,7 @@ function problemOverlay(issue,radius){
     <g transform="translate(${x} ${y})"><circle r="${r*1.6}" class="problem-halo"/><circle r="${r}"/>
     <path d="M0 ${-r*.5}V${r*.06} M0 ${r*.5}v.0001"/></g></g>`;
 }
+$('#route-rule').addEventListener('click',guard(()=>openRestriction(routeEdit?.issue?.ruleId,routeEdit?.issue?.restrictedHolder)));
 $('#route-focus').addEventListener('click',focusIssue);
 function fitRoute(){
   if(!routeEdit||!world)return;
@@ -217,7 +219,12 @@ function renderRoute(){
 }
 function addRouteHook(id){
   const hook=routeEdit?.holders.get(id);if(!hook)return;
-  if(!routeAllowed(hook)){$('#route-hint').textContent='Check the cable type, class, role and rack side for this holder.';return;}
+  if(!routeAllowed(hook)){
+    $('#route-hint').textContent=hook.connector&&routeEdit.wire?.holders.includes(id)?
+      'Automatic rack drop only. This support cannot be a waypoint.':
+      'Check the cable type, class, role and rack side for this holder.';
+    return;
+  }
   if(routeEdit.via.includes(id))return;
   if(routeEdit.via.length>=64){$('#route-hint').textContent='Use at most 64 waypoints.';return;}
   routeEdit.via.push(id);redrawEditedRoute();
