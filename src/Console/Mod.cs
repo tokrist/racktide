@@ -16,7 +16,7 @@ namespace RackPilot;
 
 public sealed class Mod : MelonMod
 {
-    public const string Version = "1.2.4";
+    public const string Version = "1.2.5";
     const int Port = 8178;
     readonly ConcurrentQueue<Job> jobs = new();
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -225,7 +225,7 @@ public sealed class Mod : MelonMod
                 return;
             }
             if (path == "/api/session" && req.HttpMethod == "GET")
-            { await Reply(res, 200, new { token, instance, version = Version, mode = "live", consoleKey = consoleKey.ToString(), cablingAvailable = CablingModule.Available, requestedPage, navigationRevision = Interlocked.Read(ref navigationRevision) }); return; }
+            { await Reply(res, 200, new { token, instance, version = Version, mode = "live", snapshotVersion = GameBridge.InventoryCache.PublishedVersion, consoleKey = consoleKey.ToString(), cablingAvailable = CablingModule.Available, requestedPage, navigationRevision = Interlocked.Read(ref navigationRevision) }); return; }
             if (path == "/api/snapshot" && req.HttpMethod == "GET")
             {
                 var bytes = GameBridge.InventoryCache.ReadJson();

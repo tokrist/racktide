@@ -1,6 +1,6 @@
-import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel,portPanelLayout} from './ui.js';
+import {kindName,plural,family,assigned,duration,rate,allows,moveVlan,topology,floorLayout,rackFloors,rackFloor,mountFloorPlan,compatibleSnapshotVersion,canReuseSnapshot,lifeState,powerState,supportsPower,allocationRoute,routeLayout,physicalRouteLayout,currentCustomerRoute,duplicateAddresses,navigationPage,routeVlanLabel,portPanelLayout} from './ui.js';
 import {mountTopology,mediumLabel,cableRate,bundleRate,placeCableLabels} from './topology.js';
-import {topologyStructure,topologyOverview,compactTopology} from './layout.js';
+import {sameTopology,topologyOverview,compactTopology} from './layout.js';
 import {enhanceColumnTables} from './columns.js';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,13 +16,21 @@ const powerBusy=new Set();
 let topologyMode='racks';
 let topologyFocus=null,pendingRackFocus=null;
 const expandedRacks=new Set();
-const graphInventory=()=>topologyOverview(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,{mode:topologyMode,expandedRacks,query});
+let byDevice=new Map(),byCustomer=new Map(),byRack=new Map(),rackItems=new Map();
+let graphInput=null,graphRevision=0;
+const graphInventory=links=>topologyOverview(graphInput.devices,links,{mode:topologyMode,expandedRacks,query});
+function refreshGraphInput(){
+  const next={devices:state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),links:state.links};
+  if(!sameTopology(graphInput,next,query))graphRevision++;
+  graphInput=next;
+  return graphRevision;
+}
 const page=()=>navigationPage(location.hash);
 const actual=()=>state?.devices.filter(d=>d.handle)??[];
 const servers=()=>actual().filter(d=>d.kind==='server');
-const device=id=>state?.devices.find(d=>d.id===id);
-const customer=id=>state?.customers.find(c=>c.id===Number(id));
-const rack=id=>state?.racks.find(r=>r.id===Number(id));
+const device=id=>byDevice.get(id);
+const customer=id=>byCustomer.get(Number(id));
+const rack=id=>byRack.get(Number(id));
 const titleOf=id=>device(id)?.name||id||'—';
 const place=d=>rack(d.rackId)?`${rack(d.rackId).name} · U${d.u}${d.height>1?'–'+(d.u+d.height-1):''}`:'Unracked';
 const btn=(label,action,attrs='',cls='')=>`<button class="button ${cls}" data-action="${action}" ${attrs}>${label}</button>`;
@@ -104,14 +112,30 @@ if(displayHost){
   window.addEventListener('keydown',displayKey);
   displayHost.postMessage('ready');
 }
-async function poll(){
+let loadedSnapshot=null;
+async function poll(periodic=false){
   if(pollBusy||!hostVisible)return;pollBusy=true;
+  let unchanged=false;
   try{
-    if(!session||Date.now()-sessionAt>900){const next=await api('session');if(session?.instance&&next.instance!==session.instance){mainStamp='';preview=null;floorViews.forEach(view=>view.destroy());floorViews=[];floorCameras.clear();$('#cabling-workspace').replaceChildren();}if(next.requestedPage==='cabling'&&next.navigationRevision>0&&next.navigationRevision!==session?.navigationRevision)location.hash='cabling';session=next;sessionAt=Date.now();}
+    if(periodic||!session||Date.now()-sessionAt>900){
+      const next=await api('session');
+      if(session?.instance&&next.instance!==session.instance){
+        mainStamp='';loadedSnapshot=null;preview=null;floorViews.forEach(view=>view.destroy());floorViews=[];floorCameras.clear();$('#cabling-workspace').replaceChildren();
+      }
+      if(next.requestedPage==='cabling'&&next.navigationRevision>0&&next.navigationRevision!==session?.navigationRevision)location.hash='cabling';
+      unchanged=periodic&&!!state&&!lastError&&canReuseSnapshot(session,next,loadedSnapshot);
+      session=next;sessionAt=Date.now();
+      if(unchanged)return;
+    }
     const data=await api('snapshot');if(!compatibleSnapshotVersion(data.version))throw new Error('The UI and game mod versions are incompatible. Install the matching RackTide Console package and restart the game.');
     if(!Array.isArray(data.devices)||!Array.isArray(data.racks))throw new Error('Invalid game snapshot.');
-    state=data;lastError='';
-  }catch(e){lastError=e.message;}finally{pollBusy=false;render();}
+    state=data;loadedSnapshot=session.snapshotVersion;lastError='';
+    byDevice=new Map(data.devices.map(d=>[d.id,d]));
+    byCustomer=new Map((data.customers||[]).map(c=>[c.id,c]));
+    byRack=new Map(data.racks.map(r=>[r.id,r]));
+    rackItems=new Map(data.racks.map(r=>[r.id,[]]));
+    for(const d of data.devices)if(d.handle)rackItems.get(d.rackId)?.push(d);
+  }catch(e){lastError=e.message;}finally{pollBusy=false;if(!unchanged)render();}
 }
 function render(){
   if(displayHost){
@@ -142,11 +166,27 @@ function render(){
   if(p==='cabling'){graphView?.destroy();graphView=null;$('#content').innerHTML='';mainStamp='';return;}
   if(!state?.ready){graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];$('#stats').innerHTML='';$('#content').innerHTML='<div class="empty panel">Load your saved game. RackTide Console connects automatically.</div>';mainStamp='';return;}
   if(p==='racks'&&floorViews.some(view=>view.interacting()))return;
-  metrics();const stamp=JSON.stringify([p,p==='topology'?topologyStructure(state.devices.map(d=>({...d,rackName:rack(d.rackId)?.name,customerName:customer(d.customerId)?.name})),state.links,query):state.stamp,query,expanded,selectedFloor,topologyMode,[...expandedRacks].sort()]);
+  if(p!=='topology')graphInput=null;
+  metrics();const stamp=JSON.stringify([p,p==='topology'?refreshGraphInput():state.stamp,query,expanded,selectedFloor,topologyMode,[...expandedRacks].sort()]);
   let rebuilt=false;
   const editingSettings=document.activeElement?.matches('[data-settings-filter]')||p==='ports'&&document.activeElement?.closest('#port-workspace');
-  if(stamp!==mainStamp&&!editingSettings){rebuilt=true;const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];mainStamp=stamp;$('#content').innerHTML=renderPage(p);if(p==='topology'){graphView=mountTopology($('#graph-viewport'),graph,{camera,initialRack:topologyFocus??(graph.height>1800?graph.nodes.find(n=>n.kind==='firewall')?.rackId:null)});if(pendingRackFocus!=null){graphView.focusRack(pendingRackFocus);pendingRackFocus=null;}}if(p==='racks')floorViews=[...document.querySelectorAll('.floorplan')].map(root=>mountFloorPlan(root,{camera:floorCameras.get(root.dataset.scene),onCamera:camera=>floorCameras.set(root.dataset.scene,camera)}));}
-  updateLive();enhanceColumnTables($('#content'),p);if(rebuilt&&p==='ports'&&portEditor?.inline&&!$('#modal').open)paintVlanLists();
+  if(stamp!==mainStamp&&!editingSettings){
+    rebuilt=true;
+    const camera=p==='topology'&&mainStamp&&JSON.parse(mainStamp)[2]===query?graphView?.camera():null;
+    const wasGrid=graph?.grid;
+    graphView?.destroy();graphView=null;floorViews.forEach(view=>view.destroy());floorViews=[];
+    mainStamp=stamp;$('#content').innerHTML=renderPage(p);
+    if(p==='topology'){
+      const fallback=graph.height>1800?graph.nodes.find(n=>n.kind==='firewall')?.rackId??graph.rackGroups[0]?.id:null;
+      const initialRack=pendingRackFocus??graph.matchRack??(query?null:topologyFocus)??fallback;
+      graphView=mountTopology($('#graph-viewport'),graph,{camera:wasGrid===graph.grid?camera:null,initialRack});
+      pendingRackFocus=null;
+    }else{
+      graph=null;
+      if(p==='racks')floorViews=[...document.querySelectorAll('.floorplan')].map(root=>mountFloorPlan(root,{camera:floorCameras.get(root.dataset.scene),onCamera:camera=>floorCameras.set(root.dataset.scene,camera)}));
+    }
+  }
+  updateLive(rebuilt);enhanceColumnTables($('#content'),p);if(rebuilt&&p==='ports'&&portEditor?.inline&&!$('#modal').open)paintVlanLists();
 }
 function renderPage(p){
   switch(p){
@@ -168,13 +208,24 @@ function metrics(){
   const html=metric('Racks',state.racks.length,`${state.racks.reduce((n,r)=>n+r.slots.filter(s=>s.used).length,0)} occupied U`)+metric('Devices',actual().length,esc(breakdown),'navigate','data-page="devices"')+metric('Assigned IPs',`${servers().filter(d=>assigned(d.ip)).length} / ${servers().length}`,`${state.customers.length} customers`,'navigate','data-page="ipam"')+metric('EOL',countsHtml,next?`Next: ${duration(next.remainingSeconds)}`:'No active countdown','navigate','data-page="lifetime"');
   if($('#stats').innerHTML!==html)$('#stats').innerHTML=html;
 }
-function updateLive(){
+function updateLive(rebuilt=false){
   document.querySelectorAll('[data-life]').forEach(el=>{const d=device(el.dataset.life);if(d){const life=lifeState(d),cls='life '+life,html=`${d.status==='broken'?'💥':'<i></i>'}<span>${d.status==='broken'?'Broken':duration(d.remainingSeconds)}</span>`;if(el.className!==cls)el.className=cls;if(el.innerHTML!==html)el.innerHTML=html;const card=el.closest('.rack-device');if(card&&card.dataset.liveLife!==life){for(const value of ['healthy','warning','critical','broken'])card.classList.toggle('eol-'+value,life===value);card.dataset.liveLife=life;}}});
   document.querySelectorAll('[data-countdown]').forEach(el=>{const d=device(el.dataset.countdown);if(d)el.textContent=duration(d.remainingSeconds);});
-  if(graphView){const inventory=graphInventory();graphView.update(inventory.links,inventory.devices);}
+  if(graphView&&!rebuilt)graphView.update(state.links,graphInventory([]).devices);
   document.querySelectorAll('dialog [data-cable-rate]').forEach(n=>{const l=state.links.find(l=>l.id===Number(n.dataset.cableRate));if(l)n.textContent=cableRate(l);});
-  document.querySelectorAll('[data-power]').forEach(el=>{const d=device(el.dataset.power);if(d){const p=powerState(d);el.className=`power-state power-${p.value}`;el.title=p.value==='on'?'Powered on':p.value==='off'?'Powered off':p.label;el.innerHTML=powerLabel(p);}});
-  document.querySelectorAll('[data-action="device-power"]').forEach(el=>{const d=device(el.dataset.id);if(!d)return;const p=powerState(d);el.dataset.on=String(d.status!=='on');el.className='power-state power-'+p.value+' power-toggle';el.innerHTML=powerLabel(p);el.title=(d.status==='on'?'Turn off ':'Turn on ')+d.name;el.setAttribute('aria-label',el.title);el.disabled=!!state.readOnly||d.status==='broken'||powerBusy.has(d.id);});
+  document.querySelectorAll('[data-power]').forEach(el=>{
+    const d=device(el.dataset.power);if(!d)return;
+    const p=powerState(d);if(el.classList.contains('power-'+p.value))return;
+    el.className=`power-state power-${p.value}`;el.title=p.value==='on'?'Powered on':p.value==='off'?'Powered off':p.label;el.innerHTML=powerLabel(p);
+  });
+  document.querySelectorAll('[data-action="device-power"]').forEach(el=>{
+    const d=device(el.dataset.id);if(!d)return;
+    const p=powerState(d),title=(d.status==='on'?'Turn off ':'Turn on ')+d.name;
+    if(!el.classList.contains('power-'+p.value)){el.dataset.on=String(d.status!=='on');el.className='power-state power-'+p.value+' power-toggle';el.innerHTML=powerLabel(p);}
+    if(el.title!==title){el.title=title;el.setAttribute('aria-label',title);}
+    const disabled=!!state.readOnly||d.status==='broken'||powerBusy.has(d.id);
+    if(el.disabled!==disabled)el.disabled=disabled;
+  });
   paintAllocationRoute();
 }
 function renderRacks(){
@@ -187,11 +238,11 @@ function renderRacks(){
     const list=state.racks.filter(r=>r.scene===s&&(!multiFloor||rackFloor(r,floors).id===fl.id));
     if(!list.length)return '';
     const f=floorLayout(list),camKey=multiFloor?`${s}|${fl.id}`:s,caption=multiFloor?`${s} · ${fl.label} · Floor plan`:`${s} · Floor plan`;
-    return `<div class="floorplan" data-scene="${esc(camKey)}"><div class="floor-caption"><span>${esc(caption)}</span><div class="floor-controls"><button type="button" class="button" data-floor-control="out" aria-label="Zoom out floor plan">−</button><button type="button" class="button" data-floor-control="in" aria-label="Zoom in floor plan">+</button><button type="button" class="button" data-floor-control="fit">Fit view</button></div></div><svg class="floor-svg" data-width="${f.width}" data-height="${f.height}" viewBox="0 0 ${f.width} ${f.height}" tabindex="0" role="group" aria-label="${esc(caption)}. Drag to pan, wheel to zoom. Arrow keys pan, Home fits the view."><g class="floor-world">${f.nodes.map(r=>`<g class="floor-rack ${q?(matches(r)?'search-match':'search-dim'):''}" data-action="rack" data-id="${r.id}" role="button" tabindex="0" aria-label="Go to ${esc(r.name)}" transform="translate(${r.px},${r.py})"><rect width="${r.w}" height="${r.h}" rx="2"/><path d="M0 ${r.h-4}H${r.w}"/><text x="${r.w/2}" y="${r.h/2+5}">${esc(r.name.length>8?r.name.slice(0,7)+'…':r.name)}</text><title>${esc(r.name)}${multiFloor?' · '+esc(fl.label):''} · X ${r.x} / Z ${r.z}</title></g>`).join('')}<text class="floor-axis" x="0" y="${f.height-3}">X →</text><text class="floor-axis" x="0" y="12">Z ↑</text></g></svg></div>`;
+    return `<div class="floorplan" data-scene="${esc(camKey)}"><div class="floor-caption"><span>${esc(caption)}</span><div class="floor-controls"><button type="button" class="button" data-floor-control="out" aria-label="Zoom out floor plan">−</button><button type="button" class="button" data-floor-control="in" aria-label="Zoom in floor plan">+</button><button type="button" class="button" data-floor-control="fit">Fit view</button></div></div><svg class="floor-svg" data-width="${f.width}" data-height="${f.height}" viewBox="0 0 ${f.width} ${f.height}" tabindex="0" role="group" aria-label="${esc(caption)}. Drag to pan, wheel to zoom. Arrow keys pan, Home fits the view."><g class="floor-world">${f.dividers.map(x=>`<path class="floor-divider" d="M${x} 16V${f.height-16}" stroke="var(--line)" stroke-dasharray="6 6" stroke-width="2" pointer-events="none"/>`).join('')}${f.nodes.map(r=>`<g class="floor-rack ${q?(matches(r)?'search-match':'search-dim'):''}" data-action="rack" data-id="${r.id}" role="button" tabindex="0" aria-label="Go to ${esc(r.name)}" transform="translate(${r.px},${r.py})"><rect width="${r.w}" height="${r.h}" rx="2"/><path d="M0 ${r.h-4}H${r.w}"/><text x="${r.w/2}" y="${r.h/2+5}">${esc(r.name.length>8?r.name.slice(0,7)+'…':r.name)}</text><title>${esc(r.name)}${multiFloor?' · '+esc(fl.label):''} · X ${r.x} / Z ${r.z}</title></g>`).join('')}<text class="floor-axis" x="0" y="${f.height-3}">X →</text><text class="floor-axis" x="0" y="12">Z ↑</text></g></svg></div>`;
   })).join('');
   const floorButtons=multiFloor?`<div class="topology-modes" role="group" aria-label="Floor filter">${[['all','All floors'],...floors.map(f=>[f.id,f.label])].map(([id,label])=>btn(label,'rack-floor',`data-floor="${esc(id)}" aria-pressed="${selectedFloor===id}"`,selectedFloor===id?'active':'')).join('')}</div>`:'';
   const cards=state.racks.filter(r=>onFloor(r)&&matches(r)).map(r=>{
-    const fl=rackFloor(r,floors),units=r.slots.length,items=actual().filter(d=>d.rackId===r.id),verified=items.filter(d=>!d.placementConflict&&!d.placementIssue),issues=items.filter(d=>d.placementConflict||d.placementIssue),used=r.slots.filter(s=>s.used).length;
+    const fl=rackFloor(r,floors),units=r.slots.length,items=rackItems.get(r.id),verified=items.filter(d=>!d.placementConflict&&!d.placementIssue),issues=items.filter(d=>d.placementConflict||d.placementIssue),used=r.slots.filter(s=>s.used).length;
     const cells=r.slots.map((s,i)=>`<span class="u-cell" style="grid-row:${i+1}">${units-i}</span><span class="slot-cell" style="grid-row:${i+1}"></span>`).join('');
     const hardware=verified.map(d=>`<div class="rack-device ${esc(d.kind)}" data-action="device" data-id="${esc(d.id)}" style="grid-row:${d.row+1}/span ${d.height};--device-color:${/^#[0-9a-f]{6}$/i.test(d.color)?d.color:'#d8dee5'}" title="${esc(d.name)} · ${esc(place(d))}">${life(d)}<span class="rack-title">${powerControl(d)}<button type="button" class="rack-name rack-open" data-action="device" data-id="${esc(d.id)}">${esc(d.name)}</button></span>${d.kind==='server'?`<span class="rack-customer">${esc(customer(d.customerId)?.name||'-')}</span><span class="rack-ip">${esc(ipText(d))}</span>`:''}</div>`).join('');
     return `<article class="rack-card" id="rack-${r.id}"><header><div class="rack-header-name"><h2>${esc(r.name)}</h2><small>${esc(r.scene)}${multiFloor?' · '+esc(fl.label):''} · ${units} U</small></div><div class="rack-header-stats"><span>${Math.round(used/Math.max(1,units)*100)}%</span><small class="rack-power-summary">${items.filter(d=>d.status==='on').length} On · ${items.filter(d=>d.status==='off').length} Off${items.some(d=>d.status==='broken')?' · '+items.filter(d=>d.status==='broken').length+' Broken':''}</small></div></header><div class="rack-rail" style="grid-template-rows:repeat(${units},22px)">${cells}${hardware}</div>${issues.length?`<div class="placement-issues"><strong>Placement needs verification</strong>${issues.map(d=>btn(esc(d.name),'device',`data-id="${esc(d.id)}"`,'text-button')).join('')}</div>`:''}<footer><span>${items.length} devices · ${units-used} free U</span><span>X ${r.x} / Z ${r.z}</span></footer></article>`;
@@ -245,9 +296,9 @@ function renderRules(){
   return `<div class="settings-layout">${deviceChooser(items,d.id,'rules')}<section class="panel settings-detail"><div class="panel-head"><div><h2>${esc(d.name)}</h2><p class="muted">${kindName(d.kind)}${r?' · ASN '+r.asn:''} · ${esc(place(d))}</p></div>${actions}</div>${tabs}${body}</section></div>`;
 }
 function renderTopology(){
-  const inventory=graphInventory();graph=topology(inventory.devices,inventory.links,{query});if(topologyMode==='racks')compactTopology(graph);
+  const inventory=graphInventory(state.links);graph=topology(inventory.devices,inventory.links,{query,adaptive:true});if(topologyMode==='racks')compactTopology(graph);
   const rackIds=new Set(graph.nodes.filter(n=>n.rackId!=null).map(n=>String(n.rackId)));
-  const navigator=`<aside class="graph-rack-nav" aria-label="Focus rack"><h3>Focus rack</h3><input type="search" id="graph-rack-search" class="search" placeholder="Find rack…" aria-label="Find rack to focus"><div class="graph-rack-list">${state.racks.filter(r=>rackIds.has(String(r.id))).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(r=>`<button type="button" class="graph-rack-choice" data-action="topology-focus" data-id="${r.id}" data-rack-name="${esc(r.name.toLowerCase())}" aria-pressed="${String(topologyFocus)===String(r.id)}"><strong>${esc(r.name)}</strong><small>${actual().filter(d=>d.rackId===r.id).length} devices</small></button>`).join('')}</div></aside>`;
+  const navigator=`<aside class="graph-rack-nav" aria-label="Focus rack"><h3>Focus rack</h3><input type="search" id="graph-rack-search" class="search" placeholder="Find rack…" aria-label="Find rack to focus"><div class="graph-rack-list">${state.racks.filter(r=>rackIds.has(String(r.id))).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(r=>`<button type="button" class="graph-rack-choice" data-action="topology-focus" data-id="${r.id}" data-rack-name="${esc(r.name.toLowerCase())}" aria-pressed="${String(topologyFocus)===String(r.id)}"><strong>${esc(r.name)}</strong><small>${rackItems.get(r.id).length} devices</small></button>`).join('')}</div></aside>`;
   return panel('Physical topology',`<div class="toolbar topology-toolbar"><input id="search" class="search" value="${esc(query)}" placeholder="Find device, IP, customer or rack" aria-label="Topology search"><div class="topology-modes" role="group" aria-label="Topology detail">${btn('Rack overview','topology-mode','data-mode="racks" aria-pressed="'+(topologyMode==='racks')+'"',topologyMode==='racks'?'active':'')}${btn('All devices','topology-mode','data-mode="devices" aria-pressed="'+(topologyMode==='devices')+'"',topologyMode==='devices'?'active':'')}${expandedRacks.size?btn('Collapse racks','topology-collapse'):''}</div><div class="graph-controls" aria-label="Topology view controls"><button class="button" data-graph-control="out" aria-label="Zoom out">−</button><output data-graph-scale>100%</output><button class="button" data-graph-control="in" aria-label="Zoom in">+</button><button class="button" data-graph-control="fit">Fit view</button></div></div><div class="topology-workspace">${navigator}<div id="graph-viewport" class="graph-viewport" role="region" tabindex="0" aria-label="Interactive topology. Select a rack to expand its servers. Drag to pan, wheel to zoom. Arrow keys pan; plus and minus zoom; Home fits the view."></div></div>`);
 }
 function modal(title,subtitle,body,footer=''){
@@ -284,7 +335,13 @@ function openDevice(id,tab='general'){
 }
 function openCustomer(id){const c=customer(id);if(!c)return;modal(c.name,`Customer ${c.id}`,table(['Network','VLAN','Family','Capacity'],c.scopes.map(s=>row('scope',`data-id="${c.id}" data-app="${s.appId}"`,`<td>${esc(s.cidr)}</td><td>${s.vlan}</td><td>${family(s.serverType)}</td><td>${s.capacity}</td>`)).join(''))+table(deviceHead(),deviceRows(servers().filter(d=>d.customerId===c.id))));}
 function openCable(id){const l=state.links.find(l=>l.id===Number(id));if(!l)return;const typeForm=l.media==='Unknown'||l.mediaSource==='user'?`<form id="cable-media-form" data-cable="${l.id}"><p class="muted">The game save has no reliable cable type. Record a known type here; the physical cable is unchanged.</p>${select('Cable type','medium',[['automatic','Automatic detection'],['UTP','UTP'],['Fibre','Fibre'],['QFibre','QFibre / QSFP'],['FC','FC / Fibre Channel']],l.mediaSource==='user'?l.media:'automatic')}<div id="form-error" role="alert"></div><button class="button" type="submit" ${state.readOnly?'disabled':''}>Review cable type</button></form>`:'';modal('Cable #'+l.id,`${mediumLabel(l)} · ${rate(l.speedGbps)}`,`<div class="details-grid">${detail('Source',titleOf(l.source))}${detail('Source location',place(device(l.source)||{}))}${detail('Source port',l.sourcePort==null?'—':l.sourcePort+1)}${detail('Target',titleOf(l.target))}${detail('Target location',place(device(l.target)||{}))}${detail('Target port',l.targetPort==null?'—':l.targetPort+1)}${detail('Medium',mediumLabel(l))}${detail('Type source',({game:'Game metadata',user:'Recorded by you',reel:'Cable reel',missing:'Not retained in the game save'})[l.mediaSource]||'Game metadata')}${detail('Capacity',rate(l.speedGbps))}<div class="detail"><span>Current / maximum</span><strong data-cable-rate="${l.id}">${cableRate(l)}</strong></div>${detail('Length',l.lengthMeters+' m')}${detail('LACP group',l.lacpGroup??'None')}</div>${typeForm}`,btn('Source device','device',`data-id="${esc(l.source)}"`)+btn('Target device','device',`data-id="${esc(l.target)}"`)+btn('Close','close'));}
-function openBundle(index){const e=graph?.edges[Number(index)];if(!e)return;modal('Cable connections',`${titleOf(e.a)} ↔ ${titleOf(e.b)}`,table(['Cable','Source / port','Target / port','Medium','Current / maximum'],e.links.map(l=>row('cable',`data-id="${l.id}"`,`<td>#${l.id}</td><td>${esc(titleOf(l.source))}${l.sourcePort==null?'':' · P'+(l.sourcePort+1)}</td><td>${esc(titleOf(l.target))}${l.targetPort==null?'':' · P'+(l.targetPort+1)}</td><td>${esc(mediumLabel(l))}</td><td data-cable-rate="${l.id}">${cableRate(l)}</td>`)).join('')));}
+function openBundle(index){
+  const e=graph?.edges[Number(index)];if(!e)return;
+  const title=id=>graph.nodes.find(n=>n.id===id)?.name||titleOf(id);
+  const end=(id,port)=>esc(titleOf(id))+(port==null?'':' · P'+(port+1));
+  modal('Cable connections',`${title(e.a)} ↔ ${title(e.b)}`,table(['Cable','Source / port','Target / port','Medium','Current / maximum'],
+    e.links.map(l=>row('cable',`data-id="${l.id}"`,`<td>#${l.id}</td><td>${end(l.physicalSource??l.source,l.sourcePort)}</td><td>${end(l.physicalTarget??l.target,l.targetPort)}</td><td>${esc(mediumLabel(l))}</td><td data-cable-rate="${l.id}">${cableRate(l)}</td>`)).join('')));
+}
 function allocationForm(id){
   const d=device(id);if(!d||d.kind!=='server')return;const selected=customer(d.customerId);
   modal('Assign customer & IP',d.name,`<form id="allocate-form" data-server="${esc(id)}"><div class="form-grid"><div class="field full customer-combobox"><label for="customer-search">Customer</label><input id="customer-search" role="combobox" aria-autocomplete="list" aria-controls="customer-options" aria-expanded="false" autocomplete="off" placeholder="Search customers…" value="${esc(selected?.name||'')}" required><input type="hidden" name="customerId" id="customer-choice-value" value="${selected?.id??''}"><div id="customer-options" role="listbox" aria-label="Customers" class="customer-options" hidden></div></div><div class="full">${field('IP address','ip','','text','placeholder="Automatic if left blank" autocomplete="off" spellcheck="false"')}</div><div class="notice full">Leave the IP address blank to find the first free address, or enter a specific address. Both are checked against every server and the game’s subnet, hardware, VLAN translation and firewall rules.</div></div><div id="form-error" role="alert"></div></form>`,btn('Cancel','device',`data-id="${esc(id)}"`)+removeAssignmentButton(d)+`<button class="button primary" type="submit" form="allocate-form" ${state.readOnly?'disabled':''}>Review assignment</button>`);
@@ -517,8 +574,8 @@ document.addEventListener('dragstart',event=>{const el=event.target.closest('[da
 document.addEventListener('dragover',event=>{if(event.target.closest('[data-drop-allow]')&&!portEditor?.draft.automatic){event.preventDefault();event.dataTransfer.dropEffect='move';}});
 document.addEventListener('drop',event=>{const target=event.target.closest('[data-drop-allow]');if(!target||portEditor?.draft.automatic)return;event.preventDefault();const vlan=Number(event.dataTransfer.getData('text/plain'));if(Number.isInteger(vlan)&&vlan>=1&&vlan<=4094){portEditor.draft=moveVlan(portEditor.draft,vlan,target.dataset.dropAllow==='true');paintVlanLists();}});
 window.addEventListener('hashchange',()=>{query='';mainStamp='';render();});
-window.addEventListener('focus',poll);
+window.addEventListener('focus',()=>poll());
 window.addEventListener('resize',paintAllocationRoute);
-poll();setInterval(()=>{if(!document.hidden)poll();},1000);
+poll();setInterval(()=>{if(!document.hidden)poll(true);},1000);
 
 document.addEventListener('input',event=>{if(event.target.id==='graph-rack-search'){const q=event.target.value.trim().toLowerCase();document.querySelectorAll('.graph-rack-choice').forEach(b=>b.hidden=!b.dataset.rackName.includes(q));}});

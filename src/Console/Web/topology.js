@@ -94,11 +94,175 @@ const nodeSubtitle=n=>n.isRackSummary?n.summaryLabel:n.ip||kindName(n.kind);
 const powerDescription=p=>p.value==='on'?'Powered on':p.value==='off'?'Powered off':p.label;
 const nodeDescription=n=>n.isRackSummary?`${n.name} · ${n.summaryLabel} · Expand servers`:`${n.name} · ${locationOf(n)}${powerOf(n)?' · '+powerDescription(powerOf(n)):''}`;
 const nodePower=n=>{const p=powerOf(n);return p?`<g class="node-power power-${p.value}" data-node-power="${p.value}" transform="translate(${n.w-62},44)" aria-label="${powerDescription(p)}"><path class="node-power-icon" d="M0 -11V-5 M-3.5 -8.5A5 5 0 1 0 3.5 -8.5"/><text x="9" y="0">${p.label}</text></g>`:'';};
+const nodeMarkup=n=>`<g class="graph-node ${esc(n.kind)} ${n.isRackSummary?'rack-summary':''}" data-action="graph-node" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(nodeDescription(n))}" transform="translate(${n.x},${n.y})"><rect width="${n.w}" height="${n.h}" rx="6"/><text class="node-name" x="12" y="23">${esc(n.name.length>29?n.name.slice(0,27)+'…':n.name)}</text><text class="node-sub" x="12" y="44">${esc(nodeSubtitle(n))}</text>${nodePower(n)}<title>${esc(nodeDescription(n))}</title></g>`;
+function updateFace(element,n){
+  element.querySelector('.node-name').textContent=n.name.length>29?n.name.slice(0,27)+'…':n.name;
+  element.querySelector('.node-sub').textContent=nodeSubtitle(n);
+  element.setAttribute('aria-label',nodeDescription(n));element.querySelector('title').textContent=nodeDescription(n);
+  const indicator=element.querySelector('[data-node-power]'),p=powerOf(n);
+  if(p&&indicator?.dataset.nodePower!==p.value){indicator?.remove();element.insertAdjacentHTML('beforeend',nodePower(n));}
+}
+
+// Large networks have regular rack cells. Attach the cables to the sides of
+// the two columns, then follow the free vertical and horizontal aisles.
+export function gridCable(a,b,groups,edge,index,lane=0){
+  const local=a.group===b.group,inside=local&&a.column!==b.column;
+  const offset=lane*Math.min(9,22/Math.max(1,edge.links.length-1));
+  function socket(n,slot){
+    const g=groups[n.group],side=(n.column?1:-1)*(inside?-1:1);
+    const y=n.y+10+40*(slot+.5)/n.connections.length+offset*.65;
+    const x=n.x+(side===1?n.w:0);
+    const track=inside?g.x+g.w/2:side===1?g.x+g.w:g.x;
+    const bend=local?(index%9-4)*3:side*(16+index%31);
+    return [{x,y},{x:track+bend+offset,y}];
+  }
+  const [start,left]=socket(a,edge.from),[end,right]=socket(b,edge.to);
+  const y=Math.min(groups[a.group].y,groups[b.group].y)-22-index%60+offset;
+  return routeShape(local?[start,left,right,end]:[start,left,{x:left.x,y},{x:right.x,y},right,end]);
+}
+
+// Keep the full graph for search, live updates and cable inspection. Only
+// mount detail for the viewport plus a margin, reusing it for small pans.
+function mountGridScene(scene,graph,nodes,tooltip){
+  const groups=graph.rackGroups,edges=graph.edges;
+  let windowBox,overview,active=null,traceTarget=null,camera,width,height;
+  const faces=new Map(),paths=new Map(),tiles=new Map();
+  scene.classList.add('rack-grid-scene');
+  const svg=(root,markup)=>root.insertAdjacentHTML('beforeend',markup);
+  const shape=(i,lane=0)=>{
+    const e=edges[i];
+    return gridCable(nodes.get(e.a),nodes.get(e.b),groups,e,i,lane).d;
+  };
+  const endpoints=e=>nodes.get(e.a).name+' ↔ '+nodes.get(e.b).name;
+  const groupBox=g=>`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"/>`;
+  function showTip(){
+    if(!active)return;
+    const {index,line}=active,e=edges[index],link=line==null?null:e.links[line];
+    const label=link?'#'+link.id+' · '+mediumLabel(link):e.links.length+' cables';
+    tooltip.firstElementChild.textContent=endpoints(e);
+    tooltip.lastElementChild.textContent=label+' · '+(link?cableRate(link):bundleRate(e.links));
+    tooltip.hidden=false;
+  }
+  function moveTip(event){
+    if(!active)return;
+    const rect=scene.ownerSVGElement.getBoundingClientRect();
+    const point=event.type==='focusin'?nodes.get(edges[active.index].a):null;
+    const lastPointer=point?{x:camera.x+point.x*camera.scale,y:camera.y+point.y*camera.scale}:{x:event.clientX-rect.left,y:event.clientY-rect.top};
+    const p=placeCableTooltip(lastPointer,{width:tooltip.offsetWidth,height:tooltip.offsetHeight},{width,height});
+    tooltip.style.left=p.x+'px';tooltip.style.top=p.y+'px';
+  }
+  function trace(target){
+    if(traceTarget===target)return;
+    traceTarget=target;
+    scene.classList.toggle('tracing',!!target);
+    for(const el of scene.querySelectorAll('.peer'))el.classList.remove('peer');
+    if(!target)return;
+    if(!overview){
+      for(const i of nodes.get(target.dataset.id).connections)paths.get(i)?.classList.add('peer');
+      return;
+    }
+    const group=Number(target.dataset.group),peers=new Set();
+    for(const n of groups[group].items)for(const i of n.connections){
+      const e=edges[i],peer=nodes.get(e.a===n.id?e.b:e.a);
+      if(peer.group!==group)peers.add(peer.group);
+    }
+    for(const id of peers)tiles.get(id)?.classList.add('peer');
+  }
+  function clear(){
+    trace(null);
+    if(!active)return;
+    const root=paths.get(active.index);
+    root?.classList.remove('expanded');
+    root?.querySelectorAll('.cable-line').forEach(el=>el.remove());
+    active=null;tooltip.hidden=true;
+  }
+  function inspect(event){
+    const target=event.target.closest('[data-edge]');
+    if(!target){if(active)clear();trace(event.target.closest('.graph-node,.grid-tile'));return;}
+    const i=Number(target.dataset.edge),e=edges[i];
+    if(active?.index!==i){
+      clear();
+      active={index:i};
+      if(e.links.length>1){
+        const half=(e.links.length-1)/2;
+        svg(target,e.links.map((link,j)=>{
+          const d=shape(i,j-half);
+          return `<g class="cable-line" role="button" tabindex="0" aria-label="Cable ${link.id}" data-action="cable" data-line="${j}" data-id="${link.id}"><path class="cable-path" stroke="${color(link)}" d="${d}"/><path class="cable-hit" d="${d}"/></g>`;
+        }).join(''));
+        target.classList.add('expanded');
+      }
+    }
+    const line=event.target.closest('[data-line]')?.dataset.line??(e.links.length===1?0:null);
+    if(active.line!==line){active.line=line;showTip();}
+    moveTip(event);
+  }
+  scene.addEventListener('pointerover',inspect);
+  scene.addEventListener('focusin',inspect);
+  scene.addEventListener('pointermove',moveTip);
+  scene.addEventListener('pointerleave',clear);
+  scene.addEventListener('focusout',event=>{if(!event.relatedTarget?.closest?.('[data-edge]'))clear();});
+  function draw(view,w,h,force=false){
+    camera=view;width=w;height=h;
+    const scale=view.scale,x=-view.x/scale,y=-view.y/scale,right=x+w/scale,bottom=y+h/scale;
+    const small=scale<.48;
+    if(!force&&small===overview&&x>=windowBox.x&&right<=windowBox.right&&y>=windowBox.y&&bottom<=windowBox.bottom)return;
+    clear();overview=small;
+    const margin=180/scale;
+    windowBox={x:x-margin,right:right+margin,y:y-margin,bottom:bottom+margin};
+    const visible=n=>n.x+n.w>windowBox.x&&n.x<windowBox.right&&n.y+n.h>windowBox.y&&n.y<windowBox.bottom;
+    const racks=groups.filter(g=>visible(small?{...g,h:g.tileHeight}:g));
+    faces.clear();paths.clear();tiles.clear();
+    if(small){
+      // At fit scale even a single device name can cover several racks.
+      scene.innerHTML=racks.map(g=>`<g class="graph-rack-group grid-tile" role="button" tabindex="0" data-action="topology-focus" data-id="${esc(g.id)}" data-group="${g.items[0].group}" aria-label="Focus ${esc(g.name)}">${groupBox({...g,h:g.tileHeight})}<text text-anchor="middle" x="${g.x+g.w/2}" y="${g.y+g.tileHeight/2}" dominant-baseline="central" style="font-size:${Math.min(g.tileHeight*.6,660/Math.max(4,g.name.length))}px">${esc(g.name)}</text></g>`).join('');
+      for(const el of scene.querySelectorAll('.grid-tile'))tiles.set(Number(el.dataset.group),el);
+      return;
+    }
+    const onscreen=graph.nodes.filter(visible),indices=new Set();
+    for(const n of onscreen)for(const i of n.connections)indices.add(i);
+    const backgrounds=racks.map(g=>`<g class="graph-rack-group" data-rack-group="${esc(g.id)}">${groupBox(g)}<text x="${g.x+24}" y="${g.y+30}">${esc(g.name)} · ${g.items.reduce((sum,n)=>sum+(n.deviceIds?.length||1),0)} devices</text></g>`).join('');
+    const lines=Array.from(indices,i=>{
+      const e=edges[i],one=e.links.length===1,d=shape(i);
+      return `<g class="graph-connection" role="button" tabindex="0" data-edge="${i}" aria-label="${esc(endpoints(e))}" data-action="${one?'cable':'bundle'}" data-id="${e.links[0].id}" data-index="${i}"><path class="bundle-path" d="${d}" stroke="${color(e.links[0])}"/><path class="bundle-hit" d="${d}"/></g>`;
+    }).join('');
+    scene.innerHTML=backgrounds+lines+onscreen.map(nodeMarkup).join('');
+    for(const el of scene.querySelectorAll('.graph-node'))faces.set(el.dataset.id,el);
+    for(const el of scene.querySelectorAll('[data-edge]'))paths.set(Number(el.dataset.edge),el);
+  }
+  function move(n){
+    clear();
+    faces.get(n.id)?.setAttribute('transform',`translate(${n.x},${n.y})`);
+    for(const i of n.connections){
+      const path=paths.get(i);if(!path)continue;
+      const d=shape(i);path.firstElementChild.setAttribute('d',d);path.lastElementChild.setAttribute('d',d);
+    }
+  }
+  function update(links,devices){
+    const fresh=new Map(links.map(l=>[l.id,l]));
+    for(const d of devices){
+      const n=nodes.get(d.id);if(!n)continue;
+      if(n.name===d.name&&n.status===d.status&&n.summaryLabel===d.summaryLabel&&n.ip===d.ip&&n.height===d.height)continue;
+      Object.assign(n,{name:d.name,status:d.status,summaryLabel:d.summaryLabel,ip:d.ip,height:d.height});
+      const face=faces.get(n.id);if(face)updateFace(face,n);
+    }
+    edges.forEach((e,i)=>{
+      const old=e.links[0].media;
+      for(let j=0;j<e.links.length;j++)e.links[j]=fresh.get(e.links[j].id)??e.links[j];
+      if(old!==e.links[0].media)paths.get(i)?.firstElementChild.setAttribute('stroke',color(e.links[0]));
+    });
+    if(active){
+      paths.get(active.index)?.querySelectorAll('.cable-line').forEach((el,j)=>el.firstElementChild.setAttribute('stroke',color(edges[active.index].links[j])));
+      showTip();
+    }
+  }
+  return {draw,move,update,clear};
+}
+
 export function mountTopology(viewport,graph,{camera:initial,initialRack=null}={}){
   const nodeMap=new Map(graph.nodes.map(n=>[n.id,n])),panel=viewport.closest('.panel');
   let camera=initial?{...initial}:{x:0,y:0,scale:1},width=1,height=1,drag=null,frame=0,destroyed=false,suppressClickUntil=0,labelStamp='',labelBoxes=[],routingEpoch=0,tooltipEdge=null;
-  const adjacent=new Map(graph.nodes.map(n=>[n.id,[]]));
-  graph.edges.forEach((e,i)=>{adjacent.get(e.a).push({peer:e.b,index:i});adjacent.get(e.b).push({peer:e.a,index:i});});
+  const adjacent=graph.grid?null:new Map(graph.nodes.map(n=>[n.id,[]]));
+  if(!graph.grid)graph.edges.forEach((e,i)=>{adjacent.get(e.a).push({peer:e.b,index:i});adjacent.get(e.b).push({peer:e.a,index:i});});
   function curveFor(e,i,lane=0,expansion=0){
     const a=nodeMap.get(e.a),b=nodeMap.get(e.b);
     const attach=(id,index,side)=>{
@@ -139,14 +303,15 @@ export function mountTopology(viewport,graph,{camera:initial,initialRack=null}={
       const lines=e.links.map(l=>`<g class="cable-line" data-action="cable" data-id="${l.id}" role="button" tabindex="-1" aria-label="Cable ${l.id}"><path class="cable-path" d="${curve.d}" stroke="${color(l)}"/><path class="cable-hit" d="${curve.d}"/></g>`).join('');
       return `<g class="graph-connection ${e.links.length===1?'single':''}" data-edge="${i}" data-action="${e.links.length===1?'cable':'bundle'}" ${e.links.length===1?`data-id="${e.links[0].id}"`:`data-index="${i}"`} role="button" tabindex="0" aria-label="${esc(nodeMap.get(e.a).name+' to '+nodeMap.get(e.b).name+', '+e.links.length+(e.links.length===1?' cable':' cables'))}"><path class="bundle-path" d="${curve.d}" stroke="${color(e.links[0])}"/>${e.links.length>1?`<g class="bundle-annotation" data-summary-edge="${i}"><path class="bundle-leader"/><text class="bundle-summary" x="${curve.x+12}" y="${curve.y-6}" data-bundle-rate="${i}">${esc(bundleRate(e.links))}</text></g>`:''}<path class="bundle-area"/><path class="bundle-hit" d="${curve.d}"/>${lines}</g>`;
     }).join('');
-    const nodes=graph.nodes.map(n=>`<g class="graph-node ${esc(n.kind)} ${n.isRackSummary?'rack-summary':''}" data-action="graph-node" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(nodeDescription(n))}" transform="translate(${n.x},${n.y})"><rect width="${n.w}" height="${n.h}" rx="6"/><text class="node-name" x="12" y="23">${esc(n.name.length>29?n.name.slice(0,27)+'…':n.name)}</text><text class="node-sub" x="12" y="44">${esc(nodeSubtitle(n))}</text>${nodePower(n)}<title>${esc(nodeDescription(n))}</title></g>`).join('');
+    const nodes=graph.nodes.map(nodeMarkup).join('');
     return groups+edges+nodes+'<g class="graph-summaries"></g>';
   };
-  viewport.innerHTML=graph.nodes.length?`<svg class="topology-svg" aria-label="Physical cable connections between devices"><g class="graph-scene">${sceneMarkup()}</g></svg>`:'<div class="empty">No matching devices.</div>';
+  viewport.innerHTML=graph.nodes.length?`<svg class="topology-svg" aria-label="Physical cable connections between devices"><g class="graph-scene">${graph.grid?'':sceneMarkup()}</g></svg>`:'<div class="empty">No matching devices.</div>';
   const svg=viewport.querySelector('svg'),scene=viewport.querySelector('.graph-scene');
   const routingNote=document.createElement('div');routingNote.className='routing-note';routingNote.setAttribute('role','status');routingNote.hidden=true;routingNote.textContent='Some connections need more space. Move overlapping devices apart.';viewport.append(routingNote);
   const updateRoutingNote=()=>routingNote.hidden=!graph.edges.some(e=>e.unroutable);
   const cableTooltip=document.createElement('div');cableTooltip.className='graph-cable-tooltip';cableTooltip.setAttribute('role','tooltip');cableTooltip.hidden=true;cableTooltip.innerHTML='<div data-cable-medium></div><strong data-cable-rate></strong>';viewport.append(cableTooltip);
+  const grid=graph.grid?mountGridScene(scene,graph,nodeMap,cableTooltip):null;
   const summaries=scene?.querySelector('.graph-summaries');
   // Later cable paths must never paint over an earlier bandwidth label.
   scene?.querySelectorAll('.bundle-annotation').forEach(label=>summaries.append(label));
@@ -176,18 +341,21 @@ export function mountTopology(viewport,graph,{camera:initial,initialRack=null}={
     cableTooltip.style.left=box.x+'px';cableTooltip.style.top=box.y+'px';
   }
   function hideTooltip(i){if(tooltipEdge===i){tooltipEdge=null;cableTooltip.hidden=true;}}
-  function draw(){if(!scene)return;viewport.classList.toggle("graph-zoomed-out",camera.scale<.6);scene.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);viewport.dataset.scale=camera.scale.toFixed(4);const readout=panel.querySelector('[data-graph-scale]');if(readout)readout.textContent=Math.round(camera.scale*100)+'%';if(tooltipEdge!==null){const e=graph.edges[tooltipEdge];positionTooltip(tooltipEdge,curveFor(e,tooltipEdge,e.links.findIndex(l=>l.id===e.activeCable)-(e.links.length-1)/2,e.amount));}}
-  function fit(){const routePoints=graph.edges.flatMap(e=>[...(e.routes?.values()||[])].filter(Boolean).flatMap(r=>r.points||[])).map(p=>({...p,w:0,h:0})),boxes=[...graph.nodes,...labelBoxes,...routePoints],left=Math.min(0,...boxes.map(b=>b.x)),top=Math.min(0,...boxes.map(b=>b.y)),w=Math.max(graph.width,...boxes.map(b=>b.x+b.w))-left,h=Math.max(graph.height,...boxes.map(b=>b.y+b.h))-top;camera.scale=Math.max(.045,Math.min(1.15,(width-64)/w,(height-64)/h));camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();}
+  function draw(){if(!scene)return;grid?.draw(camera,width,height);viewport.classList.toggle("graph-zoomed-out",camera.scale<.6);scene.setAttribute('transform',`translate(${camera.x} ${camera.y}) scale(${camera.scale})`);viewport.dataset.scale=camera.scale.toFixed(4);const readout=panel.querySelector('[data-graph-scale]');if(readout)readout.textContent=Math.round(camera.scale*100)+'%';if(tooltipEdge!==null){const e=graph.edges[tooltipEdge];positionTooltip(tooltipEdge,curveFor(e,tooltipEdge,e.links.findIndex(l=>l.id===e.activeCable)-(e.links.length-1)/2,e.amount));}}
+  function fit(){if(grid){camera.scale=Math.max(.001,Math.min(1,(width-32)/graph.width,(height-32)/graph.height));camera.x=(width-graph.width*camera.scale)/2;camera.y=(height-graph.height*camera.scale)/2;draw();return;}const routePoints=graph.edges.flatMap(e=>[...(e.routes?.values()||[])].filter(Boolean).flatMap(r=>r.points||[])).map(p=>({...p,w:0,h:0})),boxes=[...graph.nodes,...labelBoxes,...routePoints],left=Math.min(0,...boxes.map(b=>b.x)),top=Math.min(0,...boxes.map(b=>b.y)),w=Math.max(graph.width,...boxes.map(b=>b.x+b.w))-left,h=Math.max(graph.height,...boxes.map(b=>b.y+b.h))-top;camera.scale=Math.max(.045,Math.min(1.15,(width-64)/w,(height-64)/h));camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();}
   function focusRack(id){
     const group=graph.rackGroups.find(g=>String(g.id)===String(id));
     const items=group?[group]:graph.nodes.filter(n=>String(n.rackId)===String(id));
     if(!items.length)return false;
     const left=Math.min(...items.map(n=>n.x))-40,top=Math.min(...items.map(n=>n.y))-100;
     const w=Math.max(...items.map(n=>n.x+n.w))-left+40,h=Math.max(...items.map(n=>n.y+n.h))-top+40;
-    camera.scale=Math.max(.35,Math.min(1.15,(width-64)/w,(height-64)/h));
-    camera.x=(width-w*camera.scale)/2-left*camera.scale;camera.y=(height-h*camera.scale)/2-top*camera.scale;draw();return true;
+    camera.scale=Math.max(grid ? .7 : .35,Math.min(1.15,(width-64)/w,(height-64)/h));
+    camera.x=(width-w*camera.scale)/2-left*camera.scale;
+    const space=(height-h*camera.scale)/2;
+    camera.y=(grid?Math.max(0,space):space)-top*camera.scale;
+    draw();return true;
   }
-  function zoom(factor,x=width/2,y=height/2){const next=Math.max(.045,Math.min(2.5,camera.scale*factor)),ratio=next/camera.scale;camera.x=x-(x-camera.x)*ratio;camera.y=y-(y-camera.y)*ratio;camera.scale=next;draw();}
+  function zoom(factor,x=width/2,y=height/2){const next=Math.max(grid?Math.min(.045,(width-32)/graph.width,(height-32)/graph.height):.045,Math.min(2.5,camera.scale*factor)),ratio=next/camera.scale;camera.x=x-(x-camera.x)*ratio;camera.y=y-(y-camera.y)*ratio;camera.scale=next;draw();}
   function resize(){const box=viewport.getBoundingClientRect();const first=width===1;width=box.width;height=box.height;if(svg)svg.setAttribute('viewBox',`0 0 ${width} ${height}`);if(first&&!initial){if(initialRack==null||!focusRack(initialRack))fit();}else draw();}
   function paintEdge(e,i){
     const root=scene.querySelector(`[data-edge="${i}"]`),center=curveFor(e,i),hit=curveFor(e,i,0,e.amount),half=(e.links.length-1)/2;
@@ -219,11 +387,11 @@ export function mountTopology(viewport,graph,{camera:initial,initialRack=null}={
     animate(at);
   }
   const edgeListeners=[];
-  graph.edges.forEach((e,i)=>{const root=scene?.querySelector(`[data-edge="${i}"]`);if(!root)return;const select=event=>selectCable(e,i,event),enter=event=>{expand(e,i,true);select(event);},leave=event=>{select(event);e.closeTimer=setTimeout(()=>{if(!root.matches(':focus-within,:hover')){expand(e,i,false);hideTooltip(i);}},170);};root.addEventListener('pointerenter',enter);root.addEventListener('pointerleave',leave);root.addEventListener('focusin',enter);root.addEventListener('focusout',leave);root.addEventListener('pointerover',select);root.addEventListener('pointerout',select);root.addEventListener('pointermove',select);edgeListeners.push([root,enter,leave,select]);});
+  if(!grid)graph.edges.forEach((e,i)=>{const root=scene?.querySelector(`[data-edge="${i}"]`);if(!root)return;const select=event=>selectCable(e,i,event),enter=event=>{expand(e,i,true);select(event);},leave=event=>{select(event);e.closeTimer=setTimeout(()=>{if(!root.matches(':focus-within,:hover')){expand(e,i,false);hideTooltip(i);}},170);};root.addEventListener('pointerenter',enter);root.addEventListener('pointerleave',leave);root.addEventListener('focusin',enter);root.addEventListener('focusout',leave);root.addEventListener('pointerover',select);root.addEventListener('pointerout',select);root.addEventListener('pointermove',select);edgeListeners.push([root,enter,leave,select]);});
   function updateEdges(){graph.edges.forEach(paintEdge);layoutBundleLabels();updateRoutingNote();}
   function onDown(event){if(event.button!==0||!svg)return;if(tooltipEdge!==null)hideTooltip(tooltipEdge);const node=event.target.closest('.graph-node');drag={id:event.pointerId,x:event.clientX,y:event.clientY,camera:{...camera},node:node?nodeMap.get(node.dataset.id):null,moved:false};if(drag.node)drag.origin={x:drag.node.x,y:drag.node.y};}
-  function onMove(event){if(!drag||drag.id!==event.pointerId)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;if(!viewport.hasPointerCapture(event.pointerId))viewport.setPointerCapture(event.pointerId);viewport.classList.add('dragging');if(drag.node){drag.node.x=drag.origin.x+dx/camera.scale;drag.node.y=drag.origin.y+dy/camera.scale;const node=scene.querySelector(`[data-id="${CSS.escape(drag.node.id)}"].graph-node`);node.setAttribute('transform',`translate(${drag.node.x},${drag.node.y})`);if(!frame)frame=requestAnimationFrame(()=>{frame=0;updateEdges();});}else{camera.x=drag.camera.x+dx;camera.y=drag.camera.y+dy;draw();}}
-  function onUp(event){if(!drag||drag.id!==event.pointerId)return;const replan=drag.moved&&drag.node;if(drag.moved)suppressClickUntil=performance.now()+250;drag=null;if(replan){routingEpoch++;labelStamp='';graph.edges.forEach(e=>e.unroutable=false);updateEdges();}viewport.classList.remove('dragging');if(viewport.hasPointerCapture(event.pointerId))viewport.releasePointerCapture(event.pointerId);}
+  function onMove(event){if(!drag||drag.id!==event.pointerId)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;if(!viewport.hasPointerCapture(event.pointerId))viewport.setPointerCapture(event.pointerId);viewport.classList.add('dragging');if(drag.node){drag.node.x=drag.origin.x+dx/camera.scale;drag.node.y=drag.origin.y+dy/camera.scale;if(grid){grid.move(drag.node);return;}const node=scene.querySelector(`[data-id="${CSS.escape(drag.node.id)}"].graph-node`);node.setAttribute('transform',`translate(${drag.node.x},${drag.node.y})`);if(!frame)frame=requestAnimationFrame(()=>{frame=0;updateEdges();});}else{camera.x=drag.camera.x+dx;camera.y=drag.camera.y+dy;draw();}}
+  function onUp(event){if(!drag||drag.id!==event.pointerId)return;const replan=drag.moved&&drag.node;if(drag.moved)suppressClickUntil=performance.now()+250;drag=null;if(replan&&grid)grid.draw(camera,width,height,true);else if(replan){routingEpoch++;labelStamp='';graph.edges.forEach(e=>e.unroutable=false);updateEdges();}viewport.classList.remove('dragging');if(viewport.hasPointerCapture(event.pointerId))viewport.releasePointerCapture(event.pointerId);}
   function onClick(event){if(performance.now()<suppressClickUntil){event.preventDefault();event.stopPropagation();}}
   function onWheel(event){event.preventDefault();const box=viewport.getBoundingClientRect();zoom(Math.exp(-Math.max(-120,Math.min(120,event.deltaY))*.0025),event.clientX-box.left,event.clientY-box.top);}
   function onKey(event){if(event.target!==viewport)return;const delta=70;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();camera.x+=event.key==='ArrowLeft'?delta:event.key==='ArrowRight'?-delta:0;camera.y+=event.key==='ArrowUp'?delta:event.key==='ArrowDown'?-delta:0;draw();}else if(['+','=','-','Home','0'].includes(event.key)){event.preventDefault();if(['Home','0'].includes(event.key))fit();else zoom(event.key==='-'?.8:1.25);}}
@@ -231,21 +399,18 @@ export function mountTopology(viewport,graph,{camera:initial,initialRack=null}={
   const observer=new ResizeObserver(resize);observer.observe(viewport);
   viewport.addEventListener('pointerdown',onDown);viewport.addEventListener('pointermove',onMove);viewport.addEventListener('pointerup',onUp);viewport.addEventListener('pointercancel',onUp);viewport.addEventListener('click',onClick,true);viewport.addEventListener('wheel',onWheel,{passive:false});viewport.addEventListener('keydown',onKey);panel.addEventListener('click',onControl);resize();
   function update(links,devices=[]){
+    if(grid)return grid.update(links,devices);
     const deviceRows=new Map(devices.map(d=>[d.id,d]));
     for(const n of graph.nodes){
       const row=deviceRows.get(n.id)||n.members.map(id=>deviceRows.get(id)).find(Boolean);if(!row)continue;
       Object.assign(n,{name:row.name,ip:row.ip,rackName:row.rackName,u:row.u,height:row.height,status:row.status,summaryLabel:row.summaryLabel});
       const element=scene.querySelector(`[data-id="${CSS.escape(n.id)}"].graph-node`);
-      element.querySelector('.node-name').textContent=n.name.length>29?n.name.slice(0,27)+'…':n.name;
-      element.querySelector('.node-sub').textContent=nodeSubtitle(n);
-      element.setAttribute('aria-label',nodeDescription(n));element.querySelector('title').textContent=nodeDescription(n);
-      const indicator=element.querySelector('[data-node-power]'),p=powerOf(n);
-      if(p&&indicator?.dataset.nodePower!==p.value){indicator?.remove();element.insertAdjacentHTML('beforeend',nodePower(n));}
+      updateFace(element,n);
     }
     const fresh=new Map(links.map(l=>[l.id,l]));for(const [i,e]of graph.edges.entries()){e.links=e.links.map(l=>fresh.get(l.id)||l);const root=scene.querySelector(`[data-edge="${i}"]`);root.querySelector(".bundle-path").setAttribute("stroke",color(e.links[0]));for(const line of root.querySelectorAll(".cable-line")){const link=fresh.get(Number(line.dataset.id));if(link)line.querySelector(".cable-path").setAttribute("stroke",color(link));}const active=e.links.find(l=>l.id===e.activeCable);if(active&&tooltipEdge===i)cableTooltip.querySelector("[data-cable-medium]").textContent=`#${active.id} · ${mediumLabel(active)}`;}viewport.querySelectorAll('[data-cable-rate]').forEach(n=>{const l=fresh.get(Number(n.dataset.cableRate));if(l)n.textContent=cableRate(l);});viewport.querySelectorAll('[data-bundle-rate]').forEach(n=>n.textContent=bundleRate(graph.edges[Number(n.dataset.bundleRate)].links));layoutBundleLabels();updateRoutingNote();
   }
 
-  updateEdges();update(graph.edges.flatMap(e=>e.links));
-  if(!initial&&(initialRack==null||!focusRack(initialRack)))fit();
+  if(!grid){updateEdges();update(graph.edges.flatMap(e=>e.links));}
+  if(!grid&&!initial&&(initialRack==null||!focusRack(initialRack)))fit();
   return {update,focusRack,camera:()=>({...camera}),destroy(){destroyed=true;observer.disconnect();cancelAnimationFrame(frame);graph.edges.forEach(e=>{clearTimeout(e.closeTimer);cancelAnimationFrame(e.animation);});for(const [root,enter,leave,select]of edgeListeners){root.removeEventListener('pointerenter',enter);root.removeEventListener('pointerleave',leave);root.removeEventListener('focusin',enter);root.removeEventListener('focusout',leave);root.removeEventListener('pointerover',select);root.removeEventListener('pointerout',select);root.removeEventListener('pointermove',select);}viewport.removeEventListener('pointerdown',onDown);viewport.removeEventListener('pointermove',onMove);viewport.removeEventListener('pointerup',onUp);viewport.removeEventListener('pointercancel',onUp);viewport.removeEventListener('click',onClick,true);viewport.removeEventListener('wheel',onWheel);viewport.removeEventListener('keydown',onKey);panel.removeEventListener('click',onControl);}};
 }

@@ -69,16 +69,31 @@ export function rackFloor(rack,floors){
   return floors.find(f=>y>=f.min&&y<f.max)||floors.at(-1);
 }
 export function floorLayout(racks){
-  if(!racks.length)return {width:160,height:80,nodes:[]};
+  if(!racks.length)return {width:160,height:80,nodes:[],dividers:[]};
   const levels=values=>values.slice().sort((a,b)=>a-b).reduce((out,v)=>{if(!out.length||v-out.at(-1)>.04)out.push(v);return out;},[]);
-  const xs=levels(racks.map(r=>r.x)),zs=levels(racks.map(r=>r.z)).reverse();
-  const rowOf=z=>zs.reduce((best,v,i)=>Math.abs(z-v)<Math.abs(z-zs[best])?i:best,0);
-  const steps=zs.flatMap((_,i)=>{const row=racks.filter(r=>rowOf(r.z)===i).map(r=>r.x).sort((a,b)=>a-b);return row.slice(1).map((x,j)=>x-row[j]).filter(d=>d>.04);});
-  const rackWidth=60,rackHeight=44,pad=12,top=24,spacing=steps.length?Math.min(...steps):.805;
-  const projected=[pad];for(let i=1;i<xs.length;i++)projected[i]=projected[i-1]+Math.min((xs[i]-xs[i-1])*rackWidth/spacing,rackWidth+12);
-  const xOf=x=>projected[xs.reduce((best,v,i)=>Math.abs(x-v)<Math.abs(x-xs[best])?i:best,0)];
-  const width=projected.at(-1)+rackWidth+pad,height=top+zs.length*rackHeight+(zs.length-1)*8+20;
-  return {width,height,nodes:racks.map(r=>({...r,px:xOf(r.x),py:top+rowOf(r.z)*(rackHeight+8),w:rackWidth,h:rackHeight}))};
+  // Wide empty aisles separate rooms. Compress each room's rows independently
+  // so a staggered DMZ cannot introduce empty rows in the main hall.
+  const w=60,h=44,pad=12,top=24,pitch=.805,rooms=[],dividers=[],positions=new Map();
+  for(const r of racks.slice().sort((a,b)=>a.x-b.x)){
+    if(!rooms.length||r.x-rooms.at(-1).at(-1).x>6*pitch)rooms.push([]);
+    rooms.at(-1).push(r);
+  }
+  const nearest=(values,v)=>values.reduce((best,x,i)=>Math.abs(v-x)<Math.abs(v-values[best])?i:best,0);
+  const main=rooms.reduce((a,b)=>a.length>=b.length?a:b),reference=levels(main.map(r=>r.z)).reverse();
+  let left=pad,bottom=0;
+  for(const room of rooms){
+    if(left>pad){dividers.push(left+36);left+=72;}
+    const xs=levels(room.map(r=>r.x)),zs=levels(room.map(r=>r.z)).reverse();
+    const offset=nearest(reference,zs[0]),columns=[left];
+    for(let i=1;i<xs.length;i++)columns.push(columns.at(-1)+Math.min(w+12,(xs[i]-xs[i-1])*w/pitch));
+    const rowEnd=new Map();
+    for(const r of room){
+      const py=top+(offset+nearest(zs,r.z))*(h+8),px=Math.max(rowEnd.get(py)??left,columns[nearest(xs,r.x)]);
+      positions.set(r,{px,py,w,h});rowEnd.set(py,px+w);bottom=Math.max(bottom,py+h);
+    }
+    left=Math.max(...rowEnd.values());
+  }
+  return {width:left+pad,height:bottom+20,dividers,nodes:racks.map(r=>({...r,...positions.get(r)}))};
 }
 export function mountFloorPlan(root,{camera:initial,onCamera=()=>{}}={}){
   const svg=root.querySelector('.floor-svg'),world=svg.querySelector('.floor-world');
@@ -171,6 +186,11 @@ export function moveVlan(policy,vlan,allowed) {
 }
 export { topology } from './layout.js';
 export const compatibleSnapshotVersion = version => /^(?:0\.(?:2|3)|1\.2)\.\d+$/.test(String(version));
+export function canReuseSnapshot(previous,next,loadedVersion){
+  return !!previous?.instance&&previous.instance===next.instance&&
+    Number.isSafeInteger(next.snapshotVersion)&&loadedVersion===next.snapshotVersion&&
+    previous.consoleKey===next.consoleKey&&previous.cablingAvailable===next.cablingAvailable;
+}
 export const isSanDevice = device => device?.kind==='equipment' && Array.isArray(device.details) && device.details.some(x=>x.startsWith('Device ID:'));
 export const supportsPower = device => ['server','switch','router','firewall'].includes(device?.kind) || isSanDevice(device);
 

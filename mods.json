@@ -5,7 +5,7 @@
     {
       "id": "console",
       "name": "RackTide Console",
-      "version": "1.2.4",
+      "version": "1.2.5",
       "project": "src/Console/RackPilot.csproj",
       "assembly": "RackPilot.dll",
       "workshopId": "3849340077"
