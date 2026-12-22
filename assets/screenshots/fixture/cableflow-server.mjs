@@ -46,6 +46,7 @@ export const server=http.createServer(async(req,res)=>{
    if(cablingPath==='/api/capture')return json(res,{});
    // The demo's distribution pair is shared by the source and target racks.
    if(cablingPath==='/api/template-peers')return json(res,{});
+   if(cablingPath==='/api/route-preview')return json(res,{wire:makePlan(world,[b.wire]).wires[0]});
    if(cablingPath==='/api/template'||cablingPath==='/api/preview'){plan=makePlan(world,b.wires);planId='demo-'+(++sequence);return json(res,{});}
    return json(res,{error:'Screenshot fixture: game writes are disabled.'},403);
   }

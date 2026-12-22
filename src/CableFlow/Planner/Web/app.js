@@ -13,7 +13,12 @@ const nodes=()=>{lookups();return lookupNodes;},ports=()=>{lookups();return look
 const portName=id=>{const p=ports().get(id);return p?`${nodes().get(p.deviceId)?.name||p.deviceId} · ${p.index+1}`:id;};
 const options=(items,selected)=>items.map(([id,text])=>`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(text)}</option>`).join('');
 function showError(message){$('#error').textContent=message||'';$('#error').hidden=!message;}
-async function post(path,body={}){showError('');const r=await fetch('/cableflow/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CableFlow-Token':token},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed');state.busy=true;$('#apply').disabled=true;$('#rescan').disabled=true;}
+async function requestJson(path,body,signal){
+  const r=await fetch('/cableflow/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CableFlow-Token':token},body:JSON.stringify(body),signal});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed');
+  return data;
+}
+async function post(path,body={}){showError('');await requestJson(path,body);state.busy=true;$('#apply').disabled=true;$('#rescan').disabled=true;}
 function guard(fn){return async e=>{try{await fn(e);}catch(error){showError(error.message);}};}
 function populate(){
   const saved={};for(const id of ['template-form','wire-form'])for(const el of $('#'+id).elements)if(el.name)saved[id+'/'+el.name]=el.value;
@@ -37,6 +42,13 @@ function peerMapping(){
 }
 function setView(next){if(next==='overhead')next='wiring';view=next;document.documentElement.dataset.cableView=next;for(const name of ['wiring','overhead','presets'])$('#'+name).hidden=!world||view!==name;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view?'page':'false'));}
 function orderLabels(){document.querySelectorAll('[data-server-order]').forEach(n=>n.textContent=state.bottomUp?'Order: bottom → top':'Order: top → bottom');}
+// Keep display geometry out of the draft requests sent for review. Changing
+// a draft's cable replaces its request object, dropping the old path.
+const draftRoutes=new WeakMap();
+function draftWire(request){
+  const saved=draftRoutes.get(request);
+  return saved&&saved.revision===revision&&saved.settings===state.routeSettings?saved.wire:request;
+}
 function renderDraft(){
   $('#draft').innerHTML=draft.map((w,i)=>`<p>${esc(portName(w.a))} ↔ ${esc(portName(w.b))} <button type="button" data-route-draft="${i}">${w.via?.length?`${w.via.length} waypoints`:'Choose route'}</button> <button type="button" data-remove="${i}" aria-label="Remove connection ${i+1}">×</button></p>`).join('');$('#preview-draft').hidden=draft.length===0;window.CableFlowWorkspace?.refresh();
 }
@@ -117,8 +129,18 @@ document.addEventListener('click',guard(async e=>{
   if(b.dataset.remove!==undefined){draft.splice(Number(b.dataset.remove),1);renderDraft();}
   if(b.dataset.editDraft!==undefined)window.CableFlowWorkspace?.editConnection('draft',Number(b.dataset.editDraft));
   if(b.dataset.editRequest!==undefined&&!state.busy)window.CableFlowWorkspace?.editConnection('plan',Number(b.dataset.editRequest));
-  if(b.dataset.routeDraft!==undefined){const i=Number(b.dataset.routeDraft);openRoute(draft[i],(via,exact)=>{draft[i].via=via;draft[i].exactRoute=exact;renderDraft();});}
-  if(b.dataset.routeRequest!==undefined&&!state.busy){const i=Number(b.dataset.routeRequest),requests=planRequests(),row=CableFlowReview.rows(state.plan).find(r=>r.index===i),style=row.wire||CableFlowReview.effective(world,requests[i]);openRoute({...requests[i],medium:style.medium,role:style.role},async(via,exact)=>{requests[i].via=via;requests[i].exactRoute=exact;await recheckPlan(requests);},b.hasAttribute('data-diagnose')?row:null);}
+  if(b.dataset.routeDraft!==undefined){
+    const request=draft[Number(b.dataset.routeDraft)];
+    openRoute(request,(via,exact,wire)=>{
+      request.via=via;request.exactRoute=exact;
+      draftRoutes.set(request,{revision,settings:state.routeSettings,wire});
+      renderDraft();
+    });
+  }
+  if(b.dataset.routeRequest!==undefined&&!state.busy){
+    const i=Number(b.dataset.routeRequest),requests=planRequests(),row=CableFlowReview.rows(state.plan).find(r=>r.index===i);
+    openRoute(requests[i],async(via,exact)=>{requests[i].via=via;requests[i].exactRoute=exact;await recheckPlan(requests);},row,b.hasAttribute('data-diagnose'));
+  }
   if(b.id==='preview-draft')await post('preview',{wires:draft});
   if(b.dataset.removeRequest!==undefined&&!state.busy){const requests=planRequests();requests.splice(Number(b.dataset.removeRequest),1);await recheckPlan(requests);}
   if(b.id==='apply')await post('apply',{planId:state.planId});if(b.id==='cancel')await post('cancel');if(b.id==='rescan')await post('capture');

@@ -1,0 +1,67 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+
+const source=fs.readFileSync(path.join(__dirname,'../Planner/Web/route-editor.js'),'utf8');
+function editor(){
+  const calls=[],updates=[],timers=new Set();
+  const element={value:'auto',open:true,addEventListener(){},close(){this.open=false;}};
+  const context=vm.createContext({
+    AbortController,guard:fn=>fn,$:()=>element,
+    setTimeout(fn){timers.add(fn);return fn;},
+    clearTimeout(fn){timers.delete(fn);},
+    requestJson(endpoint,body,signal){
+      return new Promise(resolve=>calls.push({endpoint,body,signal,resolve}));
+    },
+    record:(result,pending=false)=>updates.push({result,pending})
+  });
+  const api=vm.runInContext(source+`
+    showRoutePreview=record;fitRoute=()=>{};
+    routeEdit={request:{a:'port-a',b:'port-b'},via:[],revision:3,settings:1,planId:'review'};
+    ({edit:routeEdit,redraw:redrawEditedRoute,invalidate:invalidateRoute});
+  `,context);
+  function runTimer(){
+    assert.equal(timers.size,1);
+    const [fn]=timers;timers.delete(fn);return fn();
+  }
+  return {...api,runTimer,timers,element,calls,updates};
+}
+
+test('Rapid waypoint edits debounce and late responses cannot overwrite a newer route',async()=>{
+  const q=editor();
+  q.redraw();
+  q.edit.via.push('a');q.redraw();
+  const first=q.runTimer();
+  q.edit.via.push('b');q.redraw();
+  assert(q.calls[0].signal.aborted);
+  assert(q.updates.at(-1).pending);
+  const last=q.runTimer();
+  assert.equal(q.calls[0].endpoint,'route-preview');
+  assert.deepEqual([...q.calls[0].body.wire.via],['a']);
+  assert.deepEqual([...q.calls[1].body.wire.via],['a','b']);
+  assert.equal(q.calls[1].body.planId,'review');
+  q.calls[1].resolve({wire:'latest'});await last;
+  q.calls[0].resolve({wire:'stale'});await first;
+  assert.deepEqual(q.updates.filter(x=>!x.pending),[{result:{wire:'latest'},pending:false}]);
+});
+
+test('A new capture, rule change or replaced review invalidates pending route edits',async()=>{
+  const current={ready:true,revision:3,routeSettings:1,planId:'review'};
+  for(const change of [{ready:false},{revision:4},{routeSettings:2},{planId:'other'}]){
+    const q=editor();q.redraw();const pending=q.runTimer();
+    q.invalidate(current);assert(q.element.open);
+    q.invalidate({...current,...change});
+    assert(!q.element.open);assert(q.calls[0].signal.aborted);
+    q.calls[0].resolve({wire:'old'});await pending;
+    assert(q.updates.every(x=>x.pending));
+  }
+});
+
+test('Exact mode without any holders clears the old path without asking the planner',()=>{
+  const q=editor();
+  q.redraw();q.element.value='exact';q.redraw();
+  assert.equal(q.timers.size,0);
+  assert.match(q.updates.at(-1).result.error,/exact route/);
+});

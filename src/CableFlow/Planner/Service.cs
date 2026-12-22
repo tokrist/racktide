@@ -25,6 +25,8 @@ internal static class WiringService
     static string status="Load your game, then capture its cabling.";static string error="";static bool busy;
     static bool oneAtATime;static volatile bool cancelRequested;
     static int revision;
+    static int routeSettings;
+    static readonly SemaphoreSlim routeSlots=new(2);
     static bool bottomUp;
     static long planMilliseconds;static bool reusedCapture;
     static NativeWorld? rackNative;
@@ -299,8 +301,37 @@ internal static class WiringService
     }
     static object State(string? knownRevision)
     {
-        lock(gate)return new{status,error,busy,revision,ready=native!=null,world=knownRevision==revision.ToString()?null:native?.World,rules=new Dictionary<string,SectionRule>(rules),presets,bottomUp,plan,planId,expires,result,
+        lock(gate)return new{status,error,busy,revision,routeSettings,ready=native!=null,world=knownRevision==revision.ToString()?null:native?.World,rules=new Dictionary<string,SectionRule>(rules),presets,bottomUp,plan,planId,expires,result,
             timings=new{captureMs=native?.CaptureMilliseconds,rackCaptureMs=rackNative?.CaptureMilliseconds,planMs=planMilliseconds,reusedCapture,serverRackMs=serverRackMilliseconds,validationMs=validationMilliseconds,commitMs=commitMilliseconds,lastWorkSliceMs,maxWorkSliceMs,frames},shortcuts=new{planner=hotkey.ToString(),serverRack=serverKey.ToString(),sanRack=sanSpec.Display,rackHintVisible=NativeRackHint.Visible,sanHintVisible=NativeRackHint.SanVisible},orphanedRules=native==null?Array.Empty<string>():rules.Keys.Where(k=>!native.RuleIds.Contains(k)).ToArray()};
+    }
+    // Work on captured data only. Editing a cable must not replace the reviewed
+    // plan, refresh its expiry or enqueue work on the Unity thread.
+    static async Task<object> PreviewRoute(JsonElement body)
+    {
+        var version=body.GetProperty("revision").GetInt32();
+        var settings=body.GetProperty("routeSettings").GetInt32();
+        var review=body.GetProperty("planId").GetString();
+        var request=body.GetProperty("wire").Deserialize<WireRequest>(Json)??throw new ArgumentException("Choose a connection.");
+        void CheckCurrent()
+        {
+            if(busy||native==null||version!=revision||settings!=routeSettings||review!=null&&review!=planId)
+                throw new InvalidOperationException("The wiring changed. Reopen the route to use the latest capture.");
+        }
+        if(!await routeSlots.WaitAsync(1000))throw new InvalidOperationException("Route planner is busy. Try again.");
+        try
+        {
+            NativeWorld snapshot;Dictionary<string,SectionRule> savedRules;CablePreset[] savedPresets;
+            lock(gate)
+            {
+                CheckCurrent();
+                snapshot=native!;
+                savedRules=new(rules);savedPresets=presets.ToArray();
+            }
+            var preview=await Task.Run(()=>Planner.PreviewRoute(snapshot.World,savedRules,request,savedPresets,()=>snapshot.Graph(savedRules),snapshot.Hash));
+            lock(gate)CheckCurrent();
+            return preview;
+        }
+        finally{routeSlots.Release();}
     }
     static async Task Handle(HttpListenerContext ctx)
     {
@@ -329,6 +360,7 @@ internal static class WiringService
                 using var memory=new MemoryStream();var buffer=new byte[4096];int read;
                 while((read=await req.InputStream.ReadAsync(buffer.AsMemory()))>0){if(memory.Length+read>65536)throw new ArgumentException("Request too large.");await memory.WriteAsync(buffer.AsMemory(0,read));}
                 using var doc=JsonDocument.Parse(memory.ToArray());var body=doc.RootElement.Clone();
+                if(path=="/api/route-preview"){await Reply(res,await PreviewRoute(body));return;}
                 if(path=="/api/cancel"){cancelRequested=true;await Reply(res,new{accepted=true});return;}
                 lock(gate)
                 {
@@ -343,7 +375,7 @@ internal static class WiringService
                             var next=path=="/api/preset-save"?PresetCatalog.Save(presets,body.Deserialize<CablePreset>(Json)??throw new ArgumentException("Invalid preset.")):
                                 presets.Where(p=>p.Id!=(body.GetProperty("id").GetString()??throw new ArgumentException("Preset ID required."))).ToArray();
                             var temporary=Path.Combine(folder,"cable-presets.json.tmp");File.WriteAllText(temporary,JsonSerializer.Serialize(next,Json));File.Move(temporary,Path.Combine(folder,"cable-presets.json"),true);
-                            presets=next;status="Cable presets saved.";busy=false;return;
+                            presets=next;routeSettings++;status="Cable presets saved.";busy=false;return;
                         }
                         if(path=="/api/server-order")
                         {
@@ -382,6 +414,7 @@ internal static class WiringService
                             var temporary=Path.Combine(folder,"overhead-rules.json.tmp");
                             File.WriteAllText(temporary,JsonSerializer.Serialize(nextRules,Json));File.Move(temporary,Path.Combine(folder,"overhead-rules.json"),true);
                             if(inherit)rules.Remove(key);else rules[key]=rule!;
+                            routeSettings++;
                             plan=null;planId="";status=lane?"Overhead lane rule saved.":"Overhead rule saved.";busy=false;return;
                         }
                         if(path=="/api/san-rack"){work=RackServers(body.GetProperty("rack").GetString()??"","connect",san:true).GetEnumerator();return;}

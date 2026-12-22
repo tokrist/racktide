@@ -5,6 +5,14 @@ namespace RackAutoCableFix.Wiring;
 
 public static class Planner
 {
+    public sealed record RoutePreview(PlannedWire? Wire,string? Error,RouteProblem? Problem);
+    public static RoutePreview PreviewRoute(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,WireRequest request,
+        IReadOnlyList<CablePreset> presets,Func<HolderGraph> graphFactory,string capturedHash)
+    {
+        var preview=Build(world,rules,new[]{request},presets,graphFactory,capturedHash);
+        var row=preview.Reviews![0];
+        return new(preview.Wires.SingleOrDefault(),row.Skipped?"These ports are already connected.":row.Error,row.Problem);
+    }
     public static string RulesHash(IReadOnlyDictionary<string,SectionRule> rules) => WorldInfo.Hash(JsonSerializer.Serialize(rules.OrderBy(p=>p.Key).Select(p=>new{p.Key,p.Value})));
     public static WiringPlan Build(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,IEnumerable<WireRequest> requests,IReadOnlyList<CablePreset>? presets=null,Func<HolderGraph>? graphFactory=null,string? capturedHash=null)
     {

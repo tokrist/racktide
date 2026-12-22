@@ -34,8 +34,8 @@ public sealed partial class HolderGraph
     readonly LaneInfo[] lanes;
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,(int Cross,double Center)> sectionSides=new();
     readonly HashSet<string> regulatedClipSections;
-    readonly Dictionary<(string,CableRole),HashSet<string>> serverGuides=new();
-    readonly Dictionary<(string,CableRole),HashSet<string>> sanGuides=new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(string,CableRole),HashSet<string>> serverGuides=new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(string,CableRole),HashSet<string>> sanGuides=new();
 
     public HolderGraph(WorldInfo world,IReadOnlyDictionary<string,SectionRule> rules,bool rackOnly=false)
     {

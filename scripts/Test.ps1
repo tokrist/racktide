@@ -13,7 +13,7 @@ try {
  Invoke-Checked dotnet @('run','--project','src/Console/tests/GuardTests.csproj','-c','Release')
  Invoke-Checked dotnet @('run','--project','compat/loader/tests/Checks.csproj','-c','Release')
  Invoke-Checked node @('--test','src/Console/tests/ui.test.js','src/Console/tests/columns.test.js','src/Console/tests/preview.test.js','src/Console/tests/theme.test.js')
- Invoke-Checked node @('--test','src/CableFlow/tests/overhead-map.test.cjs','src/CableFlow/tests/port-panel.test.cjs','src/CableFlow/tests/review.test.cjs')
+ Invoke-Checked node @('--test','src/CableFlow/tests/overhead-map.test.cjs','src/CableFlow/tests/port-panel.test.cjs','src/CableFlow/tests/review.test.cjs','src/CableFlow/tests/route-preview.test.cjs')
  Invoke-Checked dotnet @('run','--project','src/Swap/tests/Checks.csproj','-c','Release')
  Invoke-Checked node @('--check','src/CableFlow/Planner/Web/app.js')
  Invoke-Checked node @('--check','src/CableFlow/Planner/Web/review.js')

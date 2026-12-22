@@ -1,5 +1,9 @@
 # Changelog
 
+## CableFlow 3.4.0
+
+- Added live cable paths to the route editor (#62). Automatic routes show the planned holders in the cable color. Select a lane in the route sequence to zoom in. Adding, undoing, removing or reordering waypoints recalculates the preview without building a cable or replacing the review.
+
 ## CableFlow 3.3.4
 
 - Fixed #53 for customer wall panels. Automatic routing can now reach the facing overhead, follow adjoining tray corners and descend to a switch rack's top guide without a starter cable. Both directions use the existing cable and lane rules.
