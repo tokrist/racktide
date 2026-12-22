@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.4.0
+# RackTide CableFlow 3.4.1
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -65,7 +65,7 @@ In **Automatic between waypoints**, add, remove, reorder or undo points to recal
 
 ### When a route fails
 
-For a customer wall panel, choose the panel and switch ports in either order and review the connection. Automatic routing first tries the known path. If it finds a gap, it can connect the short bar above the panel to the first facing overhead up to 2 m ahead, follow adjoining right-angle tray ends and use a short drop to the top of an unwired switch rack. You can leave the waypoints empty. The plan includes the real hooks and cable length, and the same lane rules apply.
+For a customer wall panel, choose the panel and switch ports in either order and review the connection. Automatic routing first tries the known path. If it finds a gap or a lane reserved for another cable, it can connect the short bar above the panel to the first facing overhead up to 2 m ahead, follow adjoining right-angle tray ends and use a short drop to the top of an unwired switch rack. You can leave the waypoints empty. The plan includes the real hooks and cable length, and the same lane rules apply.
 
 In **Review wiring**, choose **Show on map**. Green follows the reachable part of the automatic path. An orange marker identifies a restriction. Check the named lane, cable type, Customer setting, Primary or Backup role and rack side. A red marker shows a missing entry or a break in the path. **Fit** shows the wider layout and **Focus issue** returns to the marker.
 

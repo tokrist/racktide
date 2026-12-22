@@ -1,5 +1,9 @@
 # Changelog
 
+## CableFlow 3.4.1
+
+- Fixed a customer routing error reported in [#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7955183915). When a Primary cable already crosses a corner, the Backup preview and wiring plan can now follow a separate allowed lane around that corner. Explicit waypoints and lane restrictions still apply.
+
 ## CableFlow 3.4.0
 
 - Added live cable paths to the route editor (#62). Automatic routes show the planned holders in the cable color. Select a lane in the route sequence to zoom in. Adding, undoing, removing or reordering waypoints recalculates the preview without building a cable or replacing the review.
