@@ -1,6 +1,7 @@
 name: Feature request
 description: Propose a concrete improvement.
 title: "[Feature] "
+type: Feature
 labels: [enhancement, needs-triage]
 body:
   - type: dropdown

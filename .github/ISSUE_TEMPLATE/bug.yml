@@ -1,6 +1,7 @@
 name: Bug report
 description: Report a reproducible RackTide problem.
 title: "[Bug] "
+type: Bug
 labels: [bug, needs-triage]
 body:
   - type: dropdown

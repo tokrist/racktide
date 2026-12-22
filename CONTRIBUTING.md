@@ -2,6 +2,20 @@
 
 Use the issue forms for reproducible bugs and feature proposals. State the affected mod, its version, game version, MelonLoader version and relevant other mods. Include steps and the smallest useful excerpt of `MelonLoader/Latest.log`; remove personal paths and never include tokens, browser profiles or an entire game installation.
 
+## Required metadata
+
+Maintainers must check labels, type and scope tags when opening or triaging an issue or pull request. Fill any gaps before review or closure, including on imported and reopened work. Keep existing labels that still apply.
+
+| Field | What to set |
+| --- | --- |
+| Labels | Choose a category such as `bug`, `enhancement`, `maintenance`, `documentation`, `dependencies` or `question`. Add relevant context such as `compatibility` or `native-test`. A status like `needs-triage` alone is insufficient. |
+| Type | Set the GitHub issue **Type** to **Bug**, **Feature** or **Task**. The report forms supply the initial type. For pull requests, use the category label to describe the change. |
+| Scope tags | Apply a GitHub label for each affected mod (`mod:console`, `mod:swap`, `mod:cableflow`). Tag shared work with `area:workshop`, `area:docs` or `github_actions` as appropriate. |
+
+For example, a CableFlow routing defect needs **Bug**, `bug` and `mod:cableflow`. A request for a new routing option needs **Feature**, `enhancement` and `mod:cableflow`. Contributors without triage access should select the affected mod in the form so maintainers can apply the tags.
+
+Every release also needs a Git tag for its reviewed commit. Verify the tag and version against the [release procedure](https://github.com/tokrist/racktide/blob/main/docs/RELEASING.md). Preserve published tags during metadata cleanup.
+
 ## Development setup
 
 - .NET SDK 8, Node.js 24 and PowerShell 7.

@@ -1,5 +1,7 @@
 # Release procedure
 
+Check the [required metadata](../CONTRIBUTING.md) on the PR and linked issues. Every release needs a versioned Git tag for the reviewed commit. Use the leading mod's version, for example `console-v1.2.4` or `cableflow-v3.3.3`. Verify the published tag resolves to that commit. Preserve existing release tags when backfilling issue and PR labels.
+
 1. Update the changed mod's version, `mods.json`, relevant README and changelog. Keep unrelated mod versions unchanged.
 2. Run portable checks, full compilation and CableFlow signature checks against a current owned game installation. Record game and MelonLoader versions.
 3. Back up the current save and run affected native checks. Verify any temporary address/customer/power/VLAN/payment/spare changes are restored. Record limitations in `docs/VALIDATION.md`; do not turn an untested preview into a claim of a successful native write.
