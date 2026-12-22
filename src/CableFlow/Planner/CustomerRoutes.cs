@@ -105,6 +105,26 @@ public sealed partial class HolderGraph
         }
     }
 
+    // A customer-enabled clip may feed its own rack drop even when the piece
+    // default excludes wall leads. Never make the shared frame a transit node.
+    bool IsCustomerDrop(string clip, string frame, string guide, string rack, double top,
+        Medium medium, CableRole role)
+    {
+        var support = holders[frame];
+        var hook = holders[guide];
+        if (!support.Connector || support.RackId != null || hook.RackId != rack ||
+            top - hook.Position.Y >= .02 || support.Position.Y <= hook.Position.Y ||
+            support.Position.Distance(hook.Position) > .75 ||
+            holders[clip].SectionId != support.SectionId || holders[clip].Connector ||
+            holders[clip].Position.Distance(support.Position) > 1.05 ||
+            holders[clip].Position.Y - support.Position.Y is <= .02 or >= .3 ||
+            !laneByHolder.TryGetValue(clip, out var lane) || !rules.ContainsKey(lane)) return false;
+        // Only the traffic class differs. Preserve section media, roles and
+        // explicit closures. The caller checks the clip's full rule and side.
+        return rules.TryGetValue(support.SectionId, out var policy) &&
+            !policy.Customer && policy.Allows(medium, false, role);
+    }
+
     readonly Lazy<Dictionary<string, List<(string Id, double Cost)>>> customerTurns;
     readonly record struct LaneTip(string Id, V3 Point, double X, double Z, bool Start);
 
@@ -116,7 +136,9 @@ public sealed partial class HolderGraph
         var turns = new Dictionary<string, List<(string Id, double Cost)>>();
         var cells = new Dictionary<(int, int), List<LaneTip>>();
         var junctions = new Dictionary<(string Section, bool Start), HashSet<LaneTip>>();
-        const double reach = 1.1;
+        // Native outer clips across a wide T can be 1.137 m apart. Only
+        // extend the turn itself, not the inferred straight-through span.
+        const double reach = 1.15;
         foreach (var lane in lanes)
         {
             if (sectionLanes[lane.SectionId].Length < 2 || lane.Points.Length < 2) continue;
@@ -172,6 +194,13 @@ public sealed partial class HolderGraph
                     var dz = other.Point.Z - tip.Point.Z;
                     if (dx * tip.X + dz * tip.Z <= 0 || dx * other.X + dz * other.Z >= 0 ||
                         dx * dx + dz * dz > reach * reach) continue;
+                    if (dx * dx + dz * dz > 1.1 * 1.1)
+                    {
+                        if (traceIndex.Find(new[] { tip.Point, other.Point })
+                            .Any(id => id != tip.Id && id != other.Id)) continue;
+                        Join(turns, tip.Id, other.Id);
+                        continue;
+                    }
                     Join(turns, tip.Id, other.Id);
                     AtJunction(tip, other);
                     AtJunction(other, tip);

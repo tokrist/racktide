@@ -252,7 +252,7 @@ internal static class WiringService
         var next=new NativeWorld();foreach(var step in next.Capture())yield return step;
         native=next;revision++;status=$"Captured {next.World.Devices.Length} devices and {next.World.Wires.Length} cables.";
     }
-    static IEnumerable<int> Preview(string path,JsonElement body)
+    static IEnumerable<int> Preview(string path,JsonElement body,WireRequest[]? recheck=null)
     {
         oneAtATime=false;plan=null;planId="";status="Reading the current wiring before planning…";
         var next=native;
@@ -264,8 +264,8 @@ internal static class WiringService
         // therefore run outside the game's main thread.
         var task=Task.Run(()=>
         {
-            var requested=path=="/api/template"?Planner.FromRack(captured.World,body.Deserialize<TemplateRequest>(Json)??throw new ArgumentException("Invalid rack template."),order):
-                body.GetProperty("wires").Deserialize<WireRequest[]>(Json)??throw new ArgumentException("Invalid wiring request.");
+            var requested=recheck??(path=="/api/template"?Planner.FromRack(captured.World,body.Deserialize<TemplateRequest>(Json)??throw new ArgumentException("Invalid rack template."),order):
+                body.GetProperty("wires").Deserialize<WireRequest[]>(Json)??throw new ArgumentException("Invalid wiring request."));
             var clock=Stopwatch.StartNew();var built=Planner.Build(captured.World,savedRules,requested,savedPresets,()=>captured.Graph(savedRules),captured.Hash);return (built,clock.ElapsedMilliseconds);
         });
         oneAtATime=true;status="Finding permitted cable routes…";
@@ -402,6 +402,15 @@ internal static class WiringService
                         {
                             if(native==null)throw new InvalidOperationException("Capture the game first.");
                             var key=body.GetProperty("id").GetString()??"";
+                            WireRequest[]? recheck=null;
+                            if(body.TryGetProperty("routeSettings",out var settings))
+                            {
+                                var review=body.GetProperty("planId").GetString();
+                                if(settings.GetInt32()!=routeSettings||body.GetProperty("revision").GetInt32()!=revision||
+                                    !rules.ContainsKey(key)||review!=null&&(review!=planId||plan?.Requests==null||plan.RackScope!=null))
+                                    throw new InvalidOperationException("The wiring changed. Reopen the rule from the latest preview.");
+                                if(review!=null)recheck=plan!.Requests;
+                            }
                             var lane=native.World.Lanes?.Any(l=>l.Id==key)??false;
                             if(!lane&&!native.World.Sections.Any(s=>s.Id==key&&s.Overhead))throw new ArgumentException("Unknown overhead section or lane.");
                             var inherit=lane&&body.TryGetProperty("inherit",out var inherited)&&inherited.GetBoolean();
@@ -415,6 +424,12 @@ internal static class WiringService
                             File.WriteAllText(temporary,JsonSerializer.Serialize(nextRules,Json));File.Move(temporary,Path.Combine(folder,"overhead-rules.json"),true);
                             if(inherit)rules.Remove(key);else rules[key]=rule!;
                             routeSettings++;
+                            if(recheck!=null)
+                            {
+                                // Rebuild every original request, including rejected rows.
+                                // The previous review is never valid for the changed rules.
+                                plan=null;planId="";work=Preview("/api/preview",body,recheck).GetEnumerator();return;
+                            }
                             plan=null;planId="";status=lane?"Overhead lane rule saved.":"Overhead rule saved.";busy=false;return;
                         }
                         if(path=="/api/san-rack"){work=RackServers(body.GetProperty("rack").GetString()??"","connect",san:true).GetEnumerator();return;}
