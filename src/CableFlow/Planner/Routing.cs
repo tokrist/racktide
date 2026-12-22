@@ -198,8 +198,9 @@ public sealed partial class HolderGraph
         if(sanRack!=null&&medium!=Medium.FC)throw new InvalidOperationException("SAN connections require FC cable.");
         HashSet<string>? sanGuide=null;
         if(sanRack!=null&&!exact&&!sanGuides.TryGetValue((sanRack,role),out sanGuide))sanGuides[(sanRack,role)]=sanGuide=SanRack.Guide(world,sanRack,role);
-        bool Permitted(string id)=>(sanRack==null||holders[id].RackId==sanRack&&(sanGuide==null||sanGuide.Contains(id)))&&
-            (guide==null||guide.Contains(id))&&Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
+        bool OnGuide(string id)=>(sanRack==null||holders[id].RackId==sanRack&&(sanGuide==null||sanGuide.Contains(id)))&&
+            (guide==null||guide.Contains(id));
+        bool Permitted(string id)=>OnGuide(id)&&Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
         bool RegulatedClip(string id)=>laneByHolder.TryGetValue(id,out var lane)&&regulatedClipSections.Contains(holders[id].SectionId);
         var route=new List<string>();
         string Location(string id)
@@ -210,16 +211,20 @@ public sealed partial class HolderGraph
             var name=h.RackId==null?section?.Name:world.Racks.FirstOrDefault(r=>r.Id==h.RackId)?.Name;
             return (name??"Holder")+(lane==null?"":" · "+lane)+FormattableString.Invariant($" (X {h.Position.X:0.##}, Z {h.Position.Z:0.##})");
         }
-        RouteFailure Blocked(string id,string[] reached)
+        RouteFailure Blocked(string id,string[] reached,bool more=false)
         {
             var lane=laneByHolder.GetValueOrDefault(id);
             var rule=(lane==null?null:rules.GetValueOrDefault(lane))??rules.GetValueOrDefault(holders[id].SectionId);
-            var (kind,why)=rule!=null&&!rule.Media.Contains(medium)?("medium",$"{medium} is not allowed"):
-                rule!=null&&!(customer?rule.Customer:rule.Internal)?("class",customer?"Customer wall leads are not allowed":"Only customer wall leads are allowed"):
-                rule!=null&&rule.Role!=CableRole.Any&&rule.Role!=role?("role",$"Reserved for {rule.Role} cables"):
-                lane!=null&&otherSide.Contains(lane)?("side","Reserved for racks on the other side"):
-                ("guide","Outside the required rack guide");
-            return new($"{Location(id)}. {why} here. Choose a compatible lane or review its rule.",new(kind,reached,id));
+            var reasons=new List<(string Kind,string Text)>();
+            if(rule!=null&&!rule.Media.Contains(medium))reasons.Add(("medium",$"{medium} is not allowed"));
+            if(rule!=null&&!(customer?rule.Customer:rule.Internal))reasons.Add(("class",customer?"Customer wall leads are not allowed":"Only customer wall leads are allowed"));
+            if(rule!=null&&rule.Role!=CableRole.Any&&rule.Role!=role)reasons.Add(("role",$"Reserved for {rule.Role} cables"));
+            if(lane!=null&&otherSide.Contains(lane))reasons.Add(("side","Reserved for racks on the other side"));
+            if(!OnGuide(id))reasons.Add(("guide","Outside the required rack guide"));
+            var source=lane!=null&&rules.ContainsKey(lane)?"Lane rule":reasons[0].Kind=="guide"?"Rack guide":"Section rule";
+            var why=string.Join(". ",reasons.Select(r=>r.Text));
+            var hint=more?"Further rules also block this path.":"Choose a compatible lane or review its rule.";
+            return new($"{Location(id)}. {source} · {why}. {hint}",new(reasons[0].Kind,reached,id));
         }
         via??=Array.Empty<string>();
         // A proven rack-only path does not use a nearby overhead tray. Translate
@@ -355,30 +360,26 @@ public sealed partial class HolderGraph
 
         string[] Search((HolderInfo Holder,double Preference)[] fromHooks,(HolderInfo Holder,double Preference)[] toHooks,bool requireClip=false,HashSet<string>? banned=null,bool explain=true)
         {
-            while(true)
+            // A proven Primary lead can connect the physical graph while the
+            // Backup row still needs its own entry or corner. Exhaust retries
+            // before running diagnostics, including when no entry was inferred.
+            if(customer && turns==null && explain && customerLinks==null)
             {
-                try { return Walk(fromHooks,toHooks,requireClip,banned,explain); }
-                // A proven Primary cable can make the graph physically connected
-                // while the Backup lane still lacks its own entry or corner.
-                // Retry only the geometric joins. Walk still checks every rule.
-                catch(RouteFailure failure) when(customer && turns == null &&
-                    failure.Problem.Kind is "gap" or "role" or "class" or "medium" or "side")
-                {
-                    if(customerLinks==null)
-                    {
-                        customerLinks=CustomerLinks(a,da,starts[0].Holder,b,db,ends[0].Holder,Permitted);
-                        if(customerLinks.Count==0)throw;
-                        continue;
-                    }
-                    turns=customerTurns.Value;
-                    foreach(var (id,links) in customerLinks)
-                        if(turns.TryGetValue(id,out var corner))
-                            links.AddRange(corner.Where(e=>!links.Any(existing=>existing.Id==e.Id)));
-                }
+                if(Walk(fromHooks,toHooks,requireClip,banned,false) is { } known)return known;
+                customerLinks=CustomerLinks(a,da,starts[0].Holder,b,db,ends[0].Holder,Permitted);
             }
+            if(turns==null && explain && customerLinks?.Count>0)
+            {
+                if(Walk(fromHooks,toHooks,requireClip,banned,false) is { } entry)return entry;
+                turns=customerTurns.Value;
+                foreach(var (id,links) in customerLinks)
+                    if(turns.TryGetValue(id,out var corner))
+                        links.AddRange(corner.Where(e=>!links.Any(existing=>existing.Id==e.Id)));
+            }
+            return Walk(fromHooks,toHooks,requireClip,banned,explain)??throw new InvalidOperationException("No disjoint clip path.");
         }
 
-        string[] Walk((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip,HashSet<string>? banned,bool explain)
+        string[]? Walk((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip,HashSet<string>? banned,bool explain)
         {
         var finish=ends.ToDictionary(h=>h.Holder.Id,h=>h.Holder.Position.Distance(b.Position)+h.Preference);
         var distance=new Dictionary<(string Id,bool Clip),double>();var previous=new Dictionary<(string Id,bool Clip),(string Id,bool Clip)>();var queue=new PriorityQueue<(string Id,bool Clip),double>();
@@ -396,24 +397,12 @@ public sealed partial class HolderGraph
             }
         }
         if(found!=null)return Trace(found.Value);
-        if(!explain)throw new InvalidOperationException("No disjoint clip path.");
+        if(!explain)return null;
 
-        // Walk backwards through physical edges only, for diagnostics. A blocked
-        // neighbour on a dead-end branch is not evidence that a rule caused the gap.
-        // Never return this walk as a candidate cable.
-        var frontier=new Queue<string>(finish.Keys);
-        var seen=finish.Keys.ToHashSet();
-        while(frontier.TryDequeue(out var target))
-        {
-            if(distance.ContainsKey((target,false)))break; // physically connected but missed the required clip
-            foreach(var edge in Links(target))
-            {
-                if(!seen.Add(edge.Id))continue;
-                var key=(edge.Id,distance.ContainsKey((edge.Id,true)));
-                if(distance.ContainsKey(key)&&!Permitted(target))throw Blocked(target,Progress(Trace(key)));
-                frontier.Enqueue(edge.Id);
-            }
-        }
+        // Wait for the customer's entry and junction retries before diagnosing.
+        // Only the permitted prefix is ever exposed to the preview.
+        if(FindRestriction(distance,finish,Links,Permitted,OnGuide,RegulatedClip,requireClip) is { } stop)
+            throw Blocked(stop.Holder,Progress(Trace(stop.Before)),stop.More);
         var goal=ends[0].Holder;
         var nearest=distance.Keys.MinBy(k=>holders[k.Id].Position.Distance(goal.Position));
         if(requireClip&&finish.Keys.Any(id=>distance.ContainsKey((id,false))))
@@ -421,8 +410,6 @@ public sealed partial class HolderGraph
             var entry=distance.Keys.Where(k=>regulatedClipSections.Contains(holders[k.Id].SectionId))
                 .OrderBy(k=>distance[k]).FirstOrDefault();
             if(entry.Id==null)entry=nearest;
-            var denied=Links(entry.Id).FirstOrDefault(edge=>RegulatedClip(edge.Id)&&!Permitted(edge.Id));
-            if(denied.Id!=null)throw Blocked(denied.Id,Progress(Trace(entry)));
             throw new RouteFailure($"No connected clip lane at {Location(entry.Id)}. Check the tray entry and exit or mark a complete route.",
                 new("clip",Progress(Trace(entry)),entry.Id));
         }

@@ -1,5 +1,9 @@
 # Changelog
 
+## CableFlow 3.4.2
+
+- Fixed misleading route warnings at T-junctions ([#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7965810424), [#62](https://github.com/tokrist/racktide/issues/62#issuecomment-7965673875)). Preview and review identify the blocked through lane and its effective rule even when an old cable provides a shortcut down a restricted branch. The marker shows where the permitted path stops.
+
 ## CableFlow 3.4.1
 
 - Fixed customer leads at T-junctions ([#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7958225715), [#62](https://github.com/tokrist/racktide/issues/62#issuecomment-7958553876)). Primary and Backup cables can continue straight on their own lanes when the side branch is closed to customers. The preview and wiring plan still honor explicit waypoints and blocked lanes.

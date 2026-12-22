@@ -268,6 +268,40 @@ static class CustomerEntryChecks
                 SectionRule.All with { Role = CableRole.Primary }
         };
         check(!Planner.Build(wired, denied, new[] { secondary }).CanApply, "A reserved middle run cannot be skipped");
+        // A previous installation reached the far tray via a now-internal branch.
+        // Counting hops backwards names that shortcut instead of the through lane.
+        foreach (var (cable, row, tip) in new[] { (request, 1, "out"), (secondary, 2, "other-out") })
+        {
+            var middle = OverheadLanes.Build(world).Single(l => l.Holders.Contains($"middle-{row}-0"));
+            foreach (var oldCable in new[] { false, true })
+            {
+                var legacy = new[] { new EdgeInfo(tip, "short-left-0"), new EdgeInfo("short-left-0", $"end-{row}-0") };
+                var network = world with { Edges = oldCable ? legacy : Array.Empty<EdgeInfo>() };
+                foreach (var (kind, rule, reason) in new[] {
+                    ("medium", rules[middle.Id] with { Media = new[] { Medium.Fibre } }, "UTP"),
+                    ("class", rules[middle.Id] with { Customer = false }, "Customer"),
+                    ("role", rules[middle.Id] with { Role = row == 1 ? CableRole.Backup : CableRole.Primary }, "Reserved for") })
+                {
+                    var limited = new Dictionary<string, SectionRule>(rules) { [middle.Id] = rule };
+                    var graph = new HolderGraph(network, limited);
+                    foreach (var reverse in new[] { false, true })
+                    {
+                        var input = reverse ? cable with { A = cable.B, B = cable.A } : cable;
+                        var preview = Planner.PreviewRoute(network, limited, input, Array.Empty<CablePreset>(), () => graph, network.Fingerprint());
+                        var plan = Planner.Build(network, limited, new[] { input }, graphFactory: () => graph);
+                        var issue = plan.Reviews!.Single().Problem;
+                        var before = reverse ? $"end-{row}-0" : tip;
+                        check(preview.Wire == null && !plan.CanApply && plan.Wires.Length == 0 &&
+                            issue?.Kind == kind && issue.Holder == $"middle-{row}-{(reverse ? 1 : 0)}" &&
+                            issue.Reached.Last() == before && preview.Problem?.Holder == issue.Holder &&
+                            preview.Problem.Reached.SequenceEqual(issue.Reached) && preview.Error!.Contains(reason),
+                            $"Report {kind} on the through lane for {cable.Role}, reverse={reverse}, old cable={oldCable}");
+                    }
+                }
+                check(Planner.Build(network, rules, new[] { cable }).CanApply,
+                    $"Restoring just the {cable.Role} through rule reconnects the route, old cable={oldCable}");
+            }
+        }
         var rotated = world with {
             Holders = hooks.AsEnumerable().Reverse().Select(h => h with { Position = Rotate(h.Position) }).ToArray(),
             Ports = world.Ports.Select(p => p with { Position = Rotate(p.Position) }).ToArray()
