@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.4.1
+# RackTide CableFlow 3.4.2
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -35,6 +35,8 @@ In the game, aim at a rack within 6 metres and press **F10** once. It fills miss
 Multi-floor saves have a **Floor** filter on the shared map. Rack and overhead views, height choices and Fit view follow the selected floor; endpoint selection survives floor changes. Vertical risers remain route geometry and do not become floor-height evidence.
 
 Choose **Choose route** beside a draft connection, or **Edit route** in a preview. Drag the map to pan and use the wheel to zoom. Filter overhead or endpoint-rack hooks and height to distinguish stacked lanes. Mark actual holders in travel order; undo, remove or move the points earlier as needed. **Automatic between waypoints** finds permitted paths through all selected points. **Follow marked holders exactly** uses that complete holder sequence, including in an empty network without reference cables. It is an explicit manual route, not a fallback when automatic discovery fails. Review the final path and price before applying. Missing points or prohibited sections fail validation.
+
+If an automatic route fails, the marker identifies the first blocked holder on a path to the destination or next waypoint. Check the named lane or section rule. The planner favors paths with fewer restrictions and prefers a straight continuation at a junction when tied. A dashed segment marks the conflict. Only a complete, permitted route can be applied.
 
 **Cable presets** stores named medium/color pairs in `UserData/RackTide/CableFlow/cable-presets.json`. Create, edit or remove presets there, then choose one when adding a connection. Initial defaults follow this scheme; saved custom presets are preserved:
 
