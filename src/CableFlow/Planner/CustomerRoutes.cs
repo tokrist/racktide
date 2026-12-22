@@ -106,15 +106,16 @@ public sealed partial class HolderGraph
     }
 
     readonly Lazy<Dictionary<string, List<(string Id, double Cost)>>> customerTurns;
-    readonly record struct LaneTip(string Id, V3 Point, double X, double Z);
+    readonly record struct LaneTip(string Id, V3 Point, double X, double Z, bool Start);
 
     // At elbow and T pieces the rows of clips stop short of the corner.
-    // Only pair outward-facing ends of perpendicular banks on the same level.
-    // Never join the sides of parallel trays or the middle of a lane.
+    // Collect the tips that can turn onto the same end of a perpendicular
+    // bank. At a T, two of those tips can also face each other directly.
     Dictionary<string, List<(string Id, double Cost)>> CustomerTurns()
     {
         var turns = new Dictionary<string, List<(string Id, double Cost)>>();
         var cells = new Dictionary<(int, int), List<LaneTip>>();
+        var junctions = new Dictionary<(string Section, bool Start), HashSet<LaneTip>>();
         const double reach = 1.1;
         foreach (var lane in lanes)
         {
@@ -125,10 +126,34 @@ public sealed partial class HolderGraph
             if (length < .5 || Math.Abs(a.Y - b.Y) > .02) continue;
             var dx = (b.X - a.X) / length;
             var dz = (b.Z - a.Z) / length;
-            AddTip(new(lane.Holders[0], a, -dx, -dz));
-            AddTip(new(lane.Holders[^1], b, dx, dz));
+            AddTip(new(lane.Holders[0], a, -dx, -dz, true));
+            AddTip(new(lane.Holders[^1], b, dx, dz, false));
         }
         return turns;
+
+        void AtJunction(LaneTip branch, LaneTip tip)
+        {
+            var key = (holders[branch.Id].SectionId, branch.Start);
+            if (!junctions.TryGetValue(key, out var bank)) junctions[key] = bank = new();
+            if (!bank.Add(tip)) return;
+            foreach (var other in bank)
+            {
+                if (holders[tip.Id].SectionId == holders[other.Id].SectionId ||
+                    Math.Abs(tip.Point.Y - other.Point.Y) > .02) continue;
+                var dx = other.Point.X - tip.Point.X;
+                var dz = other.Point.Z - tip.Point.Z;
+                // The widest observed T spans 1.87 m. Match both centerlines
+                // within 15 mm, well below the spacing of adjacent clip rows.
+                if (dx * dx + dz * dz > 2 * 2 ||
+                    dx * tip.X + dz * tip.Z <= 0 || dx * other.X + dz * other.Z >= 0 ||
+                    Math.Abs(dx * tip.Z - dz * tip.X) > .015 ||
+                    Math.Abs(dx * other.Z - dz * other.X) > .015) continue;
+                // The branch establishes adjacency only. The cable does not
+                // enter it, and cannot skip a real holder on the through path.
+                if (traceIndex.Find(new[] { tip.Point, other.Point }).Any(id => id != tip.Id && id != other.Id)) continue;
+                Join(turns, tip.Id, other.Id);
+            }
+        }
 
         void AddTip(LaneTip tip)
         {
@@ -148,6 +173,8 @@ public sealed partial class HolderGraph
                     if (dx * tip.X + dz * tip.Z <= 0 || dx * other.X + dz * other.Z >= 0 ||
                         dx * dx + dz * dz > reach * reach) continue;
                     Join(turns, tip.Id, other.Id);
+                    AtJunction(tip, other);
+                    AtJunction(other, tip);
                 }
             }
             if (!cells.TryGetValue((cx, cz), out var cell)) cells[(cx, cz)] = cell = new();
