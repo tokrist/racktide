@@ -8,7 +8,7 @@ internal sealed class RouteFailure : InvalidOperationException
 
 // Operates only on captured values, never Unity objects. There is deliberately no
 // straight-line fallback: an unavailable permitted overhead route is an error.
-public sealed class HolderGraph
+public sealed partial class HolderGraph
 {
     public static bool DirectWithinRack(WorldInfo world,PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,ExistingWire? reference)
     {
@@ -90,6 +90,7 @@ public sealed class HolderGraph
                 }
         }
         LearnRisers();
+        customerTurns=new(CustomerTurns);
 
     }
     static double At(V3 p,int axis)=>axis==0?p.X:axis==1?p.Y:p.Z;
@@ -297,6 +298,11 @@ public sealed class HolderGraph
             return eligible.Select(h=>(h,h.Position.Distance(preferred)*10)).ToArray();
         }
         var starts=Ends(a,da,true); var ends=Ends(b,db,false);
+        // The graph is shared between previews. Keep inferred customer links
+        // local to this cable, and prefer a route already known to work.
+        Dictionary<string,List<(string Id,double Cost)>>? customerLinks=null;
+        Dictionary<string,List<(string Id,double Cost)>>? turns=null;
+        List<(string Id,double Cost)> Links(string id)=>customerLinks?.GetValueOrDefault(id)??turns?.GetValueOrDefault(id)??edges[id];
         var from=starts;
         foreach(var id in via)
         {
@@ -342,7 +348,28 @@ public sealed class HolderGraph
 
         string[] Progress(IEnumerable<string> leg)=>route.Concat(route.Count==0?leg:leg.Skip(1)).ToArray();
 
-        string[] Search((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip=false,HashSet<string>? banned=null,bool explain=true)
+        string[] Search((HolderInfo Holder,double Preference)[] fromHooks,(HolderInfo Holder,double Preference)[] toHooks,bool requireClip=false,HashSet<string>? banned=null,bool explain=true)
+        {
+            while(true)
+            {
+                try { return Walk(fromHooks,toHooks,requireClip,banned,explain); }
+                catch(RouteFailure gap) when(customer&&turns==null&&gap.Problem.Kind=="gap")
+                {
+                    if(customerLinks==null)
+                    {
+                        customerLinks=CustomerLinks(a,da,starts[0].Holder,b,db,ends[0].Holder,Permitted);
+                        if(customerLinks.Count==0)throw;
+                        continue;
+                    }
+                    turns=customerTurns.Value;
+                    foreach(var (id,links) in customerLinks)
+                        if(turns.TryGetValue(id,out var corner))
+                            links.AddRange(corner.Where(e=>!links.Any(existing=>existing.Id==e.Id)));
+                }
+            }
+        }
+
+        string[] Walk((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends,bool requireClip,HashSet<string>? banned,bool explain)
         {
         var finish=ends.ToDictionary(h=>h.Holder.Id,h=>h.Holder.Position.Distance(b.Position)+h.Preference);
         var distance=new Dictionary<(string Id,bool Clip),double>();var previous=new Dictionary<(string Id,bool Clip),(string Id,bool Clip)>();var queue=new PriorityQueue<(string Id,bool Clip),double>();
@@ -352,7 +379,7 @@ public sealed class HolderGraph
         {
             if(cost!=distance[key] || cost>=best)continue;
             if((!requireClip||key.Clip)&&finish.TryGetValue(key.Id,out var tail)&&cost+tail<best){found=key;best=cost+tail;}
-            foreach(var e in edges[key.Id])
+            foreach(var e in Links(key.Id))
             {
                 if(!Permitted(e.Id)||banned?.Contains(e.Id)==true)continue;
                 var candidate=cost+e.Cost;var next=(e.Id,key.Clip||requireClip&&RegulatedClip(e.Id));
@@ -370,7 +397,7 @@ public sealed class HolderGraph
         while(frontier.TryDequeue(out var target))
         {
             if(distance.ContainsKey((target,false)))break; // physically connected but missed the required clip
-            foreach(var edge in edges[target])
+            foreach(var edge in Links(target))
             {
                 if(!seen.Add(edge.Id))continue;
                 var key=(edge.Id,distance.ContainsKey((edge.Id,true)));
@@ -385,7 +412,7 @@ public sealed class HolderGraph
             var entry=distance.Keys.Where(k=>regulatedClipSections.Contains(holders[k.Id].SectionId))
                 .OrderBy(k=>distance[k]).FirstOrDefault();
             if(entry.Id==null)entry=nearest;
-            var denied=edges[entry.Id].FirstOrDefault(edge=>RegulatedClip(edge.Id)&&!Permitted(edge.Id));
+            var denied=Links(entry.Id).FirstOrDefault(edge=>RegulatedClip(edge.Id)&&!Permitted(edge.Id));
             if(denied.Id!=null)throw Blocked(denied.Id,Progress(Trace(entry)));
             throw new RouteFailure($"No connected clip lane at {Location(entry.Id)}. Check the tray entry and exit or mark a complete route.",
                 new("clip",Progress(Trace(entry)),entry.Id));
