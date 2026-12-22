@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.3.4
+# RackTide CableFlow 3.4.0
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -56,6 +56,12 @@ Primary and Backup are routing roles: the planner keeps them on matching reserve
 Storage switches, storage boxes and inserted HBA cards appear with their physical ports. **SAN wiring** previews missing local links; **Disconnect SAN** removes reviewed box/HBA-to-storage-switch cables while retaining network uplinks and storage assignments. Aim at a SAN rack and press **Alt+F10** to connect missing SAN links or disconnect them when already fully wired. `RackTide.CableFlow.SanRackKey` accepts another key/modifier combination or `None`.
 
 The automatic SAN pattern uses exactly two local storage switches (upper fabric A, lower fabric B). It connects the rack's storage boxes from the lowest free port on each switch and its HBA cards from the highest free port. When switch ports are limited, it gives each unwired device one connection before allocating a second fabric link, keeps existing wires, and reports what remains unwired. Run **Disconnect SAN** to remove a reduced plan. The game uses its type-1 Fibre reel for FC, which the planner quotes separately from Ethernet. All automatic SAN links use **FC**, on the rack's right frame as viewed from the physical cable face. The inner/left column is **Primary** and the outer/right column is **Secondary**. Secondary retains the existing Backup routing role. FC presets are independent of optical Ethernet Fibre presets. Upgrade defaults copy the previous SAN colors. Automatic and manual SAN routes currently stay inside one rack. Rack copying supports different server/HBA counts and reuses the demonstrated SAN pattern.
+
+### Preview a route
+
+Open **Connections → Route** for a draft or **Review wiring → Edit route** for a planned connection. The colored line follows the planner's actual holders. The numbered lane buttons follow the cable from A to B. Select one to zoom to that section. **Fit** brings the full route back into view.
+
+In **Automatic between waypoints**, add, remove, reorder or undo points to recalculate the path. **Automatic route** clears the points. **Use route** keeps your choice for review. Closing the editor discards the edits. Only **Apply wiring** builds the reviewed cables.
 
 ### When a route fails
 

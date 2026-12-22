@@ -88,7 +88,14 @@ export async function captureCabling({page,go,shot}){
   await shot(28);
   await click('[data-route-request="0"]');
   await f.locator('#route-dialog[open] #route-stops li').first().waitFor();
+  const path=f.locator('#route-editor .route-preview polyline[stroke]');
+  assert.equal(await path.getAttribute('stroke'),'#FF00D4');
+  assert.equal(await path.evaluate(line=>line.points.numberOfItems),5);
+  assert.equal(await f.locator('#route-lanes [data-route-step]').count(),1);
   await shot(22);
+  await click('#route-undo');
+  await f.locator('#route-dialog[aria-busy="false"] #route-save:enabled').waitFor();
+  assert.equal(await path.evaluate(line=>line.points.numberOfItems),4);
   await click('#route-close');
   await click('[data-dismiss=plan-dialog]');
   await rack(5);
