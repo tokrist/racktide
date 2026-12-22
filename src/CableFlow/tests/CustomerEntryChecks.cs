@@ -1,0 +1,121 @@
+using RackAutoCableFix.Wiring;
+
+static class CustomerEntryChecks
+{
+    public static void Run(Action<bool, string> check)
+    {
+        // #53: six hooks over a wall panel face a separate tray across the aisle.
+        // There is no starter cable. The far end of the lane touches the rack guide.
+        var panel = new DeviceInfo("customer", "Panel", "customer", "Wall", null, new(0, 2.52, -.41));
+        var target = new DeviceInfo("switch", "Switch", "switch", "SW", "rack", new(2, 2.9, 2));
+        PortInfo Port(DeviceInfo d) => new(d.Id, d.Id, 0, Medium.UTP, -1, -1, 1, -1, d.Position);
+        var hooks = Enumerable.Range(0, 6).Select(i => new HolderInfo("wall" + i, null, "bar", new(i * .1, 3.12, 0)))
+            .Concat(new[] {
+                new HolderInfo("frame", null, "tray", new(.05, 3.18, 1.59), true),
+                new HolderInfo("in", null, "tray", new(0, 3.35, 2)),
+                new HolderInfo("mid", null, "tray", new(1, 3.35, 2)),
+                new HolderInfo("out", null, "tray", new(2, 3.35, 2)),
+                new HolderInfo("guide", "rack", "rack", new(2, 3.32, 2))
+            }).ToArray();
+        var world = new WorldInfo("Demo", new[] { new RackInfo("rack", "Rack", new(2, 0, 2)) },
+            new[] { panel, target }, new[] { Port(panel), Port(target) }, hooks,
+            new[] { new SectionInfo("bar", "Wall hooks", new(0, 3.12, 0), true),
+                new SectionInfo("tray", "Overhead", new(1, 3.35, 2), true) },
+            Array.Empty<EdgeInfo>(), Array.Empty<ExistingWire>(), Array.Empty<ModuleChoice>(), new() { [Medium.UTP] = 2 });
+        var request = new WireRequest(panel.Id, target.Id, Color: "#1450FF", Role: CableRole.Primary);
+        var open = new Dictionary<string, SectionRule>();
+        var graph = new HolderGraph(world, open);
+        var route = new[] { "wall0", "frame", "in", "mid", "out", "guide" };
+        var plan = Planner.Build(world, open, new[] { request }, graphFactory: () => graph);
+        check(plan.CanApply && plan.Wires.Single().Holders.SequenceEqual(route) && plan.Cost > 8,
+            "Customer UTP uses and prices the real wall bar, overhead frame, lane and rack guide without a starter cable (#53)");
+        var reverse = request with { A = target.Id, B = panel.Id };
+        check(Planner.Build(world, open, new[] { reverse }).Wires.Single().Holders.SequenceEqual(route.Reverse()),
+            "Switch-to-customer finds the same overhead entry in reverse");
+        var via = request with { Via = new[] { "mid" } };
+        check(Planner.Build(world, open, new[] { via }).Wires.Single().Holders.SequenceEqual(route),
+            "Automatic waypoints keep the wall entry and visit the marked clip once");
+        var manual = via with { ExactRoute = true };
+        check(Planner.Build(world, open, new[] { manual }).Wires.Single().Holders.SequenceEqual(manual.Via!),
+            "Exact routes do not acquire extra wall or overhead hooks");
+        var isp = world with { Devices = new[] { panel with { Kind = "internet" }, target } };
+        check(!Planner.Build(isp, open, new[] { request }, graphFactory: () => graph).CanApply,
+            "A cached customer entry never connects an Internet panel or unrelated traffic");
+        var lane = OverheadLanes.Build(world).Single(l => l.SectionId == "tray");
+        foreach (var (kind, rule) in new[] {
+            ("class", SectionRule.All with { Customer = false }),
+            ("medium", SectionRule.All with { Media = new[] { Medium.Fibre } }),
+            ("role", SectionRule.All with { Role = CableRole.Backup }) })
+        {
+            var rules = new Dictionary<string, SectionRule> { [lane.Id] = rule };
+            var denied = Planner.Build(world, rules, new[] { request });
+            check(!denied.CanApply && denied.Reviews!.Single().Problem is { Holder: "in" } problem &&
+                problem.Kind == kind && problem.Reached.Last() == "frame",
+                "The first forbidden lane after customer entry still reports its " + kind + " restriction");
+        }
+        WorldInfo Move(Func<V3, V3> move) => world with {
+            Holders = hooks.Select(h => h.SectionId == "bar" ? h : h with { Position = move(h.Position) }).ToArray()
+        };
+        foreach (var (reason, invalid) in new[] { ("behind the wall", Move(p => p with { Z = -p.Z })),
+            ("on another floor", Move(p => p with { Y = p.Y + 3 })), ("beyond reach", Move(p => p with { Z = p.Z + 2 })),
+            ("beside the panel", Move(p => p with { X = p.X + 2 })) })
+            check(Planner.Build(invalid, open, new[] { request }).Reviews!.Single().Problem?.Kind == "gap",
+                "The panel cannot bridge to a tray " + reason);
+        V3 Turn(V3 point) => new(-point.Z, point.Y, point.X);
+        var rotated = world with {
+            Holders = hooks.Reverse().Select(h => h with { Position = Turn(h.Position) }).ToArray(),
+            Ports = world.Ports.Select(p => p with { Position = Turn(p.Position) }).ToArray()
+        };
+        check(Planner.Build(rotated, open, new[] { request }).Wires.Single().Holders.SequenceEqual(route),
+            "Rotating the panel and shuffling capture order preserve the entry");
+
+        var known = world with { Edges = new[] { new EdgeInfo("wall1", "mid") } };
+        check(!Planner.Build(known, open, new[] { request }).Wires.Single().Holders.Contains("frame"),
+            "A proven customer route takes precedence over an inferred entry");
+        var nearer = world with {
+            Holders = hooks.Append(new HolderInfo("blocked", null, "near", new(0, 3.2, 1.4))).ToArray(),
+            Sections = world.Sections.Append(new SectionInfo("near", "First tray", new(0, 3.2, 1.4), true)).ToArray()
+        };
+        var deniedFirst = new Dictionary<string, SectionRule> { ["near"] = SectionRule.All with { Customer = false } };
+        check(!Planner.Build(nearer, deniedFirst, new[] { request }).CanApply,
+            "A blocked first tray cannot be skipped by reaching farther across the aisle");
+
+        // Two independent multi-lane pieces meet at a corner. The switch
+        // has never been cabled and its top guide sits just below the frame.
+        var turn = world with {
+            Sections = world.Sections.Append(new SectionInfo("bend", "Return", new(2.5, 3.35, 3), true)).ToArray(),
+            Holders = hooks.Where(h => h.RackId == null).Concat(new[] {
+                new HolderInfo("other-in", null, "tray", new(0, 3.35, 2.1)),
+                new HolderInfo("other-mid", null, "tray", new(1, 3.35, 2.1)),
+                new HolderInfo("other-out", null, "tray", new(2, 3.35, 2.1)),
+                new HolderInfo("corner", null, "bend", new(2.45, 3.35, 2.4)),
+                new HolderInfo("last", null, "bend", new(2.45, 3.35, 3.4)),
+                new HolderInfo("alt", null, "bend", new(2.55, 3.35, 2.4)),
+                new HolderInfo("alt-last", null, "bend", new(2.55, 3.35, 3.4)),
+                new HolderInfo("exit", null, "bend", new(2.65, 3.18, 3.4), true),
+                new HolderInfo("guide", "rack", "rack", new(2.8, 2.98, 3.4))
+            }).ToArray(),
+            Ports = new[] { Port(panel), Port(target) with { Position = new(2.8, 2.9, 3.4) } }
+        };
+        var turned = Planner.Build(turn, open, new[] { via });
+        check(turned.CanApply && turned.Wires.Single().Holders.SequenceEqual(
+            new[] { "wall0", "frame", "in", "mid", "out", "corner", "last", "exit", "guide" }),
+            "A waypoint before a facing overhead corner still reaches the empty switch rack's top guide");
+        var noCustomer = new Dictionary<string, SectionRule> { ["bend"] = SectionRule.All with { Customer = false } };
+        check(Planner.Build(turn, noCustomer, new[] { reverse }).Reviews!.Single().Problem?.Kind == "class",
+            "A reverse customer route obeys the switch-side overhead policy");
+        WorldInfo Bend(Func<V3, V3> move) => turn with {
+            Holders = turn.Holders.Select(h => h.SectionId is "bend" or "rack" ? h with { Position = move(h.Position) } : h).ToArray()
+        };
+        check(!Planner.Build(Bend(p => new(p.Z, p.Y, p.X)), open, new[] { request }).CanApply,
+            "Customer routes never join parallel trays at neighboring tips");
+        check(!Planner.Build(Bend(p => p with { X = p.X - 1 }), open, new[] { request }).CanApply,
+            "A perpendicular lane behind the tip does not form a corner");
+        check(!Planner.Build(Bend(p => p with { Y = p.Y + .25 }), open, new[] { request }).CanApply,
+            "Offset overhead levels cannot form a corner");
+        var tooLow = turn with { Holders = turn.Holders.Select(h => h.Id == "guide" ?
+            h with { Position = h.Position with { Y = 1.5 } } : h).ToArray() };
+        check(!Planner.Build(tooLow, open, new[] { request }).CanApply,
+            "Customer routing cannot descend to a distant rack guide");
+    }
+}

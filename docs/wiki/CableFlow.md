@@ -12,6 +12,8 @@ Select a rack on the workspace map, expand a device and choose **Choose port on 
 
 ## Choose the route
 
+For a **customer wall panel**, select the panel and switch ports in either order and choose **Review wiring**. Leave the waypoints empty to find the overhead automatically. No starter cable is needed when the panel bar faces a nearby tray and the run reaches the rack's top guide. If the route stops, choose **Show on map** to check the gap or the lane rule at the marker.
+
 Drag and zoom the map. Mark ordered holder waypoints for automatic routing, or use **Follow marked holders exactly** to supply the complete path.
 
 ![Map route editor with ordered waypoints](https://raw.githubusercontent.com/tokrist/racktide/main/assets/screenshots/cableflow/22-cableflow-route-editor.jpg)

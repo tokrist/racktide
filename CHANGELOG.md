@@ -1,5 +1,9 @@
 # Changelog
 
+## CableFlow 3.3.4
+
+- Fixed #53 for customer wall panels. Automatic routing can now reach the facing overhead, follow adjoining tray corners and descend to a switch rack's top guide without a starter cable. Both directions use the existing cable and lane rules.
+
 ## Console 1.2.4
 
 - **VLAN ports** uses the actual socket rows and spacing of switches, including modded devices. Select ports directly on the panel in the workspace or the device dialog. Ports with missing or overlapping anchors stay available in a separate list.

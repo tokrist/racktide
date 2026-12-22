@@ -518,6 +518,7 @@ static class WiringChecks
             Check(Planner.FromRack(sanTemplate,new("r1","r2",new()),bottomUp:true).Single(r=>r.A=="new-hba-2:0").B=="new-san:7","HBA template copies retain the selected server order");
         }
         RackPairChecks.Run(Check);
+        CustomerEntryChecks.Run(Check);
         Console.WriteLine($"{count} wiring planner checks passed.");
     }
 }

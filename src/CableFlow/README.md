@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.3.3
+# RackTide CableFlow 3.3.4
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -58,6 +58,8 @@ Storage switches, storage boxes and inserted HBA cards appear with their physica
 The automatic SAN pattern uses exactly two local storage switches (upper fabric A, lower fabric B). It connects the rack's storage boxes from the lowest free port on each switch and its HBA cards from the highest free port. When switch ports are limited, it gives each unwired device one connection before allocating a second fabric link, keeps existing wires, and reports what remains unwired. Run **Disconnect SAN** to remove a reduced plan. The game uses its type-1 Fibre reel for FC, which the planner quotes separately from Ethernet. All automatic SAN links use **FC**, on the rack's right frame as viewed from the physical cable face. The inner/left column is **Primary** and the outer/right column is **Secondary**. Secondary retains the existing Backup routing role. FC presets are independent of optical Ethernet Fibre presets. Upgrade defaults copy the previous SAN colors. Automatic and manual SAN routes currently stay inside one rack. Rack copying supports different server/HBA counts and reuses the demonstrated SAN pattern.
 
 ### When a route fails
+
+For a customer wall panel, choose the panel and switch ports in either order and review the connection. Automatic routing first tries the known path. If it finds a gap, it can connect the short bar above the panel to the first facing overhead up to 2 m ahead, follow adjoining right-angle tray ends and use a short drop to the top of an unwired switch rack. You can leave the waypoints empty. The plan includes the real hooks and cable length, and the same lane rules apply.
 
 In **Review wiring**, choose **Show on map**. Green follows the reachable part of the automatic path. An orange marker identifies a restriction. Check the named lane, cable type, Customer setting, Primary or Backup role and rack side. A red marker shows a missing entry or a break in the path. **Fit** shows the wider layout and **Focus issue** returns to the marker.
 
