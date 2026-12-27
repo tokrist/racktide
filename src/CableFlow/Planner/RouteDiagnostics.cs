@@ -31,8 +31,7 @@ public sealed partial class HolderGraph
         string? DeniedPolicy(string id)
         {
             if (permitted(id)) return null;
-            return laneByHolder.TryGetValue(id, out var lane) && rules.ContainsKey(lane)
-                ? lane : holders[id].SectionId;
+            return RuleKey(id) ?? holders[id].SectionId;
         }
 
         void Expand((string Id, bool Clip) key, (int Rules, int Turns, double Length) cost, Restriction first)

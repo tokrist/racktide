@@ -1,5 +1,10 @@
 # Changelog
 
+## CableFlow 3.5.0
+
+- Inspect numbered customer and rack hooks separately from clip lanes. Each hook can override the inherited cable media, traffic class and role ([#69](https://github.com/tokrist/racktide/issues/69)).
+- Automatic routes prefer aligned rack drops. Pin either endpoint in **Edit route** to choose a physical hook while leaving the rest of the route automatic.
+
 ## CableFlow 3.4.3
 
 - Customer cables can leave an explicitly allowed lane through its support frame to reach the switch rack. The piece's Non-customer default still applies to through traffic. Wide right-angle junctions no longer require a detour to the opposite tray ([#53](https://github.com/tokrist/racktide/issues/53#issuecomment-7969406295)).

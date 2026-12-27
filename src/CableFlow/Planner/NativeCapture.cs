@@ -283,7 +283,16 @@ internal sealed class NativeWorld
         if(rackScope!=null)World=ServerRack.Scope(World,rackScope);
         // Loaded polyline projection is pure geometry work. Keep it off the
         // frame thread; native capture above only copies values.
-        var captured=World;var recovery=Task.Run(()=>{var recovered=TraceRecovery.Recover(captured,traces);var full=recovered with{Lanes=OverheadLanes.Build(recovered)};return (full,full.Fingerprint(),full.Sections.Select(s=>s.Id).Concat(full.Lanes!.Select(l=>l.Id)).ToHashSet());});
+        var captured=World;var recovery=Task.Run(()=>{
+            var recovered=TraceRecovery.Recover(captured,traces);
+            var lanes=OverheadLanes.Build(recovered);
+            var hooks=HookLayout.Build(recovered,lanes);
+            var full=recovered with{Lanes=lanes,Hooks=hooks};
+            var keys=full.Sections.Where(s=>s.Overhead).Select(s=>s.Id).Concat(lanes.Select(l=>l.Id))
+                  .Concat(hooks.BarHolders)
+                .Concat(full.Holders.Where(h=>h.RackId==null&&h.Connector).Select(h=>h.Id)).ToHashSet();
+            return (full,full.Fingerprint(),keys);
+        });
         while(!recovery.IsCompleted)yield return 1;
         (World,Hash,RuleIds)=recovery.GetAwaiter().GetResult();CaptureMilliseconds=clock.ElapsedMilliseconds;
         if(TopologyChanged())throw new InvalidOperationException("The network changed while reading it. Capture again after loading finishes.");

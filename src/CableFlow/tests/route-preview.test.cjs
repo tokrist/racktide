@@ -79,9 +79,9 @@ test('The route editor targets the effective rule and clears it on a new preview
     renderStops=renderLaneList=renderRoute=()=>{};
     routeEdit={holders:new Map([['clip',{position:{x:1,y:3,z:2}}]])};
     showRoutePreview;
-  `,{$,guard:fn=>fn,openRestriction:(...args)=>edits.push(args)});
+  `,{$,guard:fn=>fn,describeRestriction:(_,error)=>error,openRestriction:(...args)=>edits.push(args)});
   const button=$('#route-rule');
-  for(const ruleId of ['lane-id','piece-id']){
+  for(const ruleId of ['lane-id','piece-id','hook-id']){
     show({problem:{kind:'class',holder:'clip',ruleId,reached:[]}});
     assert.equal(button.hidden,false);
     button.click();
@@ -91,4 +91,19 @@ test('The route editor targets the effective rule and clears it on a new preview
   assert.equal(button.hidden,true);
   show({},true);
   assert.equal(button.hidden,true);
+});
+
+test('Preview submits both end pins, clears one independently and excludes both in exact mode',()=>{
+  const q=editor();
+  Object.assign(q.edit,{startHook:'first',endHook:'last',via:['middle']});
+  q.redraw();q.runTimer();
+  const wires=()=>q.calls.at(-1).body.wire;
+  assert.equal(wires().startHook,'first');
+  assert.equal(wires().endHook,'last');
+  q.edit.startHook=null;q.redraw();q.runTimer();
+  assert.equal(wires().startHook,null);
+  assert.equal(wires().endHook,'last');
+  q.element.value='exact';q.redraw();q.runTimer();
+  assert.equal(wires().endHook,null);
+  assert.deepEqual([...wires().via],['middle']);
 });

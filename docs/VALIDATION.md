@@ -1,5 +1,13 @@
 # Compatibility and validation
 
+## CableFlow 3.5.0
+
+The [hook selection change](https://github.com/tokrist/racktide/issues/69) passed 318 planner checks and a native build against Data Center 1.2.1 with MelonLoader 0.7.3. The separate legacy RackAutoCable signature check was skipped because the original DLL was absent.
+
+The headless game test used an isolated copy of the reporter's [earlier save and 77 rules](https://github.com/tokrist/racktide/issues/53#issuecomment-7969406295). The later layout shown in #69 was available only as screenshots. The test applied two customer-to-switch routes, one automatic and one with a pinned hook. After saving, quitting and reloading, both retained their 20 planned anchors and became active when the two switches were powered on. The 556 existing cables retained their endpoints, paths, media, speeds and colors.
+
+The Console test set a temporary FC-only rule on a customer hook. A pinned UTP preview identified that hook as the blocker. Automatic routing found another hook. The override survived a page reload and clearing it restored the original rules file byte for byte. Cross-aisle routing was tested in the planner only. The save lacked a free compatible port pair for that live case.
+
 ## CableFlow 3.3.1
 
 The local suite passes 550 checks and builds without warnings or errors against Data Center 1.2.1 / Unity 6000.6.10f1 with the MelonLoader 0.7.3 compatibility build. The new planner cases cover multiple boxes, occupied ports, constrained fabrics and a repeated shortcut on a reduced rack plan.

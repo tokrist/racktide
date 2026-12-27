@@ -37,10 +37,9 @@ public sealed partial class HolderGraph
 
     // The short bar above a customer panel faces the first overhead across
     // the aisle. It is a separate piece, even in a fully built room (#53).
-    Dictionary<string, List<(string Id, double Cost)>> CustomerLinks(
-        PortInfo a, DeviceInfo da, HolderInfo start, PortInfo b, DeviceInfo db, HolderInfo end, Func<string, bool> permitted)
+    void CustomerLinks(PortInfo a, DeviceInfo da, HolderInfo start, PortInfo b, DeviceInfo db, HolderInfo end,
+        Func<string, bool> permitted, Dictionary<string, List<(string Id, double Cost)>> links)
     {
-        var links = new Dictionary<string, List<(string Id, double Cost)>>();
         Entry(a, da, start);
         Entry(b, db, end);
         if (links.Count > 0)
@@ -48,13 +47,12 @@ public sealed partial class HolderGraph
             RackExit(a, da);
             RackExit(b, db);
         }
-        return links;
 
         void RackExit(PortInfo port, DeviceInfo device)
         {
             // A new switch rack may have no demonstrated descent yet. Only
             // accept a short drop from the overhead frame to its top guide.
-            if (device.Kind != "switch" || device.RackId == null) return;
+            if (device.Kind != "switch" || device.RackId == null || this.hooks.Racks.ContainsKey(device.RackId)) return;
             var hooks = rackHooks[device.RackId].ToArray();
             if (hooks.Length == 0 || hooks.Any(h => edges[h.Id].Any(e => holders[e.Id].RackId == null))) return;
             var top = hooks.Max(h => h.Position.Y);
@@ -112,7 +110,7 @@ public sealed partial class HolderGraph
     {
         var support = holders[frame];
         var hook = holders[guide];
-        if (!support.Connector || support.RackId != null || hook.RackId != rack ||
+        if (!support.Connector || rules.ContainsKey(frame) || support.RackId != null || hook.RackId != rack ||
             top - hook.Position.Y >= .02 || support.Position.Y <= hook.Position.Y ||
             support.Position.Distance(hook.Position) > .75 ||
             holders[clip].SectionId != support.SectionId || holders[clip].Connector ||

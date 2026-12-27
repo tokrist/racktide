@@ -32,7 +32,7 @@ public sealed record EdgeInfo(string A, string B);
 public sealed record ExistingWire(int Id, string A, string B, Medium Medium, string Color, double Speed, string[] Holders, bool Direct = false);
 public sealed record ModuleChoice(int Id, int Family, Medium Medium, double Speed, double Price);
 public sealed record WorldInfo(string Scene, RackInfo[] Racks, DeviceInfo[] Devices, PortInfo[] Ports, HolderInfo[] Holders,
-    SectionInfo[] Sections, EdgeInfo[] Edges, ExistingWire[] Wires, ModuleChoice[] Modules, Dictionary<Medium,double> CablePrices,LaneInfo[]? Lanes=null,bool Designer=false)
+    SectionInfo[] Sections, EdgeInfo[] Edges, ExistingWire[] Wires, ModuleChoice[] Modules, Dictionary<Medium,double> CablePrices,LaneInfo[]? Lanes=null,bool Designer=false,HookLayout? Hooks=null)
 {
     public string Fingerprint() => Hash(JsonSerializer.Serialize(this));
     public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -80,7 +80,8 @@ public sealed record SectionRule(Medium[] Media, bool Customer, bool Internal,Ca
     public static SectionRule All => new(Enum.GetValues<Medium>(),true,true);
     public bool Allows(Medium medium,bool customer,CableRole role=CableRole.Any) => Media.Contains(medium) && (customer ? Customer : Internal) && (Role==CableRole.Any||Role==role);
 }
-public sealed record WireRequest(string A, string B, int? ReferenceCable = null, string? Color = null, string[]? Via = null, Medium? Medium = null,bool ExactRoute=false,CableRole? Role=null);
+public sealed record WireRequest(string A, string B, int? ReferenceCable = null, string? Color = null, string[]? Via = null, Medium? Medium = null,bool ExactRoute=false,CableRole? Role=null,
+    string? StartHook=null,string? EndHook=null);
 public sealed record TemplateRequest(string ReferenceRack, string TargetRack, Dictionary<string,string> PeerOverrides);
 public sealed record InsertModule(string PortId, int Type, double Price);
 public sealed record PlannedWire(string A, string B, string Color, Medium Medium, bool Customer, string[] Holders,

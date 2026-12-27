@@ -32,6 +32,7 @@ public sealed partial class HolderGraph
     readonly Dictionary<string,LaneInfo[]> sectionLanes;
     readonly Dictionary<string,string> laneByHolder;
     readonly LaneInfo[] lanes;
+    readonly HookLayout hooks;
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,(int Cross,double Center)> sectionSides=new();
     readonly HashSet<string> regulatedClipSections;
     readonly System.Collections.Concurrent.ConcurrentDictionary<(string,CableRole),HashSet<string>> serverGuides=new();
@@ -43,6 +44,7 @@ public sealed partial class HolderGraph
         rackHooks=holders.Values.Where(h=>h.RackId!=null).ToLookup(h=>h.RackId!);
         traceIndex=new(holders.Values.ToArray(),.02);sections=world.Sections.ToDictionary(s=>s.Id);
         lanes=rackOnly?Array.Empty<LaneInfo>():world.Lanes??OverheadLanes.Build(world);
+        hooks=rackOnly?new(new(),new(),Array.Empty<string>()):world.Hooks??HookLayout.Build(world,lanes);
         sectionLanes=lanes.GroupBy(l=>l.SectionId).ToDictionary(g=>g.Key,g=>g.ToArray());
         regulatedClipSections=lanes.Where(l=>rules.ContainsKey(l.Id)).Select(l=>l.SectionId).ToHashSet();
         laneByHolder=lanes.SelectMany(l=>l.Holders.Select(h=>(Holder:h,Lane:l.Id))).ToDictionary(x=>x.Holder,x=>x.Lane);
@@ -175,16 +177,24 @@ public sealed partial class HolderGraph
         var rack=endpoints.MinBy(p=>p.X*p.X+p.Z*p.Z)!;var rackSide=At(rack,frame.Cross)-frame.Center;
         return Math.Abs(rackSide)<.025||side*rackSide>0;
     }
-    bool Allowed(string id,Medium medium,bool customer,CableRole role)
+    string? RuleKey(string id)
     {
-        if(laneByHolder.TryGetValue(id,out var lane)&&rules.TryGetValue(lane,out var specific))return specific.Allows(medium,customer,role);
-        return !rules.TryGetValue(holders[id].SectionId,out var policy)||policy.Allows(medium,customer,role);
+        if(holders[id].RackId==null&&rules.ContainsKey(id))return id;
+        if(laneByHolder.TryGetValue(id,out var lane)&&rules.ContainsKey(lane))return lane;
+        var section=holders[id].SectionId;
+        return rules.ContainsKey(section)?section:null;
     }
+    bool Allowed(string id,Medium medium,bool customer,CableRole role)=>
+        RuleKey(id) is not { } key||rules[key].Allows(medium,customer,role);
     bool FrameBypass(string a,string b)=>holders[a].Connector&&holders[b].Connector&&
         holders[a].SectionId==holders[b].SectionId&&regulatedClipSections.Contains(holders[a].SectionId);
     public static bool IsSan(DeviceInfo d)=>d.Kind is "storagebox" or "storageswitch" or "hba";
-    public string[] Find(PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,Medium medium,bool customer,ExistingWire? reference,string[]? via=null,bool exact=false,CableRole role=CableRole.Any)
+    public string[] Find(PortInfo a,PortInfo b,DeviceInfo da,DeviceInfo db,Medium medium,bool customer,ExistingWire? reference,string[]? via=null,bool exact=false,CableRole role=CableRole.Any,
+        string? startHook=null,string? endHook=null)
     {
+        var pinned=startHook!=null||endHook!=null;
+        if(pinned&&(exact||IsSan(da)||IsSan(db)||da.RackId!=null&&da.RackId==db.RackId))
+            throw new ArgumentException("Endpoint hooks require automatic routing between separate racks or panels.");
         HashSet<string>? guide=null;
         if(!exact&&(via==null||via.Length==0)&&da.RackId!=null&&da.RackId==db.RackId&&role!=CableRole.Any&&
             (da.Kind=="server"&&db.Kind=="switch"||db.Kind=="server"&&da.Kind=="switch"))
@@ -214,30 +224,33 @@ public sealed partial class HolderGraph
         RouteFailure Blocked(string id,string[] reached,bool more=false)
         {
             var lane=laneByHolder.GetValueOrDefault(id);
-            var rule=(lane==null?null:rules.GetValueOrDefault(lane))??rules.GetValueOrDefault(holders[id].SectionId);
+            var ruleId=RuleKey(id);
+            var rule=ruleId==null?null:rules[ruleId];
             var reasons=new List<(string Kind,string Text)>();
             if(rule!=null&&!rule.Media.Contains(medium))reasons.Add(("medium",$"{medium} is not allowed"));
             if(rule!=null&&!(customer?rule.Customer:rule.Internal))reasons.Add(("class",customer?"Customer wall leads are not allowed":"Only customer wall leads are allowed"));
             if(rule!=null&&rule.Role!=CableRole.Any&&rule.Role!=role)reasons.Add(("role",$"Reserved for {rule.Role} cables"));
             if(lane!=null&&otherSide.Contains(lane))reasons.Add(("side","Reserved for racks on the other side"));
             if(!OnGuide(id))reasons.Add(("guide","Outside the required rack guide"));
-            var source=lane!=null&&rules.ContainsKey(lane)?"Lane rule":reasons[0].Kind=="guide"?"Rack guide":"Section rule";
+            if(reasons[0].Kind=="side"&&lane!=null)ruleId=rules.ContainsKey(lane)?lane:holders[id].SectionId;
+            var source=ruleId==id?"Hook rule":lane!=null&&ruleId==lane?"Lane rule":reasons[0].Kind=="guide"?"Rack guide":"Section rule";
             var why=string.Join(". ",reasons.Select(r=>r.Text));
-            var hint=more?"Further rules also block this path.":"Choose a compatible lane or review its rule.";
-            var ruleId=rule==null||reasons[0].Kind=="guide"?null:lane!=null&&rules.ContainsKey(lane)?lane:holders[id].SectionId;
+            var hint=more?"Further rules also block this path.":ruleId==id?"Choose another hook or review its rule.":"Choose a compatible lane or review its rule.";
+            if(reasons[0].Kind=="guide")ruleId=null;
             return new($"{Location(id)}. {source} · {why}. {hint}",new(reasons[0].Kind,reached,id,RuleId:ruleId));
         }
         via??=Array.Empty<string>();
         // A proven rack-only path does not use a nearby overhead tray. Translate
         // accepts only guides on the two matching racks. Keep the actual anchor
         // and segment checks below, including forbidden crossings.
-        if(!exact && via.Length==0 && reference!=null && da.RackId!=db.RackId &&
+        if(!pinned && !exact && via.Length==0 && reference!=null && da.RackId!=db.RackId &&
             RackPairs.Translate(world,reference,a,b,da,db,holders,rackHooks) is { } copied)
         {
             via=copied;
             exact=true;
         }
         if(via.Length>64||via.Distinct().Count()!=via.Length)throw new ArgumentException("Choose at most 64 distinct route waypoints.");
+        if(pinned&&via.Any(id=>id==startHook||id==endHook))throw new ArgumentException("Remove the endpoint hook from intermediate waypoints.");
         foreach(var id in via)
         {
             if(!holders.ContainsKey(id))throw new ArgumentException("A selected route waypoint no longer exists.");
@@ -269,6 +282,22 @@ public sealed partial class HolderGraph
         if(via.Length==0&&DirectWithinRack(world,a,b,da,db,reference))return Array.Empty<string>();
         (HolderInfo Holder,double Preference)[] Ends(PortInfo port,DeviceInfo device,bool start)
         {
+            var pin=start?startHook:endHook;
+            if(pin!=null)
+            {
+                var panel=device.RackId==null;
+                var valid=panel?hooks.Panels.TryGetValue(device.Id,out var barIds)&&barIds.Contains(pin):
+                    hooks.Racks.TryGetValue(device.RackId!,out var drops)&&drops.Any(d=>d.Frame==pin);
+                if(!valid||!holders.TryGetValue(pin,out var hook))
+                    throw new ArgumentException($"The selected {(start?"start":"end")} hook is not above {device.Name}. Choose another hook.");
+                if(!Permitted(pin)&&(panel||rules.ContainsKey(pin)))throw Blocked(pin,Array.Empty<string>());
+                if(panel)
+                {
+                    if(hook.Position.Distance(port.Position)>1.5||WallNormal(port,hook)==null)
+                        throw new ArgumentException("The selected hook is outside the panel entry.");
+                    return new[]{(hook,0d)};
+                }
+            }
             V3 preferred=port.Position;var directOverhead=false;var directSpan=0d;
             if(reference?.Holders.Length>0)
             {
@@ -285,7 +314,7 @@ public sealed partial class HolderGraph
                         port.Position.Y+old.Position.Y-oldPort.Position.Y,
                         port.Position.Z-dx*Math.Sin(angle)+dz*Math.Cos(angle));
                     directSpan=old.Position.Distance(oldPort.Position);
-                    directOverhead=old.RackId==null&&oldDevice.RackId!=null&&directSpan<=1.5;
+                    directOverhead=pin==null&&old.RackId==null&&oldDevice.RackId!=null&&directSpan<=1.5;
                 }
             }
             // A top-of-rack port can demonstrably enter the overhead directly,
@@ -299,14 +328,21 @@ public sealed partial class HolderGraph
             if(device.Kind=="customer"&&device.RackId==null&&
                 pool.MinBy(h=>h.Position.Distance(port.Position)) is { } bar&&WallNormal(port,bar)!=null)
                 pool=pool.Where(h=>h.SectionId==bar.SectionId).ToArray();
-            var eligible=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).Take(4).ToArray();
+            var eligible=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).ThenBy(h=>h.Id,StringComparer.Ordinal)
+                .Take(device.Kind=="customer"?pool.Length:4).ToArray();
             if(eligible.Length==0)
             {
                 if(pool.Length>0)throw Blocked(pool.MinBy(h=>h.Position.Distance(preferred))!.Id,Array.Empty<string>());
                 var reason=device.RackId==null?"No overhead holder within 1.5 m":"No rack guide or matching reference entry";
                 throw new RouteFailure($"{device.Name} · port {port.Index+1}. {reason}. Mark the complete route or add a holder.",new("endpoint",Array.Empty<string>(),Port:port.Id));
             }
-            return eligible.Select(h=>(h,h.Position.Distance(preferred)*10)).ToArray();
+            // The final segment already includes the distance to the port.
+            // At the top switch, a second preference for the adjoining guide
+            // would add a sideways jog after an otherwise straight descent.
+            var topSwitch=reference==null&&device.Kind=="switch"&&device.RackId!=null&&
+                da.RackId!=db.RackId&&hooks.Racks.TryGetValue(device.RackId,out var options)&&options.Length>0&&
+                Math.Abs(port.Position.Y-holders[options[0].Guide].Position.Y)<.25;
+            return eligible.Select(h=>(h,topSwitch?0:h.Position.Distance(preferred)*10)).ToArray();
         }
         var starts=Ends(a,da,true); var ends=Ends(b,db,false);
         var switchRack=(customer,da.Kind,da.RackId,db.Kind,db.RackId) switch
@@ -318,9 +354,15 @@ public sealed partial class HolderGraph
         var rackTop=switchRack==null?0:rackHooks[switchRack].Select(h=>h.Position.Y).DefaultIfEmpty().Max();
         // The graph is shared between previews. Keep inferred customer links
         // local to this cable, and prefer a route already known to work.
-        Dictionary<string,List<(string Id,double Cost)>>? customerLinks=null;
+        var localLinks=new Dictionary<string,List<(string Id,double Cost)>>();
+        if(da.RackId!=db.RackId&&!IsSan(da)&&!IsSan(db))
+        {
+            EndpointLinks(da,startHook,localLinks);
+            EndpointLinks(db,endHook,localLinks);
+        }
+        bool triedEntry=false;
         Dictionary<string,List<(string Id,double Cost)>>? turns=null;
-        List<(string Id,double Cost)> Links(string id)=>customerLinks?.GetValueOrDefault(id)??turns?.GetValueOrDefault(id)??edges[id];
+        List<(string Id,double Cost)> Links(string id)=>localLinks.GetValueOrDefault(id)??turns?.GetValueOrDefault(id)??edges[id];
         var from=starts;
         foreach(var id in via)
         {
@@ -343,7 +385,15 @@ public sealed partial class HolderGraph
         // the same entry anchor. Build two disjoint legs instead of laying a
         // loop merely to satisfy the clip requirement.
         if(requireClip&&final.Distinct().Count()!=final.Length)final=SimpleClipRoute(from,ends);
-        route.AddRange(route.Count==0?final:final.Skip(1));return route.ToArray();
+        route.AddRange(route.Count==0?final:final.Skip(1));
+        if(pinned)
+        {
+            var first=route.FirstOrDefault(id=>holders[id].RackId==null);
+            var last=route.LastOrDefault(id=>holders[id].RackId==null);
+            if(startHook!=null&&first!=startHook||endHook!=null&&last!=endHook||route.Distinct().Count()!=route.Count)
+                throw new ArgumentException("The selected endpoint hooks cannot be joined without doubling back. Choose another hook or waypoint.");
+        }
+        return route.ToArray();
 
         string[] SimpleClipRoute((HolderInfo Holder,double Preference)[] starts,(HolderInfo Holder,double Preference)[] ends)
         {
@@ -371,16 +421,17 @@ public sealed partial class HolderGraph
             // A proven Primary lead can connect the physical graph while the
             // Backup row still needs its own entry or corner. Exhaust retries
             // before running diagnostics, including when no entry was inferred.
-            if(customer && turns==null && explain && customerLinks==null)
+            if(customer && turns==null && explain && !triedEntry)
             {
                 if(Walk(fromHooks,toHooks,requireClip,banned,false) is { } known)return known;
-                customerLinks=CustomerLinks(a,da,starts[0].Holder,b,db,ends[0].Holder,Permitted);
+                triedEntry=true;
+                CustomerLinks(a,da,starts[0].Holder,b,db,ends[0].Holder,Permitted,localLinks);
             }
-            if(turns==null && explain && customerLinks?.Count>0)
+            if(triedEntry && turns==null && explain && localLinks.Count>0)
             {
                 if(Walk(fromHooks,toHooks,requireClip,banned,false) is { } entry)return entry;
                 turns=customerTurns.Value;
-                foreach(var (id,links) in customerLinks)
+                foreach(var (id,links) in localLinks)
                     if(turns.TryGetValue(id,out var corner))
                         links.AddRange(corner.Where(e=>!links.Any(existing=>existing.Id==e.Id)));
             }

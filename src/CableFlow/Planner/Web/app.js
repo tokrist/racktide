@@ -52,6 +52,13 @@ function draftWire(request){
 function renderDraft(){
   $('#draft').innerHTML=draft.map((w,i)=>`<p>${esc(portName(w.a))} ↔ ${esc(portName(w.b))} <button type="button" data-route-draft="${i}">${w.via?.length?`${w.via.length} waypoints`:'Choose route'}</button> <button type="button" data-remove="${i}" aria-label="Remove connection ${i+1}">×</button></p>`).join('');$('#preview-draft').hidden=draft.length===0;window.CableFlowWorkspace?.refresh();
 }
+function describeRestriction(problem,error){
+  if(problem?.ruleId&&problem.ruleId===problem.holder){
+    const hook=CableFlowHooks.get(world,problem.holder);
+    if(hook)return hook.name+' · '+error;
+  }
+  return error;
+}
 function renderPlan(){
   const p=state.plan;if(!p&&state.busy){window.CableFlowWorkspace?.showPlan();return;}$('#plan').hidden=!p;if(!p){drawMap($('#route-map'),false);window.CableFlowWorkspace?.showPlan();return;}
   $('#plan-summary').textContent=`${p.wires.length} cables · ${p.skipped.length} existing connections skipped`+(p.capacityNote?` · ${p.capacityNote}`:'');
@@ -60,7 +67,7 @@ function renderPlan(){
   $('#plan-errors').textContent=p.errors.length?`${p.errors.length} connection${p.errors.length===1?' needs':'s need'} changes. Review the cable, route or blocking rule below.`:'';
   $('#plan-rows').innerHTML=rows.map(({request:r,index:i,wire:w,error,problem})=>{
     const style=w||CableFlowReview.effective(world,r),customer=w?.customer||[r.a,r.b].some(id=>nodes().get(ports().get(id)?.deviceId)?.kind==='customer');
-    return `<tr data-review-request="${i}" class="${error?'review-invalid':''}"><td>${esc(portName(r.a))}</td><td>${esc(portName(r.b))}</td><td><span class="swatch" data-color="${esc(style.color)}"></span>${esc(style.color)}</td><td>${esc(style.medium||'—')}</td><td>${customer?'Customer':'Non-customer'}</td><td>${esc(style.role==='Any'?'Shared':style.role||'Shared')}</td><td>${w?w.length.toFixed(2)+' m':'—'}</td><td>${w?(w.speed*5).toLocaleString()+' Gbps':'—'}</td><td>${w?w.modules.length:'—'}</td><td><button data-route-request="${i}" ${state.busy?'disabled':''}>${r.via?.length?`${r.via.length} waypoints`:'Edit route'}</button></td><td><button data-edit-request="${i}" aria-label="Change cable for connection ${i+1}" ${state.busy?'disabled':''}>Edit cable</button></td><td><button class="remove-connection" data-remove-request="${i}" aria-label="Remove connection ${i+1}" title="Remove connection" ${state.busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></td></tr>${error?`<tr class="review-error"><td colspan="12"><div class="route-rejection"><span>${esc(error)}</span>${problem?`<button data-route-request="${i}" data-diagnose ${state.busy?'disabled':''}>Show on map</button>${problem.ruleId?`<button data-edit-rule="${esc(problem.ruleId)}" data-blocked-holder="${esc(problem.holder)}" ${state.busy?'disabled':''}>Edit rule</button>`:''}`:''}</div></td></tr>`:''}`;
+    return `<tr data-review-request="${i}" class="${error?'review-invalid':''}"><td>${esc(portName(r.a))}</td><td>${esc(portName(r.b))}</td><td><span class="swatch" data-color="${esc(style.color)}"></span>${esc(style.color)}</td><td>${esc(style.medium||'—')}</td><td>${customer?'Customer':'Non-customer'}</td><td>${esc(style.role==='Any'?'Shared':style.role||'Shared')}</td><td>${w?w.length.toFixed(2)+' m':'—'}</td><td>${w?(w.speed*5).toLocaleString()+' Gbps':'—'}</td><td>${w?w.modules.length:'—'}</td><td><button data-route-request="${i}" ${state.busy?'disabled':''}>${r.via?.length?`${r.via.length} waypoints`:'Edit route'}</button></td><td><button data-edit-request="${i}" aria-label="Change cable for connection ${i+1}" ${state.busy?'disabled':''}>Edit cable</button></td><td><button class="remove-connection" data-remove-request="${i}" aria-label="Remove connection ${i+1}" title="Remove connection" ${state.busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></td></tr>${error?`<tr class="review-error"><td colspan="12"><div class="route-rejection"><span>${esc(describeRestriction(problem,error))}</span>${problem?`<button data-route-request="${i}" data-diagnose ${state.busy?'disabled':''}>Show on map</button>${problem.ruleId?`<button data-edit-rule="${esc(problem.ruleId)}" data-blocked-holder="${esc(problem.holder)}" ${state.busy?'disabled':''}>Edit rule</button>`:''}`:''}</div></td></tr>`:''}`;
   }).join('');
   // CSSOM assignment keeps colors out of inline markup and only accepts a
   // six-digit color validated by the planner.
@@ -75,11 +82,51 @@ function renderOverhead(){
 }
 function readRule(f){return {media:[...f.querySelectorAll('[name=media]:checked')].map(e=>e.value),customer:f.trafficClass.value!=='other',internal:f.trafficClass.value!=='customer',role:f.laneRole.value,sameSide:!!f.elements.sameSide?.checked};}
 function ruleFields(r,laneId){return `<div class="check-row">${['UTP','Fibre','QFibre','FC'].map(m=>`<label><input type="checkbox" name="media" value="${m}" ${r.media.includes(m)?'checked':''}>${m}</label>`).join('')}</div><div class="cable-class" role="group" aria-label="Cable category">${[['all','All cables',r.customer&&r.internal],['customer','Customer',r.customer&&!r.internal],['other','Non-customer',!r.customer]].map(([value,label,checked])=>`<label><input type="radio" name="trafficClass" value="${value}" ${checked?'checked':''}>${label}</label>`).join('')}</div><div class="cable-class" role="group" aria-label="Lane role">${[['Any','Shared'],['Primary','Primary'],['Backup','Backup']].map(([value,label])=>`<label><input type="radio" name="laneRole" value="${value}" ${(r.role||'Any')===value?'checked':''}>${label}</label>`).join('')}</div>${laneId?`<label class="lane-side"><input type="checkbox" name="sameSide" ${r.sameSide?'checked':''}>Racks on this side only</label>`:''}`;}
-function selectSection(id,laneId=''){const changed=selectedSection!==id||selectedLane!==laneId;selectedSection=id;selectedLane=laneId;const s=world.sections.find(s=>s.id===id);if(!s)return;const r=state.rules?.[laneId]||state.rules?.[id]||{media:['UTP','Fibre','QFibre','FC'],customer:true,internal:true};
-  $('#section-title').textContent=`${s.name} · X ${s.position.x.toFixed(2)} / Z ${s.position.z.toFixed(2)}`;
+let hookView=false;
+function selectSection(id,laneId='',layer=''){
+  const piece=world.sections.find(s=>s.id===id);
+  if(!piece)return;
+  const changed=selectedSection!==id,previous=hookView;
+  const {items,banks}=CableFlowHooks.layout(world,id),hook=items.get(laneId);
   const lanes=(world.lanes||[]).filter(l=>l.sectionId===id).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  $('#section-editor').innerHTML=`<div class="lane-choices"><button type="button" data-lane-default="true" aria-pressed="${!laneId}">Piece default</button>${lanes.map(l=>`<button type="button" data-lane="${esc(l.id)}" aria-pressed="${l.id===laneId}">${esc(l.name)}</button>`).join('')}</div><form id="rule-form"><p class="muted">${laneId?esc(lanes.find(l=>l.id===laneId)?.name)+' · '+(state.rules?.[laneId]?'Custom rule':'Inherits piece default'):'Default for lanes without their own rule'}. Applies to new plans.</p>${ruleFields(r,laneId)}<button type="submit">Save ${laneId?'lane':'piece'} rule</button>${laneId?'<button type="button" id="lane-inherit">Use piece default</button>':''}</form>`;renderOverhead();if(changed)window.CableFlowOverhead?.focus(id);
+  const lane=lanes.find(l=>l.id===laneId);
+  const height=$('#overhead-height').value;
+  const inLayer=banks.some(bank=>Math.abs(bank[0].position.y-Number(height))<=.08);
+  hookView=!!items.size&&(hook?true:lane?false:layer?layer==='hooks':
+    changed?inLayer||lanes.length<2||height==='all':previous);
+  selectedSection=id;selectedLane=laneId;
+  const inherited=hook?.lane&&state.rules?.[hook.lane.id]?hook.lane.name:'piece default';
+  const r=(hook?CableFlowHooks.rule(hook,state.rules):state.rules?.[laneId]||state.rules?.[id])||
+    {media:['UTP','Fibre','QFibre','FC'],customer:true,internal:true};
+  $('#section-title').textContent=piece.name+' · X '+piece.position.x.toFixed(2)+' / Z '+piece.position.z.toFixed(2);
+  const tabs=items.size&&lanes.length?
+    '<div class="hook-tabs"><button data-plane="hooks" aria-pressed="'+hookView+'">Hooks · '+items.size+'</button>'+
+    '<button data-plane="lanes" aria-pressed="'+!hookView+'">Lanes · '+lanes.length+'</button></div>':'';
+  const defaults='<button type="button" data-lane-default="true" aria-pressed="'+!laneId+'">Piece default</button>';
+  const nav=hookView&&banks.some(bank=>bank.length>7)?
+    '<button data-scroll-bank="-1" aria-label="Previous hooks">←</button><button data-scroll-bank="1" aria-label="Next hooks">→</button>':'';
+  const choices=hookView?banks.map(bank=>'<div class="hook-bank">'+bank.map(h=>
+    '<button data-hook-rule="'+esc(h.id)+'" aria-label="Select '+items.get(h.id).name+'" aria-pressed="'+(laneId===h.id)+
+    '" class="'+(state.rules?.[h.id]?'has-rule':'')+'">'+items.get(h.id).label+'</button>').join('')+'</div>').join(''):
+    lanes.map(l=>'<button type="button" data-lane="'+esc(l.id)+'" aria-pressed="'+(l.id===laneId)+'">'+esc(l.name)+'</button>').join('');
+  const info=laneId?esc((hook||lane)?.name)+' · '+(state.rules?.[laneId]?'Custom rule':'Inherits '+esc(inherited)):
+    hookView?'Select a numbered hook to override its inherited rule.':'Default for lanes without their own rule.';
+  $('#section-editor').innerHTML=tabs+'<div class="lane-choices">'+defaults+nav+choices+'</div>'+
+    '<form id="rule-form"><p class="muted">'+info+'</p>'+ruleFields(r,lane?.id)+
+    '<button type="submit">Save '+(hook?'hook':lane?'lane':'piece')+' rule</button>'+
+    (laneId&&state.rules?.[laneId]?'<button type="button" id="lane-inherit">'+(hook?'Inherit rule':'Use piece default')+'</button>':'')+'</form>';
+  renderOverhead();
+  if(changed||previous!==hookView)window.CableFlowOverhead?.focus(id);
+  if(hook){
+    const active=$('#section-editor button[aria-pressed=true][data-hook-rule]');
+    if(active)scrollBanks(active.offsetLeft-active.parentElement.offsetLeft-active.parentElement.clientWidth/2+active.clientWidth/2);
+    window.CableFlowOverhead?.focusHook(hook);
+  }
 }
+function scrollBanks(left){
+  for(const row of document.querySelectorAll('.hook-bank'))row.scrollLeft=left;
+}
+function selectHook(id){const h=CableFlowHooks.get(world,id);if(h)selectSection(h.sectionId,id);}
 function selectLane(id){const lane=world?.lanes?.find(l=>l.id===id);if(lane)selectSection(lane.sectionId,id);}
 function drawMap(svg,overhead){
   if(overhead&&window.CableFlowOverhead){window.CableFlowOverhead.render();return;}
@@ -104,14 +151,15 @@ const ruleDialog=$('#restriction-dialog');
 function openRestriction(ruleId,holderId){
   if(state.busy||!ruleId)return;
   const lane=world.lanes?.find(l=>l.id===ruleId);
-  const piece=world.sections.find(s=>s.id===(lane?.sectionId||ruleId)&&s.overhead);
+  const hook=CableFlowHooks.get(world,ruleId);
+  const piece=world.sections.find(s=>s.id===(hook?.sectionId||lane?.sectionId||ruleId)&&s.overhead);
   const rule=state.rules?.[ruleId];
   if(!piece||!rule)throw Error('This rule is no longer available. Review the connection again.');
   ruleEdit={id:ruleId,revision,routeSettings:state.routeSettings,planId:state.plan?state.planId:null};
-  $('#restriction-title').textContent=lane?lane.name+' rule':'Piece default';
+  $('#restriction-title').textContent=hook?hook.name+' rule':lane?lane.name+' rule':'Piece default';
   const p=world.holders.find(h=>h.id===holderId)?.position||piece.position;
   $('#restriction-location').textContent=piece.name+' · X '+p.x.toFixed(2)+' / Y '+p.y.toFixed(2)+' / Z '+p.z.toFixed(2);
-  $('#restriction-scope').textContent=lane?'Applies to this lane on the current plan and future routes.':'Applies to shared connectors and all lanes without an override.';
+  $('#restriction-scope').textContent=hook?'Applies only to this hook on the current plan and future routes.':lane?'Applies to this lane on the current plan and future routes.':'Applies to shared connectors and all lanes without an override.';
   $('#restriction-fields').innerHTML=ruleFields(rule,lane?.id);
   $('#restriction-error').textContent='';
   rulePending(false);
@@ -190,6 +238,12 @@ document.addEventListener('click',guard(async e=>{
   if(b.dataset.serverOrder!==undefined&&!state.busy){const next=!state.bottomUp;await post('server-order',{bottomUp:next});state.bottomUp=next;orderLabels();return;}
   if(b.dataset.workflow){document.querySelectorAll('[data-workflow]').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));$('#template-workflow').hidden=b.dataset.workflow!=='template';$('#custom-workflow').hidden=b.dataset.workflow!=='custom';}
   if(b.dataset.editRule)openRestriction(b.dataset.editRule,b.dataset.blockedHolder);
+  if(b.dataset.plane)selectSection(selectedSection,'',b.dataset.plane);
+  if(b.dataset.scrollBank){
+    const row=$('.hook-bank');
+    scrollBanks(row.scrollLeft+Number(b.dataset.scrollBank)*(row.clientWidth-48));
+  }
+  if(b.dataset.hookRule)selectHook(b.dataset.hookRule);
   if(b.dataset.section)selectSection(b.dataset.section);if(b.dataset.lane)selectLane(b.dataset.lane);if(b.dataset.laneDefault)selectSection(selectedSection);
   if(b.id==='lane-inherit'){await post('rule',{id:selectedLane,inherit:true});delete state.rules[selectedLane];selectSection(selectedSection,selectedLane);}
   if(b.dataset.remove!==undefined){draft.splice(Number(b.dataset.remove),1);renderDraft();}
@@ -197,7 +251,8 @@ document.addEventListener('click',guard(async e=>{
   if(b.dataset.editRequest!==undefined&&!state.busy)window.CableFlowWorkspace?.editConnection('plan',Number(b.dataset.editRequest));
   if(b.dataset.routeDraft!==undefined){
     const request=draft[Number(b.dataset.routeDraft)];
-    openRoute(request,(via,exact,wire)=>{
+    openRoute(request,(via,exact,wire,pins)=>{
+      Object.assign(request,pins);
       request.via=via;request.exactRoute=exact;
       draftRoutes.set(request,{revision,settings:state.routeSettings,wire});
       renderDraft();
@@ -205,7 +260,7 @@ document.addEventListener('click',guard(async e=>{
   }
   if(b.dataset.routeRequest!==undefined&&!state.busy){
     const i=Number(b.dataset.routeRequest),requests=planRequests(),row=CableFlowReview.rows(state.plan).find(r=>r.index===i);
-    openRoute(requests[i],async(via,exact)=>{requests[i].via=via;requests[i].exactRoute=exact;await recheckPlan(requests);},row,b.hasAttribute('data-diagnose'));
+    openRoute(requests[i],async(via,exact,wire,pins)=>{Object.assign(requests[i],pins);requests[i].via=via;requests[i].exactRoute=exact;await recheckPlan(requests);},row,b.hasAttribute('data-diagnose'));
   }
   if(b.id==='preview-draft')await post('preview',{wires:draft});
   if(b.dataset.removeRequest!==undefined&&!state.busy){const requests=planRequests();requests.splice(Number(b.dataset.removeRequest),1);await recheckPlan(requests);}
