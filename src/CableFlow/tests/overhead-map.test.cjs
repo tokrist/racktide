@@ -5,6 +5,38 @@ const vm=require('node:vm');
 const geometry=vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../Planner/Web/overhead-map.js'),'utf8')+';CableFlowMapGeometry');
 const lanes=Array.from({length:13},(_,i)=>({id:'lane-'+(i+1),sectionId:'tray',name:'Lane '+(i+1),points:[{x:0,y:i===0||i===12?3.18:3.35,z:i*.08},{x:3,y:i===0||i===12?3.18:3.35,z:i*.08}]}));
 
+const hooks=vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../Planner/Web/overhead-map.js'),'utf8')+';CableFlowHooks');
+
+test('Panel numbers follow physical order, retain lane inheritance and ignore other pieces',()=>{
+  const keys=['p1','p2','p3','p4','p5','p6'];
+  const w={hooks:{panels:{panel:keys}},lanes:[{id:'row',holders:keys}],
+    holders:keys.map((id,i)=>({id,sectionId:'bar',position:{x:-i/10,y:3.1,z:0},localPosition:{x:0,y:0,z:i/10}})).reverse()};
+  const bar=hooks.layout(w,'bar');
+  assert.equal(bar.items.size,6);
+  assert.equal(bar.items.get('p6').label,'1');
+  assert.equal(bar.items.get('p1').label,'6');
+  assert.equal(hooks.layout(w,'elsewhere').items.size,0);
+  const rules={bar:'piece',row:'lane',p1:'point'};
+  assert.equal(hooks.rule(hooks.get(w,'p1'),rules),'point');
+  assert.equal(hooks.rule(hooks.get(w,'p2'),rules),'lane');
+  delete rules.p1;delete rules.row;
+  assert.equal(hooks.rule(hooks.get(w,'p1'),rules),'piece');
+  assert.deepEqual([...hooks.candidates(w,{id:'panel'})],keys);
+});
+
+test('Rack hooks pair across a real gap only and exclude rack-side guides',()=>{
+  const holder=(id,x,z)=>({id,sectionId:'tray',connector:true,position:{x,y:3.18,z}});
+  const w={hooks:{racks:{rack:[{frame:'a1',guide:'side'}]}},holders:[holder('a1',0,0),holder('b1',0,.8),
+    holder('a2',.2,0),holder('b2',.25,.8),holder('a3',.9,0),holder('b3',.9,.8),holder('a4',2,0),holder('b4',2,.8),
+    {...holder('side',0,0),rackId:'rack'}]};
+  const tray=hooks.layout(w,'tray');
+  assert.equal(tray.pairs.length,3);
+  assert.equal(tray.items.get('b3').label,'B3');
+  assert.equal(hooks.get(w,'side'),undefined);
+  assert.deepEqual([...hooks.candidates(w,{rackId:'rack'})],['a1']);
+  assert.equal(hooks.layout({...w,holders:w.holders.map(h=>({...h,position:{...h.position,z:h.position.z*2}}))},'tray').pairs.length,0);
+});
+
 test('inspection retains all exported clip lanes and excludes other pieces',()=>{
   const found=geometry.lanes({lanes:[...lanes,{...lanes[0],id:'other',sectionId:'other'}]},'tray');
   assert.equal(found.length,13);

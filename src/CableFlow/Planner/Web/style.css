@@ -122,3 +122,27 @@ svg[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 #restriction-form .actions { justify-content:flex-end; flex-wrap:wrap }
 .route-rejection { flex-wrap:wrap }
 .route-rejection span { flex:1 1 270px }
+/* Hook detail and independent endpoint pins */
+.hook-tabs,#route-pins:not([hidden]),#route-pins>div{display:flex;align-items:center;gap:6px}
+.hook-tabs{margin-bottom:8px}
+.hook-tabs button{flex:1}
+.hook-tabs button,#route-pins button{padding:5px 9px}
+.hook-tabs [aria-pressed=true],#route-pins [aria-pressed=true]{background:#304968;color:#fff;border-color:var(--accent)}
+.hook-bank{display:flex;flex:0 0 100%;min-width:0;gap:3px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.hook-bank button{flex:none;min-width:32px}
+.hook-bank .has-rule{box-shadow:inset 0 -3px var(--accent)}
+#canvas-overhead .lane-choices:has(.hook-bank){max-height:126px}
+.hook-detail path{pointer-events:none;fill:none;stroke:var(--accent);vector-effect:non-scaling-stroke}
+.hook-detail .hook-pairs{stroke-dasharray:4 4;opacity:.38}
+.hook-detail .hook-bar{stroke-width:2}
+.physical-hook,.pin-marker{cursor:pointer;pointer-events:bounding-box}
+.physical-hook circle,.pin-marker circle{fill:var(--panel);stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.physical-hook.custom circle{stroke:#3bc99f;stroke-width:3}
+.physical-hook.closed circle{stroke:#f8786a;stroke-width:3}
+#wiring-canvas .physical-hook text,#route-editor .pin-marker text{fill:var(--text);font-weight:600;pointer-events:none}
+#wiring-canvas .hook-detail.compact text{pointer-events:all;paint-order:stroke;stroke:var(--bg);stroke-width:3px;vector-effect:non-scaling-stroke}
+:is(.physical-hook,.pin-marker):is([aria-pressed=true],:hover,:focus-visible) circle{fill:#ffdc80;stroke:#513715;stroke-width:2}
+#wiring-canvas .hook-detail:not(.compact) .physical-hook:is([aria-pressed=true],:hover,:focus-visible) text,
+#route-editor .pin-marker:is([aria-pressed=true],:hover,:focus-visible) text{fill:#18212c}
+#route-pins:not([hidden]){flex-wrap:wrap;margin:2px 0 8px;gap:8px 18px;font-size:13px}
+#route-pins span{color:var(--muted)}

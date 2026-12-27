@@ -532,6 +532,7 @@ static class WiringChecks
         }
         RackPairChecks.Run(Check);
         CustomerEntryChecks.Run(Check);
+        HookChecks.Run(Check);
         Console.WriteLine($"{count} wiring planner checks passed.");
     }
 }

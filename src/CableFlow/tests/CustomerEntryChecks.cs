@@ -30,6 +30,31 @@ static class CustomerEntryChecks
         check(plan.CanApply && plan.Wires.Single().Holders.SequenceEqual(route) && plan.Cost > 8,
             "Customer UTP uses and prices the real wall bar, overhead frame, lane and rack guide without a starter cable (#53)");
         var reverse = request with { A = target.Id, B = panel.Id };
+        var shortBar = OverheadLanes.Build(world).Single(l => l.SectionId == "bar");
+        var extra = world with {
+            Sections = world.Sections.Append(new SectionInfo("spare","Wall hooks",new(5,3.12,0),true)).ToArray(),
+            Holders = hooks.Concat(hooks.Where(h => h.SectionId=="bar").Select(h => h with {
+                Id = "spare-"+h.Id, SectionId = "spare", Position = h.Position with { X=h.Position.X+5 }
+            })).ToArray()
+        };
+        var layout = HookLayout.Build(extra,OverheadLanes.Build(extra));
+        check(layout.BarHolders.Length==12 && layout.Panels[panel.Id].SequenceEqual(shortBar.Holders),
+            "An unoccupied matching bar remains editable without becoming a panel endpoint");
+        var pinned = request with { StartHook = "wall2" };
+        var perHook = new Dictionary<string, SectionRule> {
+            [shortBar.Id] = SectionRule.All with { Customer = false },
+            ["wall2"] = SectionRule.All with { Internal = false, Role = CableRole.Primary }
+        };
+        check(Planner.Build(world, perHook, new[] { pinned }).Wires.Single().Holders.First()=="wall2" &&
+            Planner.Build(world, perHook, new[] { reverse with { EndHook = "wall2" } }).Wires.Single().Holders.Last()=="wall2",
+            "The same panel hook overrides its parent lane in both directions (#69)");
+        check(Planner.Build(world, perHook, new[] { pinned with { Role = CableRole.Backup } }).Reviews!.Single().Problem is
+            { Kind: "role", Holder: "wall2", RuleId: "wall2" }, "A pinned panel hook reports its own rule");
+        perHook.Remove("wall2");
+        check(Planner.Build(world, perHook, new[] { pinned }).Reviews!.Single().Problem?.RuleId==shortBar.Id,
+            "Removing a hook rule restores the panel lane policy");
+        check(!Planner.Build(world, open, new[] { pinned with { StartHook = "frame" } }).CanApply,
+            "A customer may only pin a hook on its own bar");
         check(Planner.Build(world, open, new[] { reverse }).Wires.Single().Holders.SequenceEqual(route.Reverse()),
             "Switch-to-customer finds the same overhead entry in reverse");
         // The closest frame leads to a clip behind the panel. Another anchor
@@ -182,6 +207,9 @@ static class CustomerEntryChecks
         }
         check(Planner.Build(wired, exits, new[] { via }).CanApply,
             "A marked point before the drop preserves the exception on the terminal leg");
+        var closedHook = new Dictionary<string, SectionRule>(exits) { ["exit"] = SectionRule.All with { Customer = false } };
+        check(!Planner.Build(wired, closedHook, new[] { request }).CanApply,
+            "An explicit connector policy cannot be bypassed by the customer terminal drop");
         foreach (var policy in new[] { exits["bend"] with { Internal = false },
             exits["bend"] with { Media = new[] { Medium.Fibre } }, exits["bend"] with { Role = CableRole.Backup } })
         {
