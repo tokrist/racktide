@@ -26,7 +26,8 @@ test('Panel numbers follow physical order, retain lane inheritance and ignore ot
 
 test('Rack hooks pair across a real gap only and exclude rack-side guides',()=>{
   const holder=(id,x,z)=>({id,sectionId:'tray',connector:true,position:{x,y:3.18,z}});
-  const w={hooks:{racks:{rack:[{frame:'a1',guide:'side'}]}},holders:[holder('a1',0,0),holder('b1',0,.8),
+  const crossings=[1,3,4].map(n=>({id:'crossing:'+n,a:'a'+n,b:'b'+n}));
+  const w={hooks:{crossings,racks:{rack:[{frame:'a1',guide:'side'}]}},holders:[holder('a1',0,0),holder('b1',0,.8),
     holder('a2',.2,0),holder('b2',.25,.8),holder('a3',.9,0),holder('b3',.9,.8),holder('a4',2,0),holder('b4',2,.8),
     {...holder('side',0,0),rackId:'rack'}]};
   const tray=hooks.layout(w,'tray');
@@ -34,7 +35,45 @@ test('Rack hooks pair across a real gap only and exclude rack-side guides',()=>{
   assert.equal(tray.items.get('b3').label,'B3');
   assert.equal(hooks.get(w,'side'),undefined);
   assert.deepEqual([...hooks.candidates(w,{rackId:'rack'})],['a1']);
-  assert.equal(hooks.layout({...w,holders:w.holders.map(h=>({...h,position:{...h.position,z:h.position.z*2}}))},'tray').pairs.length,0);
+  assert.equal(hooks.crossing(w,'crossing:3').label,'A3 ↔ B3');
+  assert.equal(hooks.crossing(w,'a3'),undefined);
+  assert.equal(tray.byId.get('a3'),tray.byId.get('b3'));
+  assert.equal(hooks.layout({...w,hooks:{crossings:[]}},'tray').pairs.length,0);
+});
+
+test('Crossing status intersects both hook rules, inherited rules and the selected cable',()=>{
+  const pair={id:'ab',a:{id:'a',label:'A1',sectionId:'tray'},b:{id:'b',label:'B1',sectionId:'tray'}};
+  const status=(rules,filter={},regulated=false)=>hooks.availability(pair,rules,regulated,filter).state;
+  const all={media:['UTP','Fibre','QFibre'],customer:true,internal:true,role:'Any'};
+  const rules={tray:{...all,media:['Fibre']},ab:{...all,role:'Primary',customer:false}};
+  assert.equal(hooks.policyLabel(rules.ab),'UTP / Fibre / QFibre · Non-customer · Primary');
+  assert.equal(hooks.policyLabel({...all,internal:false,role:'Backup',media:['UTP']}),'UTP · Customer · Backup');
+  assert.equal(hooks.policyLabel({...all,media:[]}),'Blocked');
+  assert.equal(status({}),'open');
+  assert.equal(status(rules),'limited');
+  assert.equal(status(rules,{media:'Fibre',role:'Primary',category:'internal'}),'open');
+  for(const filter of [{role:'Backup'},{role:'Any'},{media:'UTP'},{category:'customer'}])
+    assert.equal(status(rules,filter),'blocked');
+  assert.equal(status({...rules,a:{...all,role:'Backup'}}),'blocked');
+  assert.equal(status({...rules,b:{...all,media:[]}}),'blocked');
+  assert.equal(status({ab:all},{},true),'lanes');
+});
+
+test('Opposing racks and a shared drop stay attached to the right bank after rotation',()=>{
+  for(const vertical of [false,true]){
+    const pos=(x,z)=>vertical?{x:z,y:3.18,z:-x}:{x,y:3.18,z};
+    const racks=['L1','L2','R1'].map((id,i)=>({id,name:id,position:pos([-.4,.4,0][i],i===2?.8:-.8)}));
+    const holders=['a','b'].flatMap(bank=>[-.2,0,.2].map((x,i)=>({id:bank+i,sectionId:'t',connector:true,
+      position:pos(x,bank==='a'?-.4:.4)})));
+    const layout=hooks.layout({racks,holders:holders.reverse(),hooks:{
+      racks:{L1:[{frame:'a0'},{frame:'a1'}],L2:[{frame:'a1'}],R1:[{frame:'b1'}]},
+      crossings:[{id:'ab',a:'b1',b:'a1'}]}},'t');
+    assert.deepEqual([...layout.byId.get('a1').racks].map(r=>r.id).sort(),['L1','L2','R1']);
+    const bands=hooks.rackBands(layout);
+    assert.equal(bands.length,3);
+    assert.ok(bands.every(b=>b.vertical===vertical&&b.midpoint===0));
+    assert.equal(bands.find(b=>b.rack.id==='L1').right,bands.find(b=>b.rack.id==='L2').left);
+  }
 });
 
 test('inspection retains all exported clip lanes and excludes other pieces',()=>{

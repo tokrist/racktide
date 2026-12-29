@@ -1,5 +1,13 @@
 # Compatibility and validation
 
+## CableFlow 3.5.1
+
+The [cross-aisle follow-up](https://github.com/tokrist/racktide/issues/69#issuecomment-8197728797) passed 332 planner checks, the portable suite and a native build. The optional signature check for the original RackAutoCable DLL was skipped because that mod was absent.
+
+The isolated, muted game used a copy of the [reporter's earlier save](https://github.com/tokrist/racktide/issues/53#issuecomment-7969406295) and all 77 original rules. One existing cable was disconnected only in the copy to free compatible ports on two facing rack pairs. All 12 aligned pairs on those racks passed live preview in both directions. The in-game test built one automatic crossing (A6–B6) and one chosen in the route editor (A11–B11). After saving, exiting and reloading, both were registered and active in both directions. All 200 curve points matched. The other 555 cables retained their endpoints, paths, media, speeds and colors.
+
+The Console test checked all 37 crossing targets on one support, the shared A21 hook, lane-controlled trays, the six-hook customer bar and keyboard navigation. A temporary Primary-only rule blocked a Backup crossing in both directions and identified the correct rule. Removing the override restored the original rules file byte for byte before building either cable.
+
 ## CableFlow 3.5.0
 
 The [hook selection change](https://github.com/tokrist/racktide/issues/69) passed 318 planner checks and a native build against Data Center 1.2.1 with MelonLoader 0.7.3. The separate legacy RackAutoCable signature check was skipped because the original DLL was absent.

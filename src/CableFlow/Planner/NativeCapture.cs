@@ -290,6 +290,7 @@ internal sealed class NativeWorld
             var full=recovered with{Lanes=lanes,Hooks=hooks};
             var keys=full.Sections.Where(s=>s.Overhead).Select(s=>s.Id).Concat(lanes.Select(l=>l.Id))
                   .Concat(hooks.BarHolders)
+                  .Concat(hooks.Crossings.Select(c=>c.Id))
                 .Concat(full.Holders.Where(h=>h.RackId==null&&h.Connector).Select(h=>h.Id)).ToHashSet();
             return (full,full.Fingerprint(),keys);
         });

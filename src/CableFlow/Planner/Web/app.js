@@ -53,6 +53,8 @@ function renderDraft(){
   $('#draft').innerHTML=draft.map((w,i)=>`<p>${esc(portName(w.a))} ↔ ${esc(portName(w.b))} <button type="button" data-route-draft="${i}">${w.via?.length?`${w.via.length} waypoints`:'Choose route'}</button> <button type="button" data-remove="${i}" aria-label="Remove connection ${i+1}">×</button></p>`).join('');$('#preview-draft').hidden=draft.length===0;window.CableFlowWorkspace?.refresh();
 }
 function describeRestriction(problem,error){
+  const pair=problem?.ruleId&&CableFlowHooks.crossing(world,problem.ruleId);
+  if(pair)return pair.name+' · '+error;
   if(problem?.ruleId&&problem.ruleId===problem.holder){
     const hook=CableFlowHooks.get(world,problem.holder);
     if(hook)return hook.name+' · '+error;
@@ -81,40 +83,43 @@ function renderOverhead(){
   drawMap($('#overhead-map'),true);
 }
 function readRule(f){return {media:[...f.querySelectorAll('[name=media]:checked')].map(e=>e.value),customer:f.trafficClass.value!=='other',internal:f.trafficClass.value!=='customer',role:f.laneRole.value,sameSide:!!f.elements.sameSide?.checked};}
-function ruleFields(r,laneId){return `<div class="check-row">${['UTP','Fibre','QFibre','FC'].map(m=>`<label><input type="checkbox" name="media" value="${m}" ${r.media.includes(m)?'checked':''}>${m}</label>`).join('')}</div><div class="cable-class" role="group" aria-label="Cable category">${[['all','All cables',r.customer&&r.internal],['customer','Customer',r.customer&&!r.internal],['other','Non-customer',!r.customer]].map(([value,label,checked])=>`<label><input type="radio" name="trafficClass" value="${value}" ${checked?'checked':''}>${label}</label>`).join('')}</div><div class="cable-class" role="group" aria-label="Lane role">${[['Any','Shared'],['Primary','Primary'],['Backup','Backup']].map(([value,label])=>`<label><input type="radio" name="laneRole" value="${value}" ${(r.role||'Any')===value?'checked':''}>${label}</label>`).join('')}</div>${laneId?`<label class="lane-side"><input type="checkbox" name="sameSide" ${r.sameSide?'checked':''}>Racks on this side only</label>`:''}`;}
+function ruleFields(r,laneId,crossing=false){return `<div class="check-row">${(crossing?['UTP','Fibre','QFibre']:['UTP','Fibre','QFibre','FC']).map(m=>`<label><input type="checkbox" name="media" value="${m}" ${r.media.includes(m)?'checked':''}>${m}</label>`).join('')}</div><div class="cable-class" role="group" aria-label="Cable category">${[['all','All cables',r.customer&&r.internal],['customer','Customer',r.customer&&!r.internal],['other','Non-customer',!r.customer]].map(([value,label,checked])=>`<label><input type="radio" name="trafficClass" value="${value}" ${checked?'checked':''}>${label}</label>`).join('')}</div><div class="cable-class" role="group" aria-label="Lane role">${[['Any','Shared'],['Primary','Primary'],['Backup','Backup']].map(([value,label])=>`<label><input type="radio" name="laneRole" value="${value}" ${(r.role||'Any')===value?'checked':''}>${label}</label>`).join('')}</div>${laneId?`<label class="lane-side"><input type="checkbox" name="sameSide" ${r.sameSide?'checked':''}>Racks on this side only</label>`:''}`;}
 let hookView=false;
 function selectSection(id,laneId='',layer=''){
   const piece=world.sections.find(s=>s.id===id);
   if(!piece)return;
   const changed=selectedSection!==id,previous=hookView;
-  const {items,banks}=CableFlowHooks.layout(world,id),hook=items.get(laneId);
+  const {items,banks,byId,pairs}=CableFlowHooks.layout(world,id),hook=items.get(laneId),pair=!hook&&byId.get(laneId);
   const lanes=(world.lanes||[]).filter(l=>l.sectionId===id).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
   const lane=lanes.find(l=>l.id===laneId);
   const height=$('#overhead-height').value;
   const inLayer=banks.some(bank=>Math.abs(bank[0].position.y-Number(height))<=.08);
-  hookView=!!items.size&&(hook?true:lane?false:layer?layer==='hooks':
+  hookView=!!items.size&&(hook||pair?true:lane?false:layer?layer==='hooks':
     changed?inLayer||lanes.length<2||height==='all':previous);
   selectedSection=id;selectedLane=laneId;
   const inherited=hook?.lane&&state.rules?.[hook.lane.id]?hook.lane.name:'piece default';
-  const r=(hook?CableFlowHooks.rule(hook,state.rules):state.rules?.[laneId]||state.rules?.[id])||
+  const r=(pair?state.rules?.[laneId]:hook?CableFlowHooks.rule(hook,state.rules):state.rules?.[laneId]||state.rules?.[id])||
     {media:['UTP','Fibre','QFibre','FC'],customer:true,internal:true};
   $('#section-title').textContent=piece.name+' · X '+piece.position.x.toFixed(2)+' / Z '+piece.position.z.toFixed(2);
   const tabs=items.size&&lanes.length?
     '<div class="hook-tabs"><button data-plane="hooks" aria-pressed="'+hookView+'">Hooks · '+items.size+'</button>'+
     '<button data-plane="lanes" aria-pressed="'+!hookView+'">Lanes · '+lanes.length+'</button></div>':'';
   const defaults='<button type="button" data-lane-default="true" aria-pressed="'+!laneId+'">Piece default</button>';
-  const nav=hookView&&banks.some(bank=>bank.length>7)?
+  const nav=hookView&&!pair&&banks.some(bank=>bank.length>7)?
     '<button data-scroll-bank="-1" aria-label="Previous hooks">←</button><button data-scroll-bank="1" aria-label="Next hooks">→</button>':'';
-  const choices=hookView?banks.map(bank=>'<div class="hook-bank">'+bank.map(h=>
+  const choices=pair?[pair.a,pair.b].map(h=>'<button data-hook-rule="'+esc(h.id)+'">'+h.name+'</button>').join(''):
+    hookView?banks.map(bank=>'<div class="hook-bank">'+bank.map(h=>
     '<button data-hook-rule="'+esc(h.id)+'" aria-label="Select '+items.get(h.id).name+'" aria-pressed="'+(laneId===h.id)+
     '" class="'+(state.rules?.[h.id]?'has-rule':'')+'">'+items.get(h.id).label+'</button>').join('')+'</div>').join(''):
     lanes.map(l=>'<button type="button" data-lane="'+esc(l.id)+'" aria-pressed="'+(l.id===laneId)+'">'+esc(l.name)+'</button>').join('');
-  const info=laneId?esc((hook||lane)?.name)+' · '+(state.rules?.[laneId]?'Custom rule':'Inherits '+esc(inherited)):
-    hookView?'Select a numbered hook to override its inherited rule.':'Default for lanes without their own rule.';
+  const info=pair?'<strong>'+pair.name+'</strong> · '+(state.rules?.[laneId]?'Custom rule':'No extra limits')+
+    '<br>'+(lanes.some(l=>state.rules?.[l.id])?'A lane rule requires travel via the clip lanes.':'Both hook rules still apply.'):
+    laneId?esc((hook||lane)?.name)+' · '+(state.rules?.[laneId]?'Custom rule':'Inherits '+esc(inherited)):
+    hookView&&pairs.length?'Select a hook or a crossing to edit its rule.':hookView?'Select a numbered hook to override its inherited rule.':'Default for lanes without their own rule.';
   $('#section-editor').innerHTML=tabs+'<div class="lane-choices">'+defaults+nav+choices+'</div>'+
-    '<form id="rule-form"><p class="muted">'+info+'</p>'+ruleFields(r,lane?.id)+
-    '<button type="submit">Save '+(hook?'hook':lane?'lane':'piece')+' rule</button>'+
-    (laneId&&state.rules?.[laneId]?'<button type="button" id="lane-inherit">'+(hook?'Inherit rule':'Use piece default')+'</button>':'')+'</form>';
+    '<form id="rule-form"><p class="muted">'+info+'</p>'+ruleFields(r,lane?.id,pair)+
+    '<button type="submit">Save '+(pair?'crossing':hook?'hook':lane?'lane':'piece')+' rule</button>'+
+    (laneId&&state.rules?.[laneId]?'<button type="button" id="lane-inherit">'+(pair?'Remove crossing rule':hook?'Inherit rule':'Use piece default')+'</button>':'')+'</form>';
   renderOverhead();
   if(changed||previous!==hookView)window.CableFlowOverhead?.focus(id);
   if(hook){
@@ -151,16 +156,16 @@ const ruleDialog=$('#restriction-dialog');
 function openRestriction(ruleId,holderId){
   if(state.busy||!ruleId)return;
   const lane=world.lanes?.find(l=>l.id===ruleId);
-  const hook=CableFlowHooks.get(world,ruleId);
-  const piece=world.sections.find(s=>s.id===(hook?.sectionId||lane?.sectionId||ruleId)&&s.overhead);
+  const hook=CableFlowHooks.get(world,ruleId),pair=CableFlowHooks.crossing(world,ruleId);
+  const piece=world.sections.find(s=>s.id===(pair?.sectionId||hook?.sectionId||lane?.sectionId||ruleId)&&s.overhead);
   const rule=state.rules?.[ruleId];
   if(!piece||!rule)throw Error('This rule is no longer available. Review the connection again.');
   ruleEdit={id:ruleId,revision,routeSettings:state.routeSettings,planId:state.plan?state.planId:null};
-  $('#restriction-title').textContent=hook?hook.name+' rule':lane?lane.name+' rule':'Piece default';
+  $('#restriction-title').textContent=pair?pair.name+' rule':hook?hook.name+' rule':lane?lane.name+' rule':'Piece default';
   const p=world.holders.find(h=>h.id===holderId)?.position||piece.position;
   $('#restriction-location').textContent=piece.name+' · X '+p.x.toFixed(2)+' / Y '+p.y.toFixed(2)+' / Z '+p.z.toFixed(2);
-  $('#restriction-scope').textContent=hook?'Applies only to this hook on the current plan and future routes.':lane?'Applies to this lane on the current plan and future routes.':'Applies to shared connectors and all lanes without an override.';
-  $('#restriction-fields').innerHTML=ruleFields(rule,lane?.id);
+  $('#restriction-scope').textContent=pair?'Applies in both directions. Both hook rules still apply.':hook?'Applies only to this hook on the current plan and future routes.':lane?'Applies to this lane on the current plan and future routes.':'Applies to shared connectors and all lanes without an override.';
+  $('#restriction-fields').innerHTML=ruleFields(rule,lane?.id,pair);
   $('#restriction-error').textContent='';
   rulePending(false);
   ruleDialog.showModal();

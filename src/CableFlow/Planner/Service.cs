@@ -411,10 +411,11 @@ internal static class WiringService
                                     throw new InvalidOperationException("The wiring changed. Reopen the rule from the latest preview.");
                                 if(review!=null)recheck=plan!.Requests;
                             }
-                            if(!native.RuleIds.Contains(key))throw new ArgumentException("Unknown overhead section, lane or hook.");
+                            if(!native.RuleIds.Contains(key))throw new ArgumentException("Unknown overhead section, lane, hook or crossing.");
                             var lane=key.StartsWith("lane:",StringComparison.Ordinal);
                             var hook=key.StartsWith("holder:",StringComparison.Ordinal);
-                            var inherit=(lane||hook)&&body.TryGetProperty("inherit",out var inherited)&&inherited.GetBoolean();
+                            var crossing=key.StartsWith("crossing:",StringComparison.Ordinal);
+                            var inherit=(lane||hook||crossing)&&body.TryGetProperty("inherit",out var inherited)&&inherited.GetBoolean();
                             var rule=inherit?null:body.GetProperty("rule").Deserialize<SectionRule>(Json)??throw new ArgumentException("Invalid overhead rule.");
                             if(rule!=null&&(!Enum.IsDefined(typeof(CableRole),rule.Role)||rule.Media==null||rule.Media.Length>Enum.GetValues<Medium>().Length||rule.Media.Any(m=>!Enum.IsDefined(typeof(Medium),m))))throw new ArgumentException("Invalid medium.");
                             var nextRules=new Dictionary<string,SectionRule>(rules);
@@ -431,7 +432,7 @@ internal static class WiringService
                                 // The previous review is never valid for the changed rules.
                                 plan=null;planId="";work=Preview("/api/preview",body,recheck).GetEnumerator();return;
                             }
-                            plan=null;planId="";status=hook?"Hook rule saved.":lane?"Overhead lane rule saved.":"Overhead rule saved.";busy=false;return;
+                            plan=null;planId="";status=inherit?"Rule removed.":crossing?"Crossing rule saved.":hook?"Hook rule saved.":lane?"Overhead lane rule saved.":"Overhead rule saved.";busy=false;return;
                         }
                         if(path=="/api/san-rack"){work=RackServers(body.GetProperty("rack").GetString()??"","connect",san:true).GetEnumerator();return;}
                         if(path=="/api/preview"||path=="/api/template")

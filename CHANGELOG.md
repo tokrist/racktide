@@ -1,5 +1,11 @@
 # Changelog
 
+## CableFlow 3.5.1
+
+- Select an aligned pair of facing hooks to reserve the crossing for a cable medium, traffic class or role. The same rule applies in both directions. Each hook keeps its own policy.
+- Rack names, alternating bands and dividers mark each side of the aisle. Hovering a hook or line highlights both ends and all racks served by the pair.
+- Filter crossings by cable to see allowed, restricted and blocked paths. Trays that require clip lanes have a separate indicator.
+
 ## CableFlow 3.5.0
 
 - Inspect numbered customer and rack hooks separately from clip lanes. Each hook can override the inherited cable media, traffic class and role ([#69](https://github.com/tokrist/racktide/issues/69)).

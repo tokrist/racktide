@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.5.0
+# RackTide CableFlow 3.5.1
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -20,7 +20,9 @@ Existing wires are retained. Matching rows reproduce the reference cable colours
 
 ### Hooks above customers and racks
 
-Select an overhead piece in **Workspace**. **Hooks** shows the actual attachment points on a customer bar or rack support. **Lanes** shows the clip rows on the same piece. A and B label the two banks of a double support. The guides between matching points show where the banks line up. Routing still checks the intervening lane rules.
+Select an overhead piece in **Workspace**. **Hooks** shows the attachment points on a customer bar or rack support. **Lanes** shows the clip rows on the same piece. A and B label the two banks of a double support. Lines between matching points are selectable crossings. The alternating bands and separators mark each rack. Hover a point or line to see both ends and the names of the racks with access, including both racks at a shared drop.
+
+Click a line to set a two-way crossing rule. Each end still has to allow the cable. Removing the crossing rule leaves both hook rules intact. Automatic routing tries permitted aligned crossings first when the racks face each other.
 
 Select a numbered point to set its cable media, traffic class and role. **Inherit rule** removes just this override. A hook otherwise uses its lane rule when available, then the piece default. Changes affect new plans only. FC reservations do not enable unsupported SAN connections.
 
@@ -89,7 +91,9 @@ Overhead pieces appear as thin lines on the overview. Select a piece to inspect 
 
 **Customer** means a cable with a physical customer wall-panel endpoint. A server assignment or customer VLAN does not change an internal cable into a customer wall lead. Internet panel leads are internal for this classification.
 
-Rules persist in `UserData/RackTide/CableFlow/overhead-rules.json`. Section IDs are derived from scene, physical section name and position. Hook rules follow physical anchor IDs. Lane IDs include all the anchors in the row. Moving or replacing a section may leave an unmatched rule. The UI lists unmatched saved rules for review. With clip-lane overrides, support-frame chains serve entry/exit transitions and cannot substitute for the reserved bank. For a tray with lane overrides, inter-rack routes must pass through a permitted clip lane. On an unrestricted tray the two facing hooks can form a direct crossing. A demonstrated top-of-rack direct entry is retained when copying a reference. Automatic routes use actual holder anchors, same-section collinear neighbors, touching joins, proven cable paths and short demonstrated rack-to-rail transitions. A prohibited or disconnected automatic route fails rather than inventing a straight cable. The map can explicitly define a complete physical route for new layouts.
+The media, traffic and role filters below the map only change the preview. **Allowed** means every selected combination passes both hooks and the crossing rule. **Restricted** means some combinations pass. **Blocked** means none pass. **Via lanes** means a lane override requires a path through a permitted clip lane. These indicators describe the direct crossing. The full route still needs compatible ports and an accessible path.
+
+Rules persist in `UserData/RackTide/CableFlow/overhead-rules.json`. Section IDs are derived from scene, physical section name and position. Hook rules follow physical anchor IDs. Crossing rules use the IDs of both anchors in a stable order. Lane IDs include all the anchors in the row. Moving or replacing a section may leave an unmatched rule. The UI lists unmatched saved rules for review. With clip-lane overrides, support-frame chains serve entry/exit transitions and cannot substitute for the reserved bank. For a tray with lane overrides, inter-rack routes must pass through a permitted clip lane. On an unrestricted tray the two facing hooks can form a direct crossing. A demonstrated top-of-rack direct entry is retained when copying a reference. Automatic routes use actual holder anchors, same-section collinear neighbors, touching joins, proven cable paths and short demonstrated rack-to-rail transitions. A prohibited or disconnected automatic route fails rather than inventing a straight cable. The map can explicitly define a complete physical route for new layouts.
 
 ## Execution and compatibility
 
