@@ -33,6 +33,8 @@ public sealed partial class HolderGraph
     readonly Dictionary<string,string> laneByHolder;
     readonly LaneInfo[] lanes;
     readonly HookLayout hooks;
+    readonly Dictionary<string,string> opposite=new();
+    readonly Dictionary<(string From,string To),string> crossingRules=new();
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,(int Cross,double Center)> sectionSides=new();
     readonly HashSet<string> regulatedClipSections;
     readonly System.Collections.Concurrent.ConcurrentDictionary<(string,CableRole),HashSet<string>> serverGuides=new();
@@ -49,6 +51,18 @@ public sealed partial class HolderGraph
         regulatedClipSections=lanes.Where(l=>rules.ContainsKey(l.Id)).Select(l=>l.SectionId).ToHashSet();
         laneByHolder=lanes.SelectMany(l=>l.Holders.Select(h=>(Holder:h,Lane:l.Id))).ToDictionary(x=>x.Holder,x=>x.Lane);
         foreach(var h in holders.Values) edges[h.Id]=new();
+        foreach(var crossing in hooks.Crossings)
+        {
+            // Use the very same pairs as the map. Add still enforces the clip
+            // requirement on regulated trays. A crossing never opens a hook.
+            Add(crossing.A,crossing.B);
+            if(FrameBypass(crossing.A,crossing.B))continue;
+            opposite[crossing.A]=crossing.B;
+            opposite[crossing.B]=crossing.A;
+            if(!rules.ContainsKey(crossing.Id))continue;
+            crossingRules[(crossing.A,crossing.B)]=crossing.Id;
+            crossingRules[(crossing.B,crossing.A)]=crossing.Id;
+        }
         foreach(var e in world.Edges) AddProven(e.A,e.B);
         // Only adjacent, collinear hooks on the same physical section may form
         // a new rail edge. Cross-section joins must touch, or be proven by an
@@ -211,6 +225,8 @@ public sealed partial class HolderGraph
         bool OnGuide(string id)=>(sanRack==null||holders[id].RackId==sanRack&&(sanGuide==null||sanGuide.Contains(id)))&&
             (guide==null||guide.Contains(id));
         bool Permitted(string id)=>OnGuide(id)&&Allowed(id,medium,customer,role)&&(!laneByHolder.TryGetValue(id,out var lane)||!otherSide.Contains(lane));
+        string? DeniedCrossing(string from,string to)=>
+            crossingRules.Count!=0&&crossingRules.TryGetValue((from,to),out var key)&&!rules[key].Allows(medium,customer,role)?key:null;
         bool RegulatedClip(string id)=>laneByHolder.TryGetValue(id,out var lane)&&regulatedClipSections.Contains(holders[id].SectionId);
         var route=new List<string>();
         string Location(string id)
@@ -221,10 +237,10 @@ public sealed partial class HolderGraph
             var name=h.RackId==null?section?.Name:world.Racks.FirstOrDefault(r=>r.Id==h.RackId)?.Name;
             return (name??"Holder")+(lane==null?"":" · "+lane)+FormattableString.Invariant($" (X {h.Position.X:0.##}, Z {h.Position.Z:0.##})");
         }
-        RouteFailure Blocked(string id,string[] reached,bool more=false)
+        RouteFailure Blocked(string id,string[] reached,bool more=false,string? crossing=null)
         {
             var lane=laneByHolder.GetValueOrDefault(id);
-            var ruleId=RuleKey(id);
+            var ruleId=crossing??RuleKey(id);
             var rule=ruleId==null?null:rules[ruleId];
             var reasons=new List<(string Kind,string Text)>();
             if(rule!=null&&!rule.Media.Contains(medium))reasons.Add(("medium",$"{medium} is not allowed"));
@@ -233,9 +249,9 @@ public sealed partial class HolderGraph
             if(lane!=null&&otherSide.Contains(lane))reasons.Add(("side","Reserved for racks on the other side"));
             if(!OnGuide(id))reasons.Add(("guide","Outside the required rack guide"));
             if(reasons[0].Kind=="side"&&lane!=null)ruleId=rules.ContainsKey(lane)?lane:holders[id].SectionId;
-            var source=ruleId==id?"Hook rule":lane!=null&&ruleId==lane?"Lane rule":reasons[0].Kind=="guide"?"Rack guide":"Section rule";
+            var source=crossing!=null?"Crossing rule":ruleId==id?"Hook rule":lane!=null&&ruleId==lane?"Lane rule":reasons[0].Kind=="guide"?"Rack guide":"Section rule";
             var why=string.Join(". ",reasons.Select(r=>r.Text));
-            var hint=more?"Further rules also block this path.":ruleId==id?"Choose another hook or review its rule.":"Choose a compatible lane or review its rule.";
+            var hint=more?"Further rules also block this path.":crossing!=null?"Choose another crossing or review its rule.":ruleId==id?"Choose another hook or review its rule.":"Choose a compatible lane or review its rule.";
             if(reasons[0].Kind=="guide")ruleId=null;
             return new($"{Location(id)}. {source} · {why}. {hint}",new(reasons[0].Kind,reached,id,RuleId:ruleId));
         }
@@ -259,8 +275,13 @@ public sealed partial class HolderGraph
         if(exact)
         {
             if(via.Length==0)throw new ArgumentException("Mark the complete holder route before using exact routing.");
-            for(var i=1;i<via.Length;i++)if(FrameBypass(via[i-1],via[i]))
-                throw new RouteFailure($"Follow a clip lane between the support frames on {Location(via[i])}.",new("clip",Array.Empty<string>(),via[i]));
+            for(var i=1;i<via.Length;i++)
+            {
+                if(FrameBypass(via[i-1],via[i]))
+                    throw new RouteFailure($"Follow a clip lane between the support frames on {Location(via[i])}.",new("clip",Array.Empty<string>(),via[i]));
+                if(DeniedCrossing(via[i-1],via[i]) is { } crossing)
+                    throw Blocked(via[i],via[..i],crossing:crossing);
+            }
             var points=new[]{a.Position}.Concat(via.Select(id=>holders[id].Position)).Append(b.Position).ToArray();
             for(var i=1;i<points.Length;i++)
             {
@@ -280,6 +301,19 @@ public sealed partial class HolderGraph
         }
         // A proven direct connection is reproducible only within the same rack.
         if(via.Length==0&&DirectWithinRack(world,a,b,da,db,reference))return Array.Empty<string>();
+        Dictionary<string,string>? facing=null;
+        if(via.Length==0&&reference==null&&da.RackId!=db.RackId&&da.RackId!=null&&db.RackId!=null&&
+            hooks.Racks.TryGetValue(da.RackId,out var near)&&hooks.Racks.TryGetValue(db.RackId,out var far))
+        {
+            foreach(var drop in near)
+            {
+                var frame=drop.Frame;
+                if(startHook!=null&&startHook!=frame||!opposite.TryGetValue(frame,out var other))continue;
+                if(endHook!=null&&endHook!=other||!far.Any(f=>f.Frame==other))continue;
+                if(Permitted(frame)&&Permitted(other)&&DeniedCrossing(frame,other)==null)
+                    (facing??=new())[frame]=other;
+            }
+        }
         (HolderInfo Holder,double Preference)[] Ends(PortInfo port,DeviceInfo device,bool start)
         {
             var pin=start?startHook:endHook;
@@ -328,8 +362,19 @@ public sealed partial class HolderGraph
             if(device.Kind=="customer"&&device.RackId==null&&
                 pool.MinBy(h=>h.Position.Distance(port.Position)) is { } bar&&WallNormal(port,bar)!=null)
                 pool=pool.Where(h=>h.SectionId==bar.SectionId).ToArray();
-            var eligible=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).ThenBy(h=>h.Id,StringComparer.Ordinal)
-                .Take(device.Kind=="customer"?pool.Length:4).ToArray();
+            var ordered=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).ThenBy(h=>h.Id,StringComparer.Ordinal);
+            var eligible=ordered.Take(device.Kind=="customer"?pool.Length:4).ToArray();
+            // All four nearest guides can be on the same upright. Include the
+            // closest physical entry on the requested drop's column as well.
+            // Walk must still traverse the real guides to get to the top.
+            if((pin!=null||facing!=null)&&device.RackId!=null&&hooks.Racks.TryGetValue(device.RackId,out var entries))
+            {
+                var columns=entries.Where(d=>pin!=null ? d.Frame==pin :
+                    start ? facing!.ContainsKey(d.Frame) : facing!.ContainsValue(d.Frame))
+                    .Select(d=>d.Guide).Distinct().Select(id=>holders[id].Position);
+                var extra=columns.Select(p=>ordered.FirstOrDefault(h=>Math.Abs(h.Position.X-p.X)<.01&&Math.Abs(h.Position.Z-p.Z)<.01));
+                eligible=eligible.Concat(extra.OfType<HolderInfo>()).DistinctBy(h=>h.Id).ToArray();
+            }
             if(eligible.Length==0)
             {
                 if(pool.Length>0)throw Blocked(pool.MinBy(h=>h.Position.Distance(preferred))!.Id,Array.Empty<string>());
@@ -363,6 +408,10 @@ public sealed partial class HolderGraph
         bool triedEntry=false;
         Dictionary<string,List<(string Id,double Cost)>>? turns=null;
         List<(string Id,double Cost)> Links(string id)=>localLinks.GetValueOrDefault(id)??turns?.GetValueOrDefault(id)??edges[id];
+        // A drop through an upper clip can be cheaper than shifting to the
+        // next usable pair. Try aligned, facing drops first. The same search
+        // still checks both rack guides, both hooks and the crossing policy.
+        if(facing!=null&&Walk(starts,ends,false,null,false,facing) is { } direct)return direct;
         var from=starts;
         foreach(var id in via)
         {
@@ -438,7 +487,8 @@ public sealed partial class HolderGraph
             return Walk(fromHooks,toHooks,requireClip,banned,explain)??throw new InvalidOperationException("No disjoint clip path.");
         }
 
-        string[]? Walk((HolderInfo Holder,double Preference)[] fromHooks,(HolderInfo Holder,double Preference)[] toHooks,bool requireClip,HashSet<string>? banned,bool explain)
+        string[]? Walk((HolderInfo Holder,double Preference)[] fromHooks,(HolderInfo Holder,double Preference)[] toHooks,bool requireClip,HashSet<string>? banned,bool explain,
+            Dictionary<string,string>? pairs=null)
         {
         var finish=toHooks.ToDictionary(h=>h.Holder.Id,h=>h.Holder.Position.Distance(b.Position)+h.Preference);
         var distance=new Dictionary<(string Id,bool Clip),double>();
@@ -454,7 +504,16 @@ public sealed partial class HolderGraph
             if((!requireClip||key.Clip)&&finish.TryGetValue(key.Id,out var tail)&&cost+tail<best){found=key;best=cost+tail;}
             foreach(var e in Links(key.Id))
             {
-                if(banned?.Contains(e.Id)==true)continue;
+                if(banned?.Contains(e.Id)==true||DeniedCrossing(key.Id,e.Id)!=null)continue;
+                if(pairs!=null)
+                {
+                    var src=holders[key.Id].RackId;
+                    var dst=holders[e.Id].RackId;
+                    if(src==da.RackId){if(dst!=src&&!pairs.ContainsKey(e.Id))continue;}
+                    else if(src==db.RackId){if(dst!=src)continue;}
+                    else if(pairs.TryGetValue(key.Id,out var other)){if(e.Id!=other)continue;}
+                    else if(dst!=db.RackId)continue;
+                }
                 if(Permitted(e.Id)){Relax(e.Id,cost+e.Cost,null);continue;}
                 // Traverse both physical edges together. The frame remains
                 // blocked for waypoints, other clips and unrelated racks.
@@ -480,8 +539,8 @@ public sealed partial class HolderGraph
 
         // Wait for the customer's entry and junction retries before diagnosing.
         // Only the permitted prefix is ever exposed to the preview.
-        if(FindRestriction(distance,finish,Links,Permitted,OnGuide,RegulatedClip,requireClip) is { } stop)
-            throw Blocked(stop.Holder,Progress(Trace(stop.Before)),stop.More);
+        if(FindRestriction(distance,finish,Links,Permitted,OnGuide,RegulatedClip,DeniedCrossing,requireClip) is { } stop)
+            throw Blocked(stop.Holder,Progress(Trace(stop.Before)),stop.More,stop.Crossing);
         var goal=toHooks[0].Holder;
         var nearest=distance.Keys.MinBy(k=>holders[k.Id].Position.Distance(goal.Position));
         if(requireClip&&finish.Keys.Any(id=>distance.ContainsKey((id,false))))

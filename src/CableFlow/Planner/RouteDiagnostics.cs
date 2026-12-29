@@ -2,7 +2,7 @@ namespace RackAutoCableFix.Wiring;
 
 public sealed partial class HolderGraph
 {
-    readonly record struct Restriction((string Id, bool Clip) Before, string Holder, bool More);
+    readonly record struct Restriction((string Id, bool Clip) Before, string Holder, bool More, string? Crossing);
 
     // Continue from the legal frontier only after all permitted routes have failed.
     // One denied policy can cover an entire row of clips. Prefer a path blocked by
@@ -11,7 +11,7 @@ public sealed partial class HolderGraph
     Restriction? FindRestriction(
         Dictionary<(string Id, bool Clip), double> reached, Dictionary<string, double> finish,
         Func<string, List<(string Id, double Cost)>> links, Func<string, bool> permitted,
-        Func<string, bool> onGuide, Func<string, bool> regulated, bool requireClip)
+        Func<string, bool> onGuide, Func<string, bool> regulated, Func<string,string,string?> deniedCrossing, bool requireClip)
     {
         var best = new Dictionary<(string Id, bool Clip), (int Rules, int Turns, double Length)>();
         var queue = new PriorityQueue<((string Id, bool Clip) Key, Restriction First),
@@ -41,13 +41,14 @@ public sealed partial class HolderGraph
             {
                 var next = (id, key.Clip || requireClip && regulated(id));
                 if (reached.ContainsKey(next) || !onGuide(id)) continue;
+                var crossing = deniedCrossing(key.Id,id);
                 var denied = DeniedPolicy(id);
                 var change = denied != null && denied != policy;
                 var turn = denied != policy && ChangesLaneDirection(key.Id, id);
-                var score = (cost.Rules + (change ? 1 : 0), cost.Turns + (turn ? 1 : 0), cost.Length + length);
+                var score = (cost.Rules + (change ? 1 : 0) + (crossing != null ? 1 : 0), cost.Turns + (turn ? 1 : 0), cost.Length + length);
                 if (best.TryGetValue(next, out var previous) && previous.CompareTo(score) <= 0) continue;
                 best[next] = score;
-                queue.Enqueue((next, cost.Rules == 0 ? new(key, id, false) : first), score);
+                queue.Enqueue((next, cost.Rules == 0 ? new(key, id, false, crossing) : first), score);
             }
         }
     }

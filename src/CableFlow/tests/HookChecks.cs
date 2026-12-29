@@ -34,11 +34,53 @@ static class HookChecks
         var graph=new HolderGraph(w,rules);
         string[] Path(WireRequest r)=>Planner.Build(w,rules,new[]{r},graphFactory:()=>graph).Wires.Single().Holders;
         var straight=new[]{"ga","a","b","gb"};
+        var crossing=hooks.Crossings.Single(c=>c.A=="a" && c.B=="b");
+        check(hooks.Crossings.Length==2&&crossing.Id.StartsWith("crossing:",StringComparison.Ordinal),
+            "Only aligned hooks on the same level form crossings");
+        var shift=w with {Holders=holders.Select(h=>h.Id=="b"?h with {Position=new(.025,3.18,.4)}:h).ToArray()};
+        var wide=w with {Holders=holders.Select(h=>h.Id is "b" or "b2"?h with {Position=h.Position with {Z=1}}:h).ToArray()};
+        check(HookLayout.Build(shift,lanes).Crossings.Length==1&&HookLayout.Build(wide,lanes).Crossings.Length==0,
+            "No diagonal or out-of-range crossings");
+        var exact=wire with {ExactRoute=true,Via=straight};
+        var reverse=exact with {A=wire.B,B=wire.A,Via=straight.Reverse().ToArray()};
+        foreach(var (kind,policy) in new[]{
+            ("role",SectionRule.All with {Role=CableRole.Backup}),
+            ("medium",SectionRule.All with {Media=new[]{Medium.Fibre}}),
+            ("class",SectionRule.All with {Internal=false})})
+        {
+            var limited=new Dictionary<string,SectionRule>{{crossing.Id,policy}};
+            foreach(var request in new[]{exact,reverse})
+            {
+                var problem=Planner.Build(w,limited,new[]{request}).Reviews![0].Problem;
+                check(problem?.RuleId==crossing.Id&&problem.Kind==kind,
+                    "The forbidden crossing identifies its own "+kind+" rule in both directions");
+            }
+            var alternate=Planner.Build(w,limited,new[]{wire}).Wires.Single().Holders;
+            check(alternate.SequenceEqual(new[]{"ga","a2","b2","gb"}),
+                "The next crossing remains usable when the first is filtered by "+kind);
+        }
+        var endpoint=new Dictionary<string,SectionRule>{{crossing.Id,SectionRule.All},{"b",SectionRule.All with {Internal=false}}};
+        check(Planner.Build(w,endpoint,new[]{exact}).Reviews![0].Problem?.RuleId=="b",
+            "An open crossing cannot override a closed hook");
         check(Path(wire).SequenceEqual(straight),"Aligned rack hooks cross the aisle without a detour");
         check(Path(manual).SequenceEqual(new[]{"ga","a2","b2","gb"}),"Manual pins choose the other physical pair");
         check(Path(manual with {A=wire.B,B=wire.A,StartHook="b2",EndHook="a2"}).SequenceEqual(Path(manual).Reverse()),
             "Pinned rack drops are symmetric");
         check(Path(wire).SequenceEqual(straight),"Pinning a route does not change the cached graph");
+        // A low port's four closest holders are all on one side. The two
+        // uprights are disconnected and a pin selects the opposite one.
+        var columns=racks.SelectMany(r=>Enumerable.Range(0,8).SelectMany(i=>new[]{
+            new HolderInfo(r.Id+"-near"+i,r.Id,r.Id,new(-.3,1.95+i*.15,Math.Sign(r.Position.Z)*.56)),
+            new HolderInfo(r.Id+"-far"+i,r.Id,r.Id,new(.3,1.95+i*.15,Math.Sign(r.Position.Z)*.54))}));
+        var split=w with {
+            Holders=holders.Where(h=>h.RackId==null).Concat(columns).ToArray(),
+            Ports=ports.Select(p=>p with {Position=new(-.25,1.96,p.Position.Z)}).ToArray(),
+            Edges=Array.Empty<EdgeInfo>()};
+        var splitPlan=Planner.Build(split,rules,new[]{manual});
+        var path=splitPlan.Wires.Single().Holders;
+        check(splitPlan.CanApply&&path[0]=="left-far0"&&path[^1]=="right-far0"&&
+            path.Skip(7).Take(4).SequenceEqual(new[]{"left-far7","a2","b2","right-far7"}),
+            "A pin on the far upright remains reachable even with four closer guides");
         foreach(var bad in new[]{manual with {StartHook="b"}, manual with {EndHook="other-floor"},
             manual with {StartHook="missing"},manual with {Via=new[]{"a2"}},manual with {ExactRoute=true,Via=new[]{"a","b"}}})
             check(!Planner.Build(w,rules,new[]{bad}).CanApply,"Reject an invalid or conflicting endpoint selection");
@@ -63,6 +105,8 @@ static class HookChecks
             Devices=devices.Select(d=>d with {Position=Turn(d.Position)}).ToArray()
         };
         var auto=Planner.Build(turned,rules,new[]{wire}).Wires.Single();
+        check(HookLayout.Build(turned,OverheadLanes.Build(turned)).Crossings.Any(c=>c.Id==crossing.Id),
+            "A crossing keeps its identity when the capture order and axes change");
         check(auto.Holders.SequenceEqual(straight),"Quarter turn and capture order preserve the aligned path");
     }
 }

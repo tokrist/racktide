@@ -3,8 +3,42 @@ namespace RackAutoCableFix.Wiring;
 // The IDs used for policies and pins are the stable native anchor IDs. Numbers
 // and bank letters are presentation only. Derive candidates once, off-thread.
 public sealed record RackDrop(string Frame, string Guide, double Offset);
+public sealed record HookCrossing(string Id, string A, string B);
 public sealed record HookLayout(Dictionary<string,string[]> Panels, Dictionary<string,RackDrop[]> Racks, string[] BarHolders)
 {
+    public HookCrossing[] Crossings { get; init; } = Array.Empty<HookCrossing>();
+
+    // A crossing connects two real frame anchors. Numbering, rack names and
+    // camera orientation are deliberately excluded from its persistent key.
+    static IEnumerable<HookCrossing> PairBanks(HolderInfo[] frames, IEnumerable<LaneInfo> lanes)
+    {
+        var lane = lanes.MaxBy(l => l.Points[0].Distance(l.Points[^1]));
+        if (lane == null) yield break;
+        var first = lane.Points[0];
+        var last = lane.Points[^1];
+        var horizontal = Math.Abs(first.X-last.X) >= Math.Abs(first.Z-last.Z);
+        double Along(HolderInfo h) => horizontal ? h.Position.X : h.Position.Z;
+        double Across(HolderInfo h) => horizontal ? h.Position.Z : h.Position.X;
+        foreach (var level in frames.GroupBy(h => Math.Round(h.Position.Y/.015)))
+        {
+            var banks = level.GroupBy(h => Math.Round(Across(h)/.015)).OrderBy(g => g.Key).ToArray();
+            if (banks.Length != 2 || banks.Any(g => g.Count() < 2)) continue;
+            var far = banks[1].OrderBy(Along).ToArray();
+            var j = 0;
+            foreach (var a in banks[0].OrderBy(Along))
+            {
+                while (j < far.Length && Along(far[j]) < Along(a)-.001) j++;
+                if (j == far.Length) break;
+                var b = far[j];
+                if (Math.Abs(Along(b)-Along(a)) >= .001 || Math.Abs(b.Position.Y-a.Position.Y) >= .001 ||
+                    a.Position.Distance(b.Position) > 1.25) continue;
+                var key = string.CompareOrdinal(a.Id,b.Id) < 0 ? a.Id+"|"+b.Id : b.Id+"|"+a.Id;
+                yield return new("crossing:"+WorldInfo.Hash(key),a.Id,b.Id);
+                j++;
+            }
+        }
+    }
+
     public static HookLayout Build(WorldInfo world, LaneInfo[] lanes)
     {
         var result = new HookLayout(new(), new(), Array.Empty<string>());
@@ -37,8 +71,10 @@ public sealed record HookLayout(Dictionary<string,string[]> Panels, Dictionary<s
         // A rack can only use the facing, lowest support bank of its own tray.
         // Work in rack coordinates so turning the rack also turns the drop.
         var guides = world.Holders.Where(h => h.RackId != null).ToLookup(h => h.RackId!);
-        var frames = world.Holders.Where(h => h.RackId == null && h.Connector && rows.Contains(h.SectionId))
-            .GroupBy(h => h.SectionId).Where(g => g.Count() > 1).SelectMany(g => g)
+        var supports = world.Holders.Where(h => h.RackId == null && h.Connector && rows.Contains(h.SectionId))
+            .GroupBy(h => h.SectionId).Where(g => g.Count() > 1).ToArray();
+        result = result with { Crossings = supports.SelectMany(g => PairBanks(g.ToArray(),rows[g.Key])).ToArray() };
+        var frames = supports.SelectMany(g => g)
             .ToLookup(h => ((int)Math.Floor(h.Position.X), (int)Math.Floor(h.Position.Z)));
         if (frames.Count == 0) return result;
         foreach (var rack in world.Racks)
