@@ -52,21 +52,31 @@ function endpointPins(edit){
   if($('#route-mode').value==='exact')return {startHook:null,endHook:null};
   return {startHook:edit.startHook||null,endHook:edit.endHook||null};
 }
+// Read the actual transition to the overhead. An eligible hook in the
+// middle of the route is not the drop, even if it is the only candidate.
+function endpointHook(edit,key){
+  const path=edit.wire?.holders||[],from=key==='startHook';
+  for(let i=0;i<path.length;i++){
+    const id=path[from?i:path.length-1-i];
+    if(!edit.holders.get(id)?.rackId)return CableFlowHooks.get(world,id);
+  }
+}
 function renderEndpointPins(){
   const edit=routeEdit,row=$('#route-pins');
+  const exact=$('#route-mode').value==='exact';
   $('#route-layer').disabled=$('#route-height').disabled=!!edit.picking;
   $('#route-save').disabled=!edit.wire||!!edit.picking;
-  row.hidden=$('#route-mode').value==='exact'||!edit.ends?.length;
-  if(row.hidden)return;
-  row.innerHTML=edit.ends.map(({key,name,ids})=>{
-    const pin=edit[key],from=key==='startHook';
-    const path=edit.wire?.holders||[];
-    const actual=(from?path:[...path].reverse()).find(id=>ids.includes(id));
-    const label=CableFlowHooks.get(world,pin||actual)?.label;
+  row.innerHTML=(edit.ends||[]).map(({key,name,ids})=>{
+    const actual=endpointHook(edit,key);
+    if(exact||!ids.length)return actual?'<span>'+name+' hook · '+actual.label+'</span>':'';
+    const pin=edit[key],requested=pin&&CableFlowHooks.get(world,pin);
+    const label=edit.wire?(actual?.label||'No numbered hook'):(requested?.label||'');
+    const automatic=!pin&&(!edit.wire||actual);
     return '<div><button data-pick-end="'+key+'" aria-pressed="'+(edit.picking===key)+'">'+name+
-      ' hook · '+(pin?'':'Auto ')+(label||'')+'</button>'+
+      ' hook · '+(automatic?'Auto ':'')+label+'</button>'+
       (pin?'<button data-unpin="'+key+'" aria-label="Reset '+name+' hook">Auto</button>':'')+'</div>';
   }).join('')+(edit.picking?'<span>Pick a numbered hook on the map or select Fit to cancel.</span>':'');
+  row.hidden=!row.innerHTML;
 }
 function stopPicking(){
   const edit=routeEdit;
@@ -92,21 +102,29 @@ $('#route-pins').addEventListener('click',e=>{
     edit.previousHeight=$('#route-height').value;
   }
   edit.picking=key;edit.moved=true;
-  const ids=edit.ends.find(end=>end.key===key).ids;
+  const {ids,rackId}=edit.ends.find(end=>end.key===key);
   const points=ids.map(id=>edit.holders.get(id).position);
+  const rack=rackId&&world.racks.find(r=>r.id===rackId);
+  if(rack)points.push(rack.position);
   $('#route-layer').value='overhead';routeHeights();
   $('#route-height').value=(Math.round(points[0].y*20)/20).toFixed(2);
-  renderEndpointPins();frameRoute(points,.12);
+  renderEndpointPins();frameRoute(points,rack ? .5 : .12);
 });
 function pinMarkers(radius){
   const edit=routeEdit,key=edit.picking;
   if(!key)return '';
   const end=edit.ends.find(e=>e.key===key);
-  return end.ids.map(id=>{
-    const h=CableFlowHooks.get(world,id),p=h.position;
+  const selected=endpointHook(edit,key)?.id||edit[key];
+  const hooks=end.ids.map(id=>CableFlowHooks.get(world,id));
+  let r=radius*5;
+  for(let i=1;i<hooks.length;i++){
+    const p=hooks[i-1].position,q=hooks[i].position;
+    r=Math.min(r,Math.hypot(p.x-q.x,p.z-q.z)*.46);
+  }
+  return hooks.map(({id,position:p,label})=>{
     return '<g class="pin-marker" data-pin="'+esc(id)+'" tabindex="0" role="button" aria-label="'+
-      end.name+' hook '+h.label+'" aria-pressed="'+(edit[key]===id)+'" transform="translate('+p.x+' '+(-p.z)+')">'+
-      '<circle r="'+radius*5+'"/><text text-anchor="middle" dominant-baseline="central" font-size="'+radius*4+'">'+h.label+'</text></g>';
+      end.name+' hook '+label+'" aria-pressed="'+(selected===id)+'" transform="translate('+p.x+' '+(-p.z)+')">'+
+      '<circle r="'+r+'"/><text text-anchor="middle" dominant-baseline="central" font-size="'+r*.8+'">'+label+'</text></g>';
   }).join('');
 }
 function openRoute(request,save,review=null,diagnose=false){
@@ -116,7 +134,7 @@ function openRoute(request,save,review=null,diagnose=false){
   const da=nn.get(a.deviceId),db=nn.get(b.deviceId),style=review?.wire||CableFlowReview.effective(world,request);
   const local=da.rackId&&da.rackId===db.rackId;
   const ends=local||style.medium==='FC'?[]:[['startHook','Start',da],['endHook','End',db]]
-    .map(([key,name,d])=>({key,name,ids:CableFlowHooks.candidates(world,d)})).filter(end=>end.ids.length);
+    .map(([key,name,d])=>({key,name,rackId:d.rackId,ids:CableFlowHooks.candidates(world,d)}));
   routeEdit={request,save,ends,startHook:request.startHook,endHook:request.endHook,via:[...request.via||[]],medium:style.medium,role:style.role,customer:da.kind==='customer'||db.kind==='customer',
     racks:[da.rackId,db.rackId].filter(Boolean),holders:new Map(world.holders.map(h=>[h.id,h])),
     planId:review?state.planId:null,revision,settings:state.routeSettings??0};
@@ -270,7 +288,13 @@ function renderRoute(){
   const rails=routeRails().filter(([a,b])=>(routeHeight==='all'||Math.abs(a.y-Number(routeHeight))<.026)&&
     Math.max(a.x,b.x)>=x&&Math.min(a.x,b.x)<=x+w&&Math.max(-a.z,-b.z)>=y&&Math.min(-a.z,-b.z)<=y+h);
   let html=`<path class="route-rail" d="${rails.map(([a,b])=>`M${a.x},${-a.z}L${b.x},${-b.z}`).join(' ')}"/>`;
-  html+=visibleRacks.map(r=>`<g><rect class="rack" x="${r.position.x-.3}" y="${-r.position.z-.4}" width=".6" height=".8"/><title>${esc(r.name)}</title>${svg.clientWidth/w>Math.max(28,r.name.length*9)?`<text x="${r.position.x}" y="${-r.position.z}" font-size="${radius*3}" text-anchor="middle" dominant-baseline="central">${esc(r.name)}</text>`:''}</g>`).join('');
+  html+=visibleRacks.map(r=>{
+    const {width,depth}=CableFlowHooks.footprint(world,r);
+    const label=svg.clientWidth/w*width>Math.max(28,r.name.length*6);
+    return `<g transform="translate(${r.position.x} ${-r.position.z})"><rect class="rack" transform="rotate(${r.yaw||0})"
+      x="${-width/2}" y="${-depth/2}" width="${width}" height="${depth}" rx=".03" fill-opacity=".26"/>
+      <title>${esc(r.name)}</title>${label?`<text font-size="${radius*3}" text-anchor="middle" dominant-baseline="central">${esc(r.name)}</text>`:''}</g>`;
+  }).join('');
   html+=shown.map(v=>`<circle class="route-hook ${routeAllowed(v)?'allowed':'blocked'}" cx="${v.position.x}" cy="${-v.position.z}" r="${radius}" data-hook="${esc(v.id)}" tabindex="0" role="button" aria-label="Holder X ${v.position.x.toFixed(2)}, Y ${v.position.y.toFixed(2)}, Z ${v.position.z.toFixed(2)}"/>`).join('');
   if(routeEdit.wire){
     const points=routePoints().map(p=>p.x+','+(-p.z)).join(' ');

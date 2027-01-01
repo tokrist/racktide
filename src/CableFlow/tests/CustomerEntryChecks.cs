@@ -210,6 +210,35 @@ static class CustomerEntryChecks
         var closedHook = new Dictionary<string, SectionRule>(exits) { ["exit"] = SectionRule.All with { Customer = false } };
         check(!Planner.Build(wired, closedHook, new[] { request }).CanApply,
             "An explicit connector policy cannot be bypassed by the customer terminal drop");
+        // #69. A previously built diagonal to the next rack's A7 is
+        // shorter than our A4. It must not extend the selectable bank.
+        var adjacent = wired with {
+            Holders = wired.Holders.Append(new HolderInfo("A7", null, "bend", new(2.79, 3.18, 3.4), true))
+                .Append(new HolderInfo("A5", null, "bend", new(2.77, 3.18, 3.4), true)).ToArray(),
+            Edges = wired.Edges.Append(new EdgeInfo("guide", "A7")).Append(new EdgeInfo("alt-last", "A7")).ToArray(),
+            Hooks = new HookLayout(new(), new() {
+                ["rack"] = new[] { new RackDrop("exit","guide",.15), new RackDrop("A5","guide",.03) }
+            }, Array.Empty<string>())
+        };
+        var bankRules = new Dictionary<string, SectionRule>(exits) {
+            ["exit"] = SectionRule.All with { Internal = false, Role = CableRole.Backup },
+            ["A5"] = SectionRule.All with { Internal = false, Role = CableRole.Primary }
+        };
+        foreach (var backwards in new[] { false, true })
+        {
+            var cable = (backwards ? reverse : request) with { Role = CableRole.Backup };
+            var preview = Planner.PreviewRoute(adjacent, bankRules, cable, Array.Empty<CablePreset>(),
+                () => new HolderGraph(adjacent, bankRules), adjacent.Fingerprint());
+            check(preview.Wire?.Holders.SequenceEqual(backwards ? backup.Reverse() : backup) == true,
+                $"Automatic Customer Backup uses its own permitted hook despite a learned shortcut, reverse={backwards}");
+            var blocked = new Dictionary<string, SectionRule>(bankRules) { ["A7"] = bankRules["exit"] };
+            blocked.Remove("exit");
+            check(!Planner.Build(adjacent, blocked, new[] { cable }).CanApply,
+                $"An inherited Non-customer drop and the next rack's open A7 cannot substitute for A4, reverse={backwards}");
+            var foreignPin = backwards ? cable with { StartHook = "A7" } : cable with { EndHook = "A7" };
+            check(!Planner.Build(adjacent, blocked, new[] { foreignPin }).CanApply,
+                $"The next rack's A7 is not a valid pin even with a compatible rule, reverse={backwards}");
+        }
         foreach (var policy in new[] { exits["bend"] with { Internal = false },
             exits["bend"] with { Media = new[] { Medium.Fibre } }, exits["bend"] with { Role = CableRole.Backup } })
         {

@@ -152,22 +152,27 @@ svg[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .physical-crossing:is(.linked,:focus-visible,[aria-pressed=true]) .cross-line{stroke-width:4}
 .physical-crossing:is(.linked,:focus-visible,[aria-pressed=true]) .cross-hit{stroke:var(--cross-color);opacity:.2;stroke-width:10}
 .rack-band{pointer-events:none}
-.rack-band rect{fill:var(--accent);opacity:.04}
-.rack-band.alternate rect{opacity:.13}
-.rack-band.linked rect{opacity:.26}
+.rack-band .rack-zone{fill:var(--accent);opacity:.04}
+.rack-band.alternate .rack-zone{opacity:.13}
+.rack-band.linked .rack-zone{opacity:.26}
+.rack-band .rack-shell{fill:var(--accent);fill-opacity:.09;stroke:var(--muted);stroke-opacity:.55;stroke-width:1;vector-effect:non-scaling-stroke}
+.rack-band.linked .rack-shell{fill-opacity:.25;stroke:var(--accent);stroke-opacity:1;stroke-width:2}
 .hook-detail .rack-band path{stroke:var(--muted);stroke-width:1;opacity:.65}
+.hook-detail .rack-band .rack-edge{stroke-width:3}
+.hook-detail .rack-band.linked .rack-edge{stroke:var(--accent);opacity:1}
 #wiring-canvas .rack-band text{fill:var(--muted);font-weight:600;pointer-events:none}
 #wiring-canvas .rack-band.linked text{fill:var(--text);font-weight:800}
 .hook-detail .physical-hook.linked circle{fill:#ffdc80;stroke:#513715;stroke-width:2}
 #wiring-canvas .hook-detail:not(.compact) .physical-hook.linked text{fill:#362505}
 .hook-detail .hook-bar{stroke-width:2}
-.physical-hook,.pin-marker{cursor:pointer;pointer-events:bounding-box}
+.physical-hook,.pin-marker{cursor:pointer;pointer-events:bounding-box;outline:none}
 .physical-hook circle,.pin-marker circle{fill:var(--panel);stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke}
 .physical-hook.custom circle{stroke:#3bc99f;stroke-width:3}
 .physical-hook.closed circle{stroke:#f8786a;stroke-width:3}
 #wiring-canvas .physical-hook text,#route-editor .pin-marker text{fill:var(--text);font-weight:600;pointer-events:none}
 #wiring-canvas .hook-detail.compact .physical-hook text{pointer-events:all;paint-order:stroke;stroke:var(--bg);stroke-width:3px;vector-effect:non-scaling-stroke}
 :is(.physical-hook,.pin-marker):is([aria-pressed=true],:hover,:focus-visible) circle{fill:#ffdc80;stroke:#513715;stroke-width:2}
+:is(.physical-hook,.pin-marker):focus-visible circle{stroke:var(--text);stroke-width:3}
 #wiring-canvas .hook-detail:not(.compact) .physical-hook:is([aria-pressed=true],:hover,:focus-visible) text,
 #route-editor .pin-marker:is([aria-pressed=true],:hover,:focus-visible) text{fill:#18212c}
 #route-pins:not([hidden]){flex-wrap:wrap;margin:2px 0 8px;gap:8px 18px;font-size:13px}

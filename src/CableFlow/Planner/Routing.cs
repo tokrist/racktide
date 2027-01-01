@@ -354,23 +354,27 @@ public sealed partial class HolderGraph
             // A top-of-rack port can demonstrably enter the overhead directly,
             // without a rack-side hook. Reproduce only that short translated
             // reference transition, rather than forcing it down the rack.
+            // A translated reference must not put a port directly on a
+            // neighbouring hook outside the endpoint's selectable bank.
+            bool DirectEntry(HolderInfo h)=>directOverhead&&h.RackId==null&&
+                h.Position.Distance(preferred)<=.12&&h.Position.Distance(port.Position)<=directSpan+.12&&
+                (!hooks.Racks.TryGetValue(device.RackId!,out var drops)||drops.Any(d=>d.Frame==h.Id));
             var pool=(guide==null?holders.Values.AsEnumerable():guide.Select(id=>holders[id])).Where(h=>
-                (device.RackId!=null ? h.RackId==device.RackId||directOverhead&&h.RackId==null&&h.Position.Distance(preferred)<=.12&&h.Position.Distance(port.Position)<=directSpan+.12:
+                (device.RackId!=null ? h.RackId==device.RackId||DirectEntry(h):
                     h.RackId==null&&h.Position.Distance(port.Position)<=1.5)).ToArray();
             // Identify the physical wall bar before filtering by policy. A
             // neighbor's open bar or existing lead cannot replace this one.
             if(device.Kind=="customer"&&device.RackId==null&&
                 pool.MinBy(h=>h.Position.Distance(port.Position)) is { } bar&&WallNormal(port,bar)!=null)
                 pool=pool.Where(h=>h.SectionId==bar.SectionId).ToArray();
-            var ordered=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).ThenBy(h=>h.Id,StringComparer.Ordinal);
-            var eligible=ordered.Take(device.Kind=="customer"?pool.Length:4).ToArray();
+            var ordered=pool.Where(h=>Permitted(h.Id)).OrderBy(h=>h.Position.Distance(preferred)).ThenBy(h=>h.Id,StringComparer.Ordinal).ToArray();
+            var eligible=device.Kind=="customer"?ordered:ordered.Take(4).ToArray();
             // All four nearest guides can be on the same upright. Include the
-            // closest physical entry on the requested drop's column as well.
+            // closest physical entry on each candidate drop's column as well.
             // Walk must still traverse the real guides to get to the top.
-            if((pin!=null||facing!=null)&&device.RackId!=null&&hooks.Racks.TryGetValue(device.RackId,out var entries))
+            if(da.RackId!=db.RackId&&device.RackId!=null&&hooks.Racks.TryGetValue(device.RackId,out var entries))
             {
-                var columns=entries.Where(d=>pin!=null ? d.Frame==pin :
-                    start ? facing!.ContainsKey(d.Frame) : facing!.ContainsValue(d.Frame))
+                var columns=entries.Where(d=>pin==null||d.Frame==pin)
                     .Select(d=>d.Guide).Distinct().Select(id=>holders[id].Position);
                 var extra=columns.Select(p=>ordered.FirstOrDefault(h=>Math.Abs(h.Position.X-p.X)<.01&&Math.Abs(h.Position.Z-p.Z)<.01));
                 eligible=eligible.Concat(extra.OfType<HolderInfo>()).DistinctBy(h=>h.Id).ToArray();
@@ -402,8 +406,8 @@ public sealed partial class HolderGraph
         var localLinks=new Dictionary<string,List<(string Id,double Cost)>>();
         if(da.RackId!=db.RackId&&!IsSan(da)&&!IsSan(db))
         {
-            EndpointLinks(da,startHook,localLinks);
-            EndpointLinks(db,endHook,localLinks);
+            EndpointLinks(da,db.RackId,startHook,localLinks);
+            EndpointLinks(db,da.RackId,endHook,localLinks);
         }
         bool triedEntry=false;
         Dictionary<string,List<(string Id,double Cost)>>? turns=null;

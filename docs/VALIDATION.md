@@ -1,5 +1,13 @@
 # Compatibility and validation
 
+## CableFlow 3.5.2
+
+The [Customer Backup follow-up](https://github.com/tokrist/racktide/issues/69#issuecomment-8266629623) passed 338 planner checks, the portable suite and a native build for Data Center 1.2.1. The optional signature check for the original RackAutoCable DLL was skipped because that DLL was absent.
+
+The muted, isolated game loaded a copy of the [reporter's earlier save](https://github.com/tokrist/racktide/issues/53#issuecomment-7969406295) with all 92 rules from the new report. The game recognized every rule. The Console test checked rack outlines, keyboard selection and the actual hook labels in both directions. The 24 route previews covered port 4 of the customer panel and port 8 of both stacked switches. Customer Backup used A4, including with panel hook 5 pinned. Primary used A5. Backup rejected a pin on A5 or the neighboring rack's A7.
+
+The in-game test built an automatic Backup from panel port 4 and a Primary from free port 1 to separate switches. Both switches were initially off. After powering them on in the copy, saving, exiting and reloading, both cables were active with all 21 planned holders per cable. All 486 curve points matched. The other 556 cables retained their endpoints, paths, media, speeds and colors. The rules file remained byte-for-byte identical.
+
 ## CableFlow 3.5.1
 
 The [cross-aisle follow-up](https://github.com/tokrist/racktide/issues/69#issuecomment-8197728797) passed 332 planner checks, the portable suite and a native build. The optional signature check for the original RackAutoCable DLL was skipped because that mod was absent.
