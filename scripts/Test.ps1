@@ -29,6 +29,7 @@ try {
   if(Test-Path -LiteralPath $rackTideOriginal){Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release','--',$rackTideOriginal)}
   else{Invoke-Checked dotnet @('run','--project','src/CableFlow/tests/Checks.csproj','-c','Release')}
   foreach($rackTideMod in (Get-Content mods.json -Raw|ConvertFrom-Json).mods){Invoke-Checked dotnet @('build',$rackTideMod.project,'-c','Release',('-p:GameRoot='+$GameRoot),'--nologo')}
+  Invoke-Checked dotnet @('run','--project','src/Swap/tests/Checks.csproj','-c','Release','--no-build','--','src/Swap/bin/Release/net6.0/QuickSwap.dll',(Join-Path $GameRoot 'MelonLoader/Il2CppAssemblies/UnityEngine.IMGUIModule.dll'))
  }
  if($IsWindows){Invoke-Checked dotnet @('build','src/Console/Window/RackPilot.Window.csproj','-c','Release','--nologo')}
  Invoke-Checked dotnet @('build','scripts/WorkshopPublisher/WorkshopPublisher.csproj','-c','Release','--nologo')

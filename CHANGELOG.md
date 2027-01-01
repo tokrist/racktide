@@ -1,5 +1,9 @@
 # Changelog
 
+## Swap 1.0.4
+
+- Fixed a `Method unstripping failed` error that could disable Swap for the rest of the session when F8 opened the rack list or switch window on Unity 6000.6.
+
 ## CableFlow 3.5.2
 
 - Automatic routes stay on the endpoint rack's own eligible hooks, even when an existing cable connects to a neighboring rack's hook. Customer Backup respects the rack's hook reservations ([#69](https://github.com/tokrist/racktide/issues/69#issuecomment-8266629623)).

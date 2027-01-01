@@ -13,7 +13,7 @@
     {
       "id": "swap",
       "name": "RackTide Swap",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "project": "src/Swap/QuickSwap.csproj",
       "assembly": "QuickSwap.dll",
       "workshopId": "3849340577"

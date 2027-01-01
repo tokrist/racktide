@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 using InputManager = Il2Cpp.InputManager;
 using RackTide.Runtime;
 
-[assembly: MelonInfo(typeof(QuickSwap.Mod), "RackTide Swap", "1.0.3", "tokrist")]
+[assembly: MelonInfo(typeof(QuickSwap.Mod), "RackTide Swap", "1.0.4", "tokrist")]
 [assembly: MelonGame("Waseku", "Data Center")]
 
 namespace QuickSwap;
@@ -232,9 +232,20 @@ public sealed class Mod : MelonMod
     bool Button(Rect rect, string label)
     {
         var e = Event.current; var inside = rect.Contains(e.mousePosition);
-        var color = GUI.color;
-        if (inside && GUI.enabled) GUI.color = new Color(1.15f, 1.15f, 1.15f, 1);
-        GUI.Box(rect, label, buttonStyle); GUI.color = color;
+        // GUI.Box goes through GetControlID and HasKeyFocus, which can be
+        // stripped in Unity 6000.6. Supply the pointer state directly instead.
+        if (e.type == EventType.Repaint)
+        {
+            var hover = inside && GUI.enabled;
+            var pressed = hover && pressedButton is Rect down && down.Equals(rect);
+            var color = GUI.color;
+            try
+            {
+                if (hover) GUI.color = new Color(1.15f, 1.15f, 1.15f, 1);
+                buttonStyle!.Draw(rect, label, hover, pressed, false, false);
+            }
+            finally { GUI.color = color; }
+        }
         if (!GUI.enabled || e.button != 0) return false;
         if (e.type == EventType.MouseDown && inside) { pressedButton = rect; e.Use(); }
         else if (e.type == EventType.MouseUp && pressedButton.HasValue && pressedButton.Value.Equals(rect))

@@ -1,8 +1,10 @@
-# RackTide Swap 1.0.3
+# RackTide Swap 1.0.4
 
 Demo window images are included in `Screenshots/`. They reconstruct the native window from its source layout using fictional data; see the included README for provenance.
 
 Standalone MelonLoader mod for Data Center 1.2.1. No RackPilot or gregCore dependency. The game interface is English.
+
+Version 1.0.4 fixes a `Method unstripping failed` error when opening the F8 window on Unity 6000.6. If Swap was disabled for the session, update the mod with the game closed and restart. Your hotkey and switch settings stay the same.
 
 Aim at a switch or its rack and press **F8**. A rack opens a list of its switches; choose the unit to replace. Choose an owned spare or buy a replacement of the same model, review the source, service life and price, then click **Replace switch**. Escape or F8 cancels the window. Save through the game menu to keep a completed replacement.
 
@@ -19,4 +21,4 @@ Change the hotkey under `[QuickSwap]` in `UserData/MelonPreferences.cfg` with th
 
 Build: `dotnet build QuickSwap.csproj -c Release`. Unit checks: `dotnet run --project tests/Checks.csproj -c Release`.
 
-Validation: Release build succeeds with zero warnings; 29 automatic eligibility, lifetime, payment, consumption and rollback checks pass. Fifteen native integration checks pass on a separate saved-game copy, including a paid Off replacement, an owned-spare replacement of a broken switch, exact payment, both EOL countdowns, spare consumption, port/module/VLAN/LACP preservation and native saving. The saved replacement was reloaded successfully. The English dialog, review/apply buttons and Escape cancellation were exercised in the running game. Validation details are included under `validation/`.
+The 1.0.4 test run covered the rack list, review, cancellation and a paid switch replacement on a save copy. See the [validation notes](https://github.com/tokrist/racktide/blob/main/docs/VALIDATION.md#swap-104) for the tested environments and limitations.
