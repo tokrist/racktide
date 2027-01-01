@@ -34,6 +34,12 @@ Fixes should describe the trigger, observed result and intended result. Add a re
 
 Submit a focused pull request with validation evidence and known limitations. Update `CHANGELOG.md`, the affected mod version and `mods.json` together. Maintainers review before merge; the CI token has read-only repository permissions.
 
+## Dependabot updates
+
+Review the changed versions and pinned commits on GitHub. RackTide schedules a squash for same-repository Dependabot PRs targeting `main`. GitHub waits for approval from `@tokrist`, an up-to-date branch and all required checks. A changed diff can require another review. Leave Dependabot rebasing enabled so the remaining updates can catch up after a merge.
+
+The [auto-merge workflow](.github/workflows/dependabot-merge.yml) uses only PR metadata from GitHub. Keep checkouts, PR code and dependencies out of this write-enabled job. The [CodeQL workflow](.github/workflows/codeql.yml) runs separately on pull requests, pushes to `main` and a weekly schedule. Use advanced setup for these scans. GitHub's default setup skips Dependabot updates and blocks uploads from custom CodeQL workflows.
+
 ## Release versions
 
 Console's SAN update uses version **1.2.0**, with follow-up fixes numbered **1.2.1**, **1.2.2** and so on. Its first major release is already established; keep new Console versions on the 1.x line. CableFlow and Swap have independent version numbers. Preserve published release tags and checksums when preparing the next release.

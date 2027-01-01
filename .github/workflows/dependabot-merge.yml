@@ -1,0 +1,42 @@
+name: Dependabot auto-merge
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+jobs:
+  schedule:
+    # This job runs from main with write access. Never check out or run PR code here.
+    if: >-
+      github.repository == 'tokrist/racktide' &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.user.id == 49699333 &&
+      startsWith(github.head_ref, 'dependabot/') &&
+      !github.event.pull_request.draft &&
+      !github.event.pull_request.auto_merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Schedule a squash subject to owner review and all required checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_ID: ${{ github.event.pull_request.node_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          # Only enable native auto-merge. GitHub rejects stale head commits.
+          method=$(gh api graphql -f id="$PR_ID" -f sha="$HEAD_SHA" -f query='
+            mutation($id: ID!, $sha: GitObjectID!) {
+              enablePullRequestAutoMerge(input: {
+                pullRequestId: $id, expectedHeadOid: $sha, mergeMethod: SQUASH
+              }) {
+                pullRequest { autoMergeRequest { mergeMethod } }
+              }
+            }' --jq '.data.enablePullRequestAutoMerge.pullRequest.autoMergeRequest.mergeMethod')
+          test "$method" = SQUASH
