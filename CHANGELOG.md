@@ -1,5 +1,11 @@
 # Changelog
 
+## CableFlow 3.5.2
+
+- Automatic routes stay on the endpoint rack's own eligible hooks, even when an existing cable connects to a neighboring rack's hook. Customer Backup respects the rack's hook reservations ([#69](https://github.com/tokrist/racktide/issues/69#issuecomment-8266629623)).
+- The hook map shows translucent rack outlines using the captured positions and cable guides.
+- Route previews show the actual start and end hook numbers, including automatic and exact routes.
+
 ## CableFlow 3.5.1
 
 - Select an aligned pair of facing hooks to reserve the crossing for a cable medium, traffic class or role. The same rule applies in both directions. Each hook keeps its own policy.

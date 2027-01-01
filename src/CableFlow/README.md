@@ -1,4 +1,4 @@
-# RackTide CableFlow 3.5.1
+# RackTide CableFlow 3.5.2
 
 Rebuilt for Data Center 1.2.1. Its Unity 6000.6 loader prerequisite is documented in [loader compatibility](https://github.com/tokrist/racktide/tree/main/compat/loader). A failed optional native planner hook stops CableFlow for that session and removes its own hooks while leaving the game and Console running.
 
@@ -20,13 +20,13 @@ Existing wires are retained. Matching rows reproduce the reference cable colours
 
 ### Hooks above customers and racks
 
-Select an overhead piece in **Workspace**. **Hooks** shows the attachment points on a customer bar or rack support. **Lanes** shows the clip rows on the same piece. A and B label the two banks of a double support. Lines between matching points are selectable crossings. The alternating bands and separators mark each rack. Hover a point or line to see both ends and the names of the racks with access, including both racks at a shared drop.
+Select an overhead piece in **Workspace**. **Hooks** shows the attachment points on a customer bar or rack support. **Lanes** shows the clip rows on the same piece. A and B label the two banks of a double support. Lines between matching points are selectable crossings. Translucent outlines show the approximate rack footprints from their centers and cable guides. Hover a point or line to see both ends and the names of the racks with access, including both racks at a shared drop.
 
 Click a line to set a two-way crossing rule. Each end still has to allow the cable. Removing the crossing rule leaves both hook rules intact. Automatic routing tries permitted aligned crossings first when the racks face each other.
 
 Select a numbered point to set its cable media, traffic class and role. **Inherit rule** removes just this override. A hook otherwise uses its lane rule when available, then the piece default. Changes affect new plans only. FC reservations do not enable unsupported SAN connections.
 
-In **Edit route**, choose a **Start hook** or **End hook** to pin either end independently. **Auto** releases that end. Automatic routing prefers straight descents to rack guides. **Automatic route** clears both pins and intermediate waypoints. Exact routes use only the marked holders.
+In **Edit route**, the preview shows the actual start and end hook numbers. Choose a **Start hook** or **End hook** to pin either end independently. **Auto** releases that end. Automatic routing prefers straight descents through the rack's own eligible hooks. An existing cable to a neighboring rack's hook does not make it an eligible drop. **Automatic route** clears both pins and intermediate waypoints. Exact routes use only the marked holders.
 
 ### Rack server shortcut
 
@@ -77,7 +77,9 @@ In **Automatic between waypoints**, add, remove, reorder or undo points to recal
 
 ### When a route fails
 
-For a customer wall panel, choose the panel and switch ports in either order and review the connection. Automatic routing first tries the known path. If it finds a gap or a lane reserved for another cable, it can connect the short bar above the panel to the first facing overhead up to 2 m ahead, follow adjoining right-angle tray ends and use a short drop to the top of an unwired switch rack. You can leave the waypoints empty. The plan includes the real hooks and cable length. A Customer lane can drop through its own Non-customer support to the switch rack’s top guide. The support still blocks through traffic and manual waypoints. The drop respects the piece’s cable types and Primary or Backup role.
+For a customer wall panel, choose the panel and switch ports in either order and review the connection. Automatic routing first tries the known path. If it finds a gap or a lane reserved for another cable, it can connect the short bar above the panel to the first facing overhead up to 2 m ahead, follow adjoining right-angle tray ends and use a short drop to the top of an unwired switch rack. You can leave the waypoints empty. The plan includes the real hooks and cable length.
+
+On racks with lane rules alone, a Customer lane can drop through its own Non-customer support to the switch rack’s top guide. The support still blocks through traffic and manual waypoints. The drop respects the piece’s cable types and Primary or Backup role. Once any drop on that rack has a hook override, each hook must allow the customer cable through its own or inherited rule. If none qualifies, the plan stops.
 
 At a T-junction, you can reserve the side branch for non-customer cables and keep separate Primary and Backup lanes straight through the junction. The two lane ends must face each other on the same line and level, no more than 2 m apart. CableFlow checks the rules on both sides and won't skip an intervening hook. A waypoint on a blocked branch still needs to be moved or removed.
 

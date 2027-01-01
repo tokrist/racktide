@@ -29,6 +29,32 @@ function editor(){
   return {...api,runTimer,timers,element,calls,updates};
 }
 
+test('Preview labels use the physical ends, even for an old route outside the candidate bank',()=>{
+  const row={addEventListener(){}},mode={value:'auto',addEventListener(){}};
+  const labels={panel:'5',eligible:'A4',foreign:'A7'};
+  const context=vm.createContext({
+    world:{},guard:fn=>fn,$:id=>id==='#route-pins'?row:id==='#route-mode'?mode:{addEventListener(){}},
+    CableFlowHooks:{get:(_,id)=>labels[id]&&{label:labels[id]}}
+  });
+  const render=vm.runInContext(source+`
+    routeEdit={ends:[{key:'startHook',name:'Start',ids:['panel']},{key:'endHook',name:'End',ids:['eligible']}],
+      holders:new Map([['guide',{rackId:'r'}]])};
+    holders=>{routeEdit.wire={holders};renderEndpointPins()}
+  `,context);
+  render(['panel','eligible','foreign','guide']);
+  assert.match(row.innerHTML,/Start hook · Auto 5/);
+  assert.match(row.innerHTML,/End hook · Auto A7/);
+  render(['panel','eligible','guide']);
+  assert.match(row.innerHTML,/End hook · Auto A4/);
+  render(['panel','eligible','clip','guide']);
+  assert.match(row.innerHTML,/End hook · No numbered hook/);
+  mode.value='exact';
+  render(['guide','eligible','panel']);
+  assert.match(row.innerHTML,/Start hook · A4/);
+  assert.match(row.innerHTML,/End hook · 5/);
+  assert.doesNotMatch(row.innerHTML,/data-pick-end/);
+});
+
 test('Rapid waypoint edits debounce and late responses cannot overwrite a newer route',async()=>{
   const q=editor();
   q.redraw();

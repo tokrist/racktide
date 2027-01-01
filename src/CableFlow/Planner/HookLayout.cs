@@ -122,7 +122,7 @@ public sealed partial class HolderGraph
 {
     // Only the two endpoints get fresh drops. Keep inferred links and pin
     // constraints local to this search, never in the shared graph.
-    void EndpointLinks(DeviceInfo device,string? pin,Dictionary<string,List<(string Id,double Cost)>> links)
+    void EndpointLinks(DeviceInfo device,string? peerRack,string? pin,Dictionary<string,List<(string Id,double Cost)>> links)
     {
         List<(string Id,double Cost)> Edit(string id)
         {
@@ -151,7 +151,15 @@ public sealed partial class HolderGraph
         {
             var other=holders[id];
             if(other.RackId==device.RackId)continue;
-            if(pin!=null){Unlink(guide.Id,id);continue;}
+            // A previous cable can teach a short diagonal to the next rack's
+            // bank. Restrict both directions before the shortest-path search,
+            // including the special clip-to-guide customer transition (#69).
+            // Keep a demonstrated lateral run between the two endpoints.
+            if(pin!=null || (other.RackId!=null ? other.RackId!=peerRack : !drops.Any(d=>d.Frame==id)))
+            {
+                Unlink(guide.Id,id);
+                continue;
+            }
             if(!other.Connector)continue;
             var x=other.Position.X-guide.Position.X;
             var z=other.Position.Z-guide.Position.Z;

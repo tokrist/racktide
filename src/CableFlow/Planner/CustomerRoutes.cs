@@ -117,6 +117,11 @@ public sealed partial class HolderGraph
             holders[clip].Position.Distance(support.Position) > 1.05 ||
             holders[clip].Position.Y - support.Position.Y is <= .02 or >= .3 ||
             !laneByHolder.TryGetValue(clip, out var lane) || !rules.ContainsKey(lane)) return false;
+        // Legacy lane-only layouts (#53) have no hook reservations. Once
+        // this rack has per-hook rules, an inherited non-customer hook is
+        // closed too. A rule on a neighbouring rack must not affect this one.
+        if (hooks.Racks.TryGetValue(rack, out var drops) &&
+            (!drops.Any(d => d.Frame == frame) || drops.Any(d => rules.ContainsKey(d.Frame)))) return false;
         // Only the traffic class differs. Preserve section media, roles and
         // explicit closures. The caller checks the clip's full rule and side.
         return rules.TryGetValue(support.SectionId, out var policy) &&

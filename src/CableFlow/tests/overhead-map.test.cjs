@@ -72,8 +72,22 @@ test('Opposing racks and a shared drop stay attached to the right bank after rot
     const bands=hooks.rackBands(layout);
     assert.equal(bands.length,3);
     assert.ok(bands.every(b=>b.vertical===vertical&&b.midpoint===0));
+    const first=bands.find(b=>b.rack.id==='L1');
+    assert.equal(first.shell.x+first.shell.w/2,-8);
+    assert.equal(first.shell.y+first.shell.h/2,vertical? -16:16);
+    const [a,b]=first.corners;
+    assert.equal(b.x-a.x,vertical?20:16);
+    assert.equal(b.y-a.y,vertical?16:20);
     assert.equal(bands.find(b=>b.rack.id==='L1').right,bands.find(b=>b.rack.id==='L2').left);
   }
+});
+
+test('Rack silhouettes follow rotated physical guides independently of hook spacing',()=>{
+  const rack={id:'R',yaw:90,position:{x:1,y:0,z:2}};
+  const w={racks:[rack],holders:[{rackId:'R',position:{x:1.4,y:3,z:2.33}},
+    {rackId:'other',position:{x:1.5,y:3,z:3.88}}]};
+  const f=hooks.footprint(w,rack);
+  assert.ok(Math.abs(f.width-.8)<1e-6&&Math.abs(f.depth-1)<1e-6);
 });
 
 test('inspection retains all exported clip lanes and excludes other pieces',()=>{

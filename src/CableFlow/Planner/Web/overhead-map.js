@@ -100,15 +100,30 @@ const CableFlowMapGeometry=(() => {
 // Cache physical anchors by capture. Only group the currently inspected piece.
 // Display numbers never become policy or route identifiers.
 const CableFlowHooks=(()=>{
-  let capture,sections,points,lanes,layouts,crossings,racksByFrame;
+  let capture,sections,points,lanes,layouts,crossings,racksByFrame,footprints;
   function index(w){
     if(capture===w)return;
     capture=w;sections=new Map();points=new Map();lanes=new Map();layouts=new Map();
-    crossings=new Map();racksByFrame=new Map();
+    crossings=new Map();racksByFrame=new Map();footprints=new Map();
+    // The capture includes centers and cable guides, but no chassis meshes.
+    // Estimate the shell from its own guides, independently of hook ownership.
+    for(const rack of w.racks||[]){
+      const a=(rack.yaw||0)*Math.PI/180;
+      footprints.set(rack.id,{p:rack.position,c:Math.cos(a),s:Math.sin(a),width:0,depth:0});
+    }
     const bars=new Set(w.hooks?.barHolders||Object.values(w.hooks?.panels||{}).flat());
     for(const lane of w.lanes||[])for(const id of lane.holders)if(bars.has(id))lanes.set(id,lane);
     for(const h of w.holders){
-      if(h.rackId||(!h.connector&&!bars.has(h.id)))continue;
+      if(h.rackId){
+        const f=footprints.get(h.rackId);
+        if(f){
+          const x=h.position.x-f.p.x,z=h.position.z-f.p.z;
+          f.width=Math.max(f.width,Math.abs(x*f.c-z*f.s));
+          f.depth=Math.max(f.depth,Math.abs(x*f.s+z*f.c));
+        }
+        continue;
+      }
+      if(!h.connector&&!bars.has(h.id))continue;
       points.set(h.id,h);
       if(!sections.has(h.sectionId))sections.set(h.sectionId,[]);
       sections.get(h.sectionId).push(h);
@@ -158,7 +173,7 @@ const CableFlowHooks=(()=>{
       for(const key of [pair.id,a.id,b.id])byId.set(key,pair);
     }
     const rowLanes=(w.lanes||[]).filter(l=>l.sectionId===id);
-    const data={items,banks,pairs,byId,rowLanes};
+    const data={items,banks,pairs,byId,rowLanes,world:w};
     layouts.set(id,data);return data;
   }
   function crossing(w,id){
@@ -191,7 +206,12 @@ const CableFlowHooks=(()=>{
     if(values('role').length===1)details.push(allowed[0].role==='Any'?'Shared':allowed[0].role);
     return {state:'limited',reason:'Restricted · '+details.join(' · ')};
   }
-  function rackBands({items,banks}){
+  function footprint(w,rack){
+    index(w);
+    const f=footprints.get(rack.id);
+    return {width:f.width?2*(f.width+.07):.8,depth:f.depth?2*(f.depth+.1):1};
+  }
+  function rackBands({items,banks,world}){
     // Project each bank separately. When their pitches differ, dividers from
     // either side meet halfway across the aisle, never across a rack name.
     const result=[];
@@ -210,7 +230,11 @@ const CableFlowHooks=(()=>{
         const x=along(p),anchor=items.get(bank.find(h=>items.get(h.id).racks.includes(rack)).id);
         const left=i?Math.max(x-10,(along(racks[i-1].p)+x)/2):x-8;
         const right=i+1<racks.length?Math.min(x+10,(x+along(racks[i+1].p))/2):x+8;
-        result.push({rack,vertical,left,right,origin,midpoint,side:Math.sign(across(p)-origin)||1,index:i,bank:anchor.label[0]});
+        const {width,depth}=footprint(world,rack),y=across(p);
+        const shell={x:x-width*10,y:y-depth*10,w:width*20,h:depth*20};
+        const xy=(u,v)=>vertical?{x:v,y:u}:{x:u,y:v};
+        const corners=[xy(shell.x,shell.y),xy(shell.x+shell.w,shell.y+shell.h)];
+        result.push({rack,vertical,left,right,origin,midpoint,shell,corners,side:Math.sign(y-origin)||1,index:i,bank:anchor.label[0]});
       });
     }
     return result;
@@ -231,7 +255,7 @@ const CableFlowHooks=(()=>{
   function candidates(w,d){
     return d.rackId?(w.hooks?.racks?.[d.rackId]||[]).map(drop=>drop.frame):w.hooks?.panels?.[d.id]||[];
   }
-  return {layout,get,rule,policyLabel,candidates,crossing,availability,rackBands};
+  return {layout,get,rule,policyLabel,candidates,crossing,availability,rackBands,footprint};
 })();
 if(typeof document!=='undefined')(() => {
   'use strict';
@@ -322,11 +346,14 @@ if(typeof document!=='undefined')(() => {
     }
   }
   function rackMarkup(layout){
-    return CableFlowHooks.rackBands(layout).map(({rack,left,right,origin,midpoint,side,index,vertical})=>{
+    return CableFlowHooks.rackBands(layout).map(({rack,left,right,origin,midpoint,side,index,vertical,shell})=>{
       const transform=vertical?'matrix(0 1 1 0 0 0)':'';
+      const {x,y,w,h}=shell,front=side>0?y+1:y+h-1;
       return `<g class="rack-band ${index%2?'alternate':''}" data-band-rack="${esc(rack.id)}"
-        data-origin="${origin}" data-side="${side}" data-vertical="${vertical}" transform="${transform}">
-        <rect x="${left}" width="${right-left}" y="${Math.min(origin,midpoint)}" height="${Math.abs(origin-midpoint)}"/>
+        data-vertical="${vertical}" transform="${transform}">
+        <rect class="rack-zone" x="${left}" width="${right-left}" y="${Math.min(origin,midpoint)}" height="${Math.abs(origin-midpoint)}"/>
+        <rect class="rack-shell" x="${x}" y="${y}" width="${w}" height="${h}" rx=".65"/>
+        <path class="rack-edge" d="M${x+1} ${front}h${w-2}"/>
         <path d="M${left} ${origin}V${midpoint}M${right} ${origin}V${midpoint}"/>
         <text text-anchor="middle" dominant-baseline="central">${esc(rack.name)}</text></g>`;
     }).join('');
@@ -350,7 +377,7 @@ if(typeof document!=='undefined')(() => {
         role="button" aria-pressed="${selectedLane===pair.id}" aria-label="${esc(title)}">
         <path class="cross-hit" d="${d}"/><path class="cross-line" d="${d}"/></g>`;
     }).join('');
-    return '<g class="hook-detail">'+(pairs.length?rackMarkup(layout):'')+links+'<path class="hook-bar" d="'+runs+'"/>'+
+    return '<g class="hook-detail">'+rackMarkup(layout)+links+'<path class="hook-bar" d="'+runs+'"/>'+
       Array.from(items.values(),h=>{
         const {x,y}=point(h.position),rule=CableFlowHooks.rule(h,state.rules);
         const style=rule&&!rule.media.length?'closed':state.rules?.[h.id]?'custom':'';
@@ -374,9 +401,9 @@ if(typeof document!=='undefined')(() => {
     for(const circle of detail.querySelectorAll('circle'))circle.setAttribute('r',radius/camera.s);
     const labels=detail.querySelectorAll('.physical-hook text');
     for(const band of detail.querySelectorAll('.rack-band')){
-      const {origin,side,vertical}=band.dataset,rect=band.querySelector('rect'),name=band.querySelector('text');
+      const {vertical}=band.dataset,rect=band.querySelector('.rack-shell'),name=band.querySelector('text');
       const width=Number(rect.getAttribute('width')),center=Number(rect.getAttribute('x'))+width/2;
-      const y=Number(origin)+Number(side)*(compact?48:38)/camera.s;
+      const y=Number(rect.getAttribute('y'))+Number(rect.getAttribute('height'))/2;
       name.setAttribute('transform','translate('+center+' '+y+')'+(vertical==='true'?' scale(-1 1)':''));
       name.style.fontSize=12/camera.s+'px';
       const n=Math.floor((width*camera.s-8)/8);
@@ -394,20 +421,26 @@ if(typeof document!=='undefined')(() => {
         label.style.fontSize=(compact?11:Math.min(radius*.86,12))/camera.s+'px';
         label.style.visibility=compact&&i%stride!==0&&hook.id!==selectedLane?'hidden':'';
         label.setAttribute('x',vertical&&compact?side*22/camera.s:0);
-        label.setAttribute('y',!vertical&&compact?side*19/camera.s:0);
+        label.setAttribute('y',!vertical&&compact?side*(radius+9)/camera.s:0);
       });
     }
   }
   function focusHook(hook){
     const p=point(hook.position),x=p.x*camera.s+camera.x,y=p.y*camera.s+camera.y;
     if(svg.querySelector('.hook-detail.compact')||x<20||y<20||x>size.w-20||y>size.h-20){
+      // Keep the entire associated cabinet visible when zooming to a hook.
+      // Shared boundary hooks need both cabinets in the selection.
+      const bands=CableFlowHooks.rackBands(CableFlowHooks.layout(world,selectedSection));
+      const corners=bands.filter(b=>hook.racks.includes(b.rack)).flatMap(b=>b.corners);
+      if(corners.length){frame(bounds([p,...corners]),32,1,1,70);return;}
       camera.s=Math.max(camera.s,32);camera.x=size.w/2-p.x*camera.s;camera.y=size.h/2-p.y*camera.s;draw();
     }
   }
   function render(){
     if(!world)return;const changed=prepare();filter();updateFloors();updateHeights();
     const ui=window.CableFlowWorkspace?.selection()||{entities:[]},source=ports().get(ui.a)?.deviceId,destination=ports().get(ui.b)?.deviceId;
-    const detailOnly=hookView&&CableFlowHooks.layout(world,selectedSection).pairs.length>0;
+    const detail=hookView&&CableFlowHooks.layout(world,selectedSection);
+    const detailOnly=detail&&(detail.pairs.length>0||[...detail.items.values()].some(h=>h.racks.length));
     const rackMarkup=detailOnly?'':ui.entities.filter(r=>onActiveFloor(r.position.y)).map(r=>{
       const p=point(r.position),dev=world.devices.filter(d=>d.rackId===r.id||'@'+d.id===r.id),match=!ui.search||(r.name+' '+dev.map(d=>d.name+' '+d.model).join(' ')).toLowerCase().includes(ui.search);
       const from=r.id===ui.reference||dev.some(d=>d.id===source),to=r.id===ui.target||dev.some(d=>d.id===destination);
@@ -445,8 +478,9 @@ if(typeof document!=='undefined')(() => {
     if(!returnCamera)returnCamera={...camera,height,floor};prepare();let model=sectionRows.get(id);
     if(!model){const original=allModels.find(s=>s.id===id);if(!original?.holders.length)return;if(floorList.length>1&&!onActiveFloor(original.holders[0].y)){floor=CableFlowMapGeometry.floorForY(floorList,original.holders[0].y)?.id||'all';computeHeights(false);updateFloors();}const bins=new Map();for(const p of original.holders){const h=(Math.round(p.y*10)/10).toFixed(1);bins.set(h,(bins.get(h)||0)+1);}height=[...bins].sort((a,b)=>b[1]-a[1])[0][0];updateHeights();render();model=sectionRows.get(id);}
     if(model&&hookView){
-      const hooks=[...CableFlowHooks.layout(world,id).items.values()];
-      if(hooks.length){frame(bounds(hooks.map(h=>point(h.position))),40,2,1,128);return;}
+      const layout=CableFlowHooks.layout(world,id),hooks=[...layout.items.values()];
+      const corners=CableFlowHooks.rackBands(layout).flatMap(b=>b.corners);
+      if(hooks.length){frame(bounds(hooks.map(h=>point(h.position)).concat(corners)),40,2,1,128);return;}
     }
     if(model)frame(model.box,32,8,1);
   }
