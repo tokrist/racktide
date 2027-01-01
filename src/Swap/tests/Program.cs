@@ -1,4 +1,12 @@
 using QuickSwap;
+if (args.Length != 0)
+{
+    if (args.Length != 2) throw new ArgumentException("Expected QuickSwap.dll and UnityEngine.IMGUIModule.dll paths.");
+    GuiCompatibility.Check(args[0], args[1]);
+    Console.WriteLine("PASS: Swap avoids stripped IMGUI control and focus helpers.");
+    return;
+}
+
 var checks = 0;
 void Check(bool ok, string name) { if (!ok) throw new Exception(name); checks++; }
 void Reject(Action run, string name) { try { run(); } catch { checks++; return; } throw new Exception(name); }

@@ -1,5 +1,13 @@
 # Compatibility and validation
 
+## Swap 1.0.4
+
+On Data Center 1.2.1 (Unity 6000.6.10f1, MelonLoader 0.7.3), the Workshop build of Swap 1.0.3 displayed the aim reminder but disabled itself when drawing the first button. We reproduced the failure with freshly generated IMGUI bindings at `GetControlID` and with partially repaired bindings at `HasKeyFocus`. The native build check follows the compiled Swap calls into IMGUI and rejects both paths even on machines where the loader repairs them.
+
+Swap 1.0.4 passed the portable checks, native build and in-game tests with all three binding sets (fresh, partially repaired and locally repaired). A muted, headless game loaded a separate save copy for each run. The test harness drove the mod's GUI callbacks with layout, repaint and simulated mouse events. It verified the rack list, switch selection, disabled buttons, right-click, release outside a button, review, back, cancel and close. A confirmed replacement charged the catalog price once, preserved switch configuration and returned control to the player. Original saves and volume settings were unchanged.
+
+The headless test did not check the physical F8 key or visual appearance. The optional legacy RackAutoCable signature check was skipped because the original DLL was absent.
+
 ## CableFlow 3.5.2
 
 The [Customer Backup follow-up](https://github.com/tokrist/racktide/issues/69#issuecomment-8266629623) passed 338 planner checks, the portable suite and a native build for Data Center 1.2.1. The optional signature check for the original RackAutoCable DLL was skipped because that DLL was absent.
